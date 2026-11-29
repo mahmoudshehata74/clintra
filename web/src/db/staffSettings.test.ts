@@ -39,6 +39,7 @@ const baseInput = {
 
 /** Answers like POST /api/staff (rev 1, the request's ids), or fails as told; records every request. */
 class RecordingStaffServer implements StaffServer {
+  async setMemberPractitioner(): Promise<never> { throw new Error("not used by these tests"); }
   readonly requests: AddStaffRequest[] = [];
   private readonly failure: StaffServerFailure | null;
   private readonly existingUserId: string | null;

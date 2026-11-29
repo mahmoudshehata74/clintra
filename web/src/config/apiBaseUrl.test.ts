@@ -6,7 +6,8 @@ describe("getApiBaseUrl", () => {
     vi.unstubAllEnvs();
   });
 
-  it("falls back to the same-origin relative path when VITE_API_BASE_URL is genuinely unset — every local dev/test run today", () => {
+  it("falls back to the same-origin relative path when VITE_API_BASE_URL is genuinely unset", () => {
+    vi.stubEnv("VITE_API_BASE_URL", undefined);
     expect(import.meta.env.VITE_API_BASE_URL).toBeUndefined();
     expect(getApiBaseUrl()).toBe("/api");
   });

@@ -4,6 +4,19 @@ namespace App\Support;
 
 final class Refusal
 {
+    public static function practitionerMessage(array $result): string
+    {
+        return match ($result['reason'] ?? '') {
+            'not_found' => 'العيادة دي مش موجودة',
+            'org_disabled' => 'العيادة موقوفة، شغّلها قبل إضافة طبيب',
+            'location_mismatch' => 'فرع من الفروع المختارة مش تابع للعيادة',
+            'no_owner' => 'مفيش مالك نشط للعيادة',
+            'unchanged' => 'الطبيب ده متسجّل بالفعل',
+            'invalid_payload' => 'راجع بيانات الطبيب والفروع وحاول تاني',
+            default => self::message($result),
+        };
+    }
+
     public static function supportMessage(array $result): string
     {
         return match ($result['reason'] ?? '') {

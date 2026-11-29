@@ -645,6 +645,13 @@ export class ClintraDatabase extends Dexie {
         });
         await audit.toCollection().modify({ credential_id: null, proof: null });
       });
+
+    // Platform-created doctor branches now arrive through sync pull.
+    this.version(30).stores({}).upgrade(async (tx) => {
+      await tx.table("practitioner_locations").toCollection().modify((row: { rev?: number }) => {
+        row.rev ??= 1;
+      });
+    });
   }
 }
 

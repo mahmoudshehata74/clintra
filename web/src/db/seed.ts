@@ -242,6 +242,7 @@ async function writeSeedData(
     practitioner_id: practitioner.id,
     location_id: location.id,
     is_active: true,
+    rev: 1,
   };
 
   const queuePractitioner: Practitioner = {
@@ -261,6 +262,7 @@ async function writeSeedData(
     practitioner_id: queuePractitioner.id,
     location_id: location.id,
     is_active: true,
+    rev: 1,
   };
 
   const assistantUser: User = {

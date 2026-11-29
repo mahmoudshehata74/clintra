@@ -34,6 +34,7 @@ test('the panel can reach exactly its B6a functions and no table or column', fun
           AND has_function_privilege('clintra_admin_app',p.oid,'EXECUTE') ORDER BY name
     SQL);
     expect(array_column($reachable, 'name'))->toBe([
+        'platform.admin_add_practitioner',
         'platform.admin_approve_code', 'platform.admin_change_password', 'platform.admin_log_page', 'platform.admin_log_refusal', 'platform.admin_login', 'platform.admin_logout',
         'platform.admin_open_support_session',
         'platform.admin_org_approvals', 'platform.admin_org_detail', 'platform.admin_org_devices', 'platform.admin_org_figures', 'platform.admin_org_list', 'platform.admin_org_names',
@@ -62,7 +63,7 @@ test('no public or platform function exposes PUBLIC EXECUTE and crypto is schema
               WHERE a.grantee=0 AND a.privilege_type='USAGE'))
     SQL);
     expect($leaks)->toBe([]);
-    foreach (['admin_org_figures(uuid,date,date,uuid)', 'admin_org_detail(uuid,uuid)', 'admin_org_names(uuid,uuid[])', 'admin_org_list(uuid)',
+    foreach (['admin_add_practitioner(uuid,text,jsonb,uuid)', 'admin_org_figures(uuid,date,date,uuid)', 'admin_org_detail(uuid,uuid)', 'admin_org_names(uuid,uuid[])', 'admin_org_list(uuid)',
         'admin_org_devices(uuid,uuid)', 'admin_org_approvals(uuid,uuid)', 'admin_revoke_device(uuid,text,uuid,uuid)',
         'admin_request_code(uuid,text,jsonb,uuid)', 'admin_approve_code(uuid,text,uuid,text,uuid)', 'admin_active_count()',
         'admin_display_name(uuid)', 'admin_open_support_session(uuid,text,jsonb,uuid)'] as $signature) {
@@ -134,10 +135,13 @@ test('the auth role has column-exact grants and unused action roles have no tabl
     expect(array_map(fn ($r) => $r->table_name.':'.$r->privilege_type, $tableGrants))->toBe([
         'admin_log:INSERT', 'admin_log:SELECT', 'admin_recovery_codes:SELECT', 'admin_sessions:INSERT', 'admin_sessions:SELECT', 'admin_users:SELECT',
     ]);
-    foreach (['clintra_admin_app', 'clintra_admin_provision'] as $role) {
+    foreach (['clintra_admin_app'] as $role) {
         expect($this->asOwner()->select('SELECT 1 FROM information_schema.role_column_grants WHERE grantee=?', [$role]))->toBe([]);
         expect($this->asOwner()->select('SELECT 1 FROM information_schema.role_table_grants WHERE grantee=?', [$role]))->toBe([]);
     }
+    $provision = $this->asOwner()->select("SELECT table_name,column_name FROM information_schema.role_column_grants WHERE grantee='clintra_admin_provision' ORDER BY 1,2");
+    expect(array_map(fn ($r) => $r->table_name.'.'.$r->column_name, $provision))
+        ->toBe(['admin_sessions.id', 'admin_sessions.ip', 'admin_sessions.user_agent']);
 });
 
 test('B6a support role grants are column exact and keep clinical tables closed', function () {

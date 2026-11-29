@@ -30,6 +30,7 @@ const ENTITY_LABELS: Record<string, string> = {
   messages: "رسالة",
   patients: "مريض",
   payments: "دفعة",
+  practitioner_locations: "فرع طبيب",
   practitioners: "بيانات طبيب",
   prescription_items: "دواء في وصفة",
   prescriptions: "وصفة",

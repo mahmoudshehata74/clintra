@@ -120,11 +120,11 @@ no push is ever half applied by a disable landing in its middle.
 "العيادات" lists every organization with, for a chosen period (at most
 366 days): active locations, doctors, staff and devices; the last time any
 of its devices synced; completed, cancelled and no-show visits; invoices
-issued, billed and collected (piastres, shown as pounds). Only counts and
-money, per organization: no patient, no name of a patient, no phone, no
-clinical text, no row. The role behind it holds column grants on exactly
-the columns those counts read (6.4), so the guarantee is structural, not a
-promise of the query.
+issued, billed and collected (piastres, shown as pounds). The figures remain
+counts and money per organization. Clinic detail also shows the clinic and
+location names, plus each doctor's name, title, syndicate number, active
+state and branches. It shows no owner contact details or patient-related data.
+The role behind it holds the column grants in 6.4.
 
 ### 4.5 Support access
 
@@ -454,10 +454,11 @@ GRANT UPDATE (disabled_at, disabled_reason) ON organizations TO clintra_admin_or
 -- Credential-first owner recovery must check suspension under its own narrow role.
 GRANT SELECT (disabled_at) ON organizations TO clintra_auth;
 
--- figures: exactly the columns the counts read, nothing identifying
+-- figures and clinic detail: counts plus the approved doctor profile fields
 GRANT SELECT (id, name, disabled_at, disabled_reason) ON organizations TO clintra_admin_stats;
 GRANT SELECT (id, org_id, name, is_active) ON locations TO clintra_admin_stats;
-GRANT SELECT (org_id, is_active) ON practitioners TO clintra_admin_stats;
+GRANT SELECT (id, org_id, full_name, title, syndicate_number, is_active) ON practitioners TO clintra_admin_stats;
+GRANT SELECT (practitioner_id, location_id, is_active) ON practitioner_locations TO clintra_admin_stats;
 GRANT SELECT (org_id, is_active) ON memberships TO clintra_admin_stats;
 GRANT SELECT (org_id, revoked_at) ON device TO clintra_admin_stats;
 GRANT SELECT (org_id, applied_at) ON sync_ledger TO clintra_admin_stats;
@@ -465,6 +466,16 @@ GRANT SELECT (org_id, visit_date, status) ON visits TO clintra_admin_stats;
 GRANT SELECT (id, org_id, total, status, issued_at) ON invoices TO clintra_admin_stats;
 GRANT SELECT (invoice_id, amount, created_at) ON payments TO clintra_admin_stats;
 GRANT SELECT (id, ip, user_agent) ON platform.admin_sessions TO clintra_admin_stats;
+
+-- B7: the panel action delegates the clinic write to provision's narrow helper.
+GRANT SELECT (id, ip, user_agent) ON platform.admin_sessions TO clintra_admin_provision;
+GRANT EXECUTE ON FUNCTION add_practitioner(jsonb) TO clintra_admin_provision;
+GRANT SELECT (id, disabled_at) ON organizations TO clintra_provision;
+GRANT SELECT (id, org_id) ON locations TO clintra_provision;
+GRANT SELECT (id, org_id) ON practitioners TO clintra_provision;
+GRANT SELECT (id, org_id, role, is_active) ON memberships TO clintra_provision;
+GRANT INSERT (op_id, org_id, entity, entity_id, rev, actor_membership_id, device_id, applied_at, client_created_at)
+  ON sync_ledger TO clintra_provision;
 
 -- open a support session
 GRANT SELECT (id, org_id, location_id, code_hash, expires_at, used_at, purpose, support_hours, include_clinical,
@@ -551,6 +562,8 @@ FROM PUBLIC` after each. Owners and callers:
 | `platform.cli_set_org_disabled(uuid, boolean, text, uuid, text)` | `clintra_admin_org` | `clintra_owner` |
 | `platform.admin_org_figures(uuid, date, date, uuid)` | `clintra_admin_stats` | `clintra_admin_app` |
 | `platform.admin_org_detail(uuid, uuid)` | `clintra_admin_stats` | `clintra_admin_app` |
+| `platform.admin_add_practitioner(uuid, text, jsonb, uuid)` | `clintra_admin_provision` | `clintra_admin_app` |
+| `add_practitioner(jsonb)` | `clintra_provision` | `clintra_admin_provision` |
 | `platform.admin_org_names(uuid, uuid[])` | `clintra_admin_stats` | `clintra_admin_app` |
 | `platform.admin_org_list(uuid)` | `clintra_admin_stats` | `clintra_admin_app` |
 | `platform.admin_open_support_session(uuid, text, jsonb, uuid)` | `clintra_admin_support` | `clintra_admin_app` |
@@ -891,10 +904,10 @@ on the identity design for "owner only" to be proven rather than claimed
     an admin should never type; until the owner sets their own password and
     PIN at first sign-in, provisioning stays on the CLI.
 12. **What business data may the panel show besides the figures?**
-    Recommended: the clinic's and its locations' names only, as the grants
-    in 6.4 allow. The owner's contact details stay in the team's own records,
-    outside this database, so no panel role ever needs `users` or
-    `memberships.display_name`.
+    Recommended: the clinic's and its locations' names, and its doctors'
+    names, titles and syndicate numbers. The owner's contact details stay in
+    the team's own records, outside this database; the panel shows nothing
+    patient-related.
 
 ## Phases (owner, 2026-11-21)
 
@@ -938,8 +951,9 @@ questions 3 and 9:
     with `admin_user_id` null and the host user in `detail`.
 11. No provisioning from the panel before the identity design; it stays on
     the CLI until then.
-12. The panel shows the figures and the clinic's and its locations' names
-    only; the owner's contact details stay outside this database.
+12. The panel shows the figures, the clinic's and its locations' names, and
+    its doctors' names, titles and syndicate numbers. It shows no owner contact
+    details and nothing patient-related.
 
 Implementation order: C, then A, then B. Every function named in a design is
 written out in full SQL in its migration PR, which the owner's reviewer reads
@@ -1002,7 +1016,10 @@ query. Money remains integer piastres; the UI formats pounds with exactly two
 Latin decimal digits without floating point conversion. Name ties sort by UUID.
 
 `admin_org_detail` returns `{ok:true, org:{id,name,disabled_at,disabled_reason,
-locations:[{id,name}]}}`, including inactive locations, sorted by name then ID.
+locations:[{id,name}],practitioners:[{id,full_name,title,syndicate_number,
+is_active,location_ids:[...]}]}}`. Locations include inactive rows and sort by
+name then ID; doctors sort by name then ID. `location_ids` contains active
+doctor/branch links.
 Success logs `figures.view` with the organization set. NULL targets refuse
 `invalid_payload`; unknown targets refuse `not_found`, with null `org_id` and
 the requested UUID in `target_id`. Detail log metadata is
@@ -1150,3 +1167,36 @@ The first statement in migration 000062's `down()` refuses rollback with
 SQLSTATE 55000 while any support device row remains. The check assumes the
 existing `clintra_rls` role inside the DO block so it sees those rows despite
 device's forced RLS; it resets the role before the rest of the rollback.
+
+## B7 — practitioners contract
+
+Only the Clintra team adds doctors. The clinic screen reads the B7
+`admin_org_detail` projection and shows each doctor's name, title, syndicate
+number, active state and branches. The add form asks for those profile fields
+and one or more branches; it uses the existing fresh TOTP step-up. The clinic
+app instead tells its owner to contact the team to add a doctor.
+
+`admin_add_practitioner(session, otp, payload, log_id)` resolves the actor and
+step-up before inspecting the payload or targets. It validates exactly
+`{id,org_id,full_name,title,syndicate_number,location_ids,audit_id}` and
+returns a logged `invalid_payload` for malformed fields. Its clinic helper
+then refuses an unknown clinic (`not_found`, null log org and requested clinic
+as target), a disabled clinic (`org_disabled`), a branch outside the clinic
+(`location_mismatch`), no active owner (`no_owner`), or an existing doctor ID
+(`unchanged`). Each outcome writes one `practitioner.add` admin log row with
+the session IP and user agent. Success inserts the doctor with the general
+specialty, active branch links, one clinic audit row attributed to an active
+owner, and a ledger row for each new row. The helper takes the organization's
+`sync_seq` advisory lock before writing. `admin_org_figures` counts are
+unchanged. Migration 000064 holds the complete SQL, grants and rollback;
+rollback restores the B4 detail body and grants and keeps accepted history.
+
+In the clinic app, an owner may link one membership, including their own,
+to one doctor online. `set_member_practitioner(jsonb)` checks the owner and
+both targets in the caller's organization, refuses an active doctor already
+linked to another active member (`doctor_taken`), changes only
+`memberships.practitioner_id`, and writes one clinic audit and one ledger row.
+The UI keeps the member's role and scopes. Migration 000065 holds that
+function, a partial unique index for active doctor links, and its column grants.
+The device sync writer refuses queued edits
+to this field, so linking cannot bypass the server owner check.

@@ -47,6 +47,7 @@ export type AddStaffResult =
 
 const SERVER_FAILURE_REASON: Record<StaffServerFailure, Extract<AddStaffResult, { ok: false }>["reason"]> = {
   already_member: "phone_taken",
+  doctor_taken: "not_allowed",
   not_allowed: "not_allowed",
   unreachable: "offline",
   failed: "failed",

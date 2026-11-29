@@ -14,6 +14,7 @@ final class ActionLabels
         'code.mint_request' => 'طلب كود تفعيل',
         'code.mint_approve' => 'الموافقة على كود تفعيل',
         'device.revoke' => 'إلغاء جهاز',
+        'practitioner.add' => 'إضافة طبيب',
         'org.disable' => 'إيقاف العيادة',
         'org.enable' => 'تشغيل العيادة',
         'support.open' => 'دخول دعم',

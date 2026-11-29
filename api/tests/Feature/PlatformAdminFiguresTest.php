@@ -172,9 +172,10 @@ test('detail projects only clinic state and its locations and logs success or ta
         expect($result)->toBe(['ok' => false, 'reason' => $case === 'unknown' ? 'not_found' : 'invalid_payload']);
         expect($log->reason)->toBe($result['reason'])->and($log->succeeded)->toBeFalse();
     } else {
-        expect($result['ok'])->toBeTrue()->and($result['org'])->toHaveCount(5)->and($result['org']['id'])->toBe($org)
+        expect($result['ok'])->toBeTrue()->and($result['org'])->toHaveCount(6)->and($result['org']['id'])->toBe($org)
             ->and($result['org']['name'])->toBe('B4 detail')->and($result['org']['disabled_reason'])->toBe('سبب التجربة')
-            ->and($result['org']['locations'])->toBe([['id' => $location, 'name' => 'فرع التجربة']]);
+            ->and($result['org']['locations'])->toBe([['id' => $location, 'name' => 'فرع التجربة']])
+            ->and($result['org']['practitioners'])->toBe([]);
         expect($log->succeeded)->toBeTrue()->and($log->action)->toBe('figures.view');
     }
 })->with(['known', 'unknown', 'null']);
@@ -214,7 +215,9 @@ test('clinic list is sorted by name then ID contains only ID and name and never 
 test('stats has only the declared columns on every public table and no write or table grants', function () {
     $allow = [
         'organizations' => ['id', 'name', 'disabled_at', 'disabled_reason'], 'locations' => ['id', 'org_id', 'name', 'is_active'],
-        'practitioners' => ['org_id', 'is_active'], 'memberships' => ['org_id', 'is_active'], 'device' => ['org_id', 'revoked_at'],
+        'practitioners' => ['id', 'org_id', 'full_name', 'title', 'syndicate_number', 'is_active'],
+        'practitioner_locations' => ['practitioner_id', 'location_id', 'is_active'],
+        'memberships' => ['org_id', 'is_active'], 'device' => ['org_id', 'revoked_at'],
         'sync_ledger' => ['org_id', 'applied_at'], 'visits' => ['org_id', 'visit_date', 'status'],
         'invoices' => ['id', 'org_id', 'total', 'status', 'issued_at'], 'payments' => ['invoice_id', 'amount', 'created_at'],
     ];
@@ -249,7 +252,7 @@ test('migration 000060 rolls back all four readers and grants and reapplies with
         $logs = $db->table('platform.admin_log')->count();
         $migration->down();
         expect($db->select("SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='platform' AND p.proname IN ('admin_org_figures','admin_org_detail','admin_org_names','admin_org_list')"))->toBe([]);
-        expect($db->select("SELECT 1 FROM information_schema.role_column_grants WHERE grantee='clintra_admin_stats'"))->toBe([]);
+        expect($db->select("SELECT 1 FROM information_schema.role_column_grants WHERE grantee='clintra_admin_stats' AND table_name='practitioner_locations'"))->not->toBe([]);
         $migration->up();
         expect($db->table('platform.admin_log')->count())->toBe($logs);
     } finally {

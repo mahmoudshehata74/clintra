@@ -76,7 +76,7 @@ export default defineConfig({
     // know this exists. Never used by the production build (Vercel serves
     // the built static app; the real API is deployed separately).
     proxy: {
-      "/api": "http://127.0.0.1:8000",
+      "/api": `http://127.0.0.1:${process.env.LIVE_API_PORT ?? 8000}`,
     },
   },
 });

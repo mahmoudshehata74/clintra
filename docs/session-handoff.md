@@ -583,6 +583,13 @@ The owner's answers to `docs/screen-comparison.md`'s questions (applied on
   broken by id (`sortServicesByName`), so the order is always the same.
 
 ## Backlog
+- B7: the platform clinic panel is the sole doctor creation path. It creates
+  the doctor and branch links with null-device ledger receipts, so all clinic
+  devices pull them. Clinic Settings → الأطباء tells owners to contact the
+  Clintra team. An owner may link a member, including themselves, to one
+  doctor online in الموظفين; the server writes the membership audit and
+  ledger row. An owner with scope all and a doctor link sees شاشة الطبيب,
+  الزيارة الحالية and prescribing.
 - A-03 — done in `feat/schedule-mode-from-tomorrow`: schedules carry `next_mode` and `next_mode_from` (`docs/schema.md`'s v23 additions), and the working-hours switch takes effect from tomorrow (screen 12's notes above). Hardening scenario 24 runs on it. (`docs/bug-hunt.md`, A-03.)
 - Per-person identity is active for enforced organizations: a live person's credential signs each sync op and device audit row, and the server verifies the actor (`api/app/Http/Controllers/SyncPushController.php`, `api/app/Support/Sync/DeviceAuditPusher.php`). Unenforced organizations still accept in-organization actor claims. Owner-only rules for practitioner profiles and message templates still need server checks in both modes (`api/docs/rls.md`).
 - Members added locally on a device that was stuck before the staff-identity fix stay local-only — none exist today. If one appears, re-add the person online and deactivate the local row.

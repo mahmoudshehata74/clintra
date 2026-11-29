@@ -46,6 +46,8 @@ Route::middleware(['membership', 'throttle:sync'])->get('/sync/bootstrap', [Sync
 // Adding a staff member happens on the server, online only — see
 // App\Http\Controllers\StaffController. Same middleware as sync.
 Route::middleware(['membership', 'throttle:sync', 'person:enforced'])->post('/staff', [StaffController::class, 'store']);
+Route::middleware(['membership', 'throttle:sync', 'person:enforced'])
+    ->put('/staff/{membership}/practitioner', [StaffController::class, 'setPractitioner']);
 
 // Identity (docs/design-identity-permissions.md, 6.5, and its "A1
 // decisions"): signing in, passwords, owner recovery, credentials and

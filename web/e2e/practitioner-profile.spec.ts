@@ -84,6 +84,8 @@ test("the owner edits name, title and syndicate number; it persists, prints, and
   await closeSheet(workspace);
 
   let settings = await openPractitionersTab(page);
+  await expect(settings.getByText('لإضافة طبيب جديد كلّم فريق كلينترا', { exact: true })).toBeVisible();
+  await expect(settings.getByRole('button', { name: 'إضافة طبيب' })).toHaveCount(0);
   let row = practitionerRow(settings, SLOTS_DR);
   // Seed: "طبيب عام", no syndicate number.
   await expect(row).toContainText("طبيب عام");

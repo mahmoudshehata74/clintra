@@ -64,6 +64,12 @@ class SyncOpApplier
             return $this->rejected($op, 'unknown_entity');
         }
 
+        // Doctor–branch links are delivered by pull after a platform action;
+        // clinic devices cannot create or alter them through sync push.
+        if ($op['entity'] === 'practitioner_locations') {
+            return $this->rejected($op, 'practitioner_not_editable');
+        }
+
         $this->identity = $identity;
 
         try {
@@ -91,6 +97,14 @@ class SyncOpApplier
         }
 
         $table = $op['entity'];
+
+        if ($table === 'memberships' && $op['action'] === 'update'
+            && is_array($op['payload'] ?? null) && array_key_exists('practitioner_id', $op['payload'])) {
+            $linked = DB::table('memberships')->where('id', $op['entity_id'])->value('practitioner_id');
+            if (! $this->sameValue($op['payload']['practitioner_id'], $linked)) {
+                return $this->rejected($op, 'permission_denied');
+            }
+        }
 
         if (SyncableTables::isSlotTable($table)) {
             $clockCheck = $this->checkClientClock($op, $deviceId);

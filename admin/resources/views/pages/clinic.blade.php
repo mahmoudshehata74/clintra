@@ -11,6 +11,33 @@
                 <a class="text-link" href="{{ route('filament.admin.pages.admin-log', ['org_id'=>$clinic['id']]) }}">سجل الإدارة للعيادة</a>
             </section>
             <section class="detail-card location-card" aria-labelledby="clinic-locations"><h2 id="clinic-locations">الفروع ({{ count($clinic['locations']) }})</h2><ul>@forelse ($clinic['locations'] as $location)<li data-location-name>{{ $location['name'] }}</li>@empty<li>مفيش فروع</li>@endforelse</ul></section>
+            <section class="detail-card" aria-labelledby="clinic-practitioners">
+                <h2 id="clinic-practitioners">الأطباء ({{ count($clinic['practitioners']) }})</h2>
+                @php($locationNames = array_column($clinic['locations'], 'name', 'id'))
+                @forelse ($clinic['practitioners'] as $practitioner)
+                    <div class="device-row" data-practitioner-id="{{ $practitioner['id'] }}">
+                        <span><small>الاسم</small>{{ $practitioner['full_name'] }}</span>
+                        <span><small>اللقب أو التخصص</small>{{ $practitioner['title'] ?: '—' }}</span>
+                        <span><small>رقم النقابة</small><bdi dir="ltr">{{ $practitioner['syndicate_number'] ?: '—' }}</bdi></span>
+                        <span><small>الفروع</small>{{ collect($practitioner['location_ids'])->map(fn ($id) => $locationNames[$id] ?? '')->filter()->join('، ') ?: '—' }}</span>
+                        <span><small>الحالة</small>{{ $practitioner['is_active'] ? 'نشط' : 'غير نشط' }}</span>
+                    </div>
+                @empty <p>مفيش أطباء</p> @endforelse
+                <form method="post" action="{{ route('panel.practitioner-add', ['org'=>$clinic['id']]) }}" class="practitioner-add-form">
+                    @csrf
+                    <h3>إضافة طبيب</h3>
+                    <label class="field" for="practitioner-name">الاسم<input class="in" id="practitioner-name" name="full_name" required maxlength="255"></label>
+                    <label class="field" for="practitioner-title">اللقب أو التخصص<input class="in" id="practitioner-title" name="title" maxlength="255"></label>
+                    <label class="field" for="practitioner-syndicate">رقم النقابة<input class="in" id="practitioner-syndicate" name="syndicate_number" maxlength="50"></label>
+                    <fieldset class="field"><legend>الفروع</legend>
+                        @foreach ($clinic['locations'] as $location)
+                            <label><input type="checkbox" name="location_ids[]" value="{{ $location['id'] }}"> {{ $location['name'] }}</label>
+                        @endforeach
+                    </fieldset>
+                    <button class="run" type="button" data-open-step-up>إضافة طبيب</button>
+                    <x-step-up id="practitioner-step-up" />
+                </form>
+            </section>
             <section class="detail-card" aria-labelledby="clinic-devices"><h2 id="clinic-devices">الأجهزة</h2>
                 @forelse ($devices as $device)
                     <div class="device-row" data-device-id="{{ $device['id'] }}">

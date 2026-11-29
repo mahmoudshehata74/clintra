@@ -20,6 +20,7 @@ final class Platform
         'admin_request_code' => ['uuid', 'text', 'jsonb', 'uuid'],
         'admin_approve_code' => ['uuid', 'text', 'uuid', 'text', 'uuid'],
         'admin_open_support_session' => ['uuid', 'text', 'jsonb', 'uuid'],
+        'admin_add_practitioner' => ['uuid', 'text', 'jsonb', 'uuid'],
     ];
 
     public function whoami(?string $session): array
@@ -100,6 +101,12 @@ final class Platform
     {
         return $this->call('admin_open_support_session', [$session, is_string($otp) ? $otp : null,
             ['code_hash' => $codeHash, 'device_id' => $deviceId, 'exchange_hash' => $exchangeHash], (string) Str::uuid()]);
+    }
+
+    public function addPractitioner(string $session, mixed $otp, array $payload): array
+    {
+        return $this->call('admin_add_practitioner', [$session, is_string($otp) ? $otp : null,
+            $payload, (string) Str::uuid()]);
     }
 
     public function setOrgDisabled(string $session, mixed $otp, string $org, mixed $disabled, mixed $reason): array

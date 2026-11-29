@@ -47,6 +47,29 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class StaffController extends Controller
 {
+    public function setPractitioner(\Illuminate\Http\Request $request, string $membership): JsonResponse
+    {
+        if ($request->attributes->get('device_id') === null || ! Str::isUuid($membership)) {
+            return $this->notFound();
+        }
+        $input = $request->validate(['practitioner_id' => ['present', 'nullable', 'uuid']]);
+        $payload = ['membership_id' => $membership, 'practitioner_id' => $input['practitioner_id'],
+            'audit_id' => (string) Str::uuid()];
+        $result = json_decode(DB::selectOne('SELECT set_member_practitioner(?::jsonb) AS result',
+            [json_encode($payload, JSON_THROW_ON_ERROR)])->result, true, flags: JSON_THROW_ON_ERROR);
+        if (! $result['ok']) {
+            return match ($result['reason']) {
+                'doctor_taken' => response()->json(['error' => 'doctor_taken',
+                    'message' => 'الطبيب ده مرتبط بموظف نشط تاني'], 409),
+                'invalid_payload' => response()->json(['error' => 'validation_failed', 'message' => 'بيانات غير صالحة'], 422),
+                default => $this->notFound(),
+            };
+        }
+
+        return response()->json(['membership_id' => $membership, 'practitioner_id' => $result['practitioner_id'],
+            'rev' => $result['rev'], 'changed' => $result['changed']]);
+    }
+
     public function store(AddStaffMemberRequest $request): JsonResponse
     {
         $deviceId = $request->attributes->get('device_id');
