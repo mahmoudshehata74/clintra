@@ -177,6 +177,29 @@ test('a self-scoped practitioner membership carries its practitioner_id', functi
     expect($this->fx()->table('memberships')->where('id', $payload['membership_id'])->value('practitioner_id'))->toBe($practitionerId);
 });
 
+test('adding another active member for a linked doctor refuses before inserting a user', function () {
+    $credential = makeAuthenticatedDevice();
+    $doctor = $this->makePractitioner($credential['orgId'], $this->makeSpecialtyTemplate(null));
+    $this->makeMembership($this->makeUser(), $credential['orgId'],
+        ['role' => 'practitioner', 'practitioner_scope' => 'self', 'practitioner_id' => $doctor]);
+    $payload = staffPayload(['role' => 'practitioner', 'practitioner_scope' => 'self', 'practitioner_id' => $doctor]);
+
+    postStaff($credential['token'], $payload)->assertStatus(409)->assertExactJson([
+        'error' => 'doctor_taken', 'message' => 'الدكتور ده مربوط بحساب تاني بالفعل',
+    ]);
+    expectNothingAdded($payload);
+
+    $direct = functionPayload(['role' => 'practitioner', 'practitioner_scope' => 'self', 'practitioner_id' => $doctor]);
+    try {
+        callAddStaffMember($credential['membershipId'], $direct);
+        $this->fail('Expected the doctor link refusal');
+    } catch (QueryException $error) {
+        expect($error->getCode())->toBe('P0001');
+        expect($error->getMessage())->toContain('add_staff_member: doctor_taken');
+    }
+    expectNothingAdded($direct);
+});
+
 test('an existing phone (another organization\'s staff) links that user and exposes nothing about the other organization', function () {
     $credential = makeAuthenticatedDevice();
 

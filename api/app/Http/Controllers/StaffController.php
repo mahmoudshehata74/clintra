@@ -132,7 +132,8 @@ class StaffController extends Controller
             ));
         } catch (QueryException $e) {
             return match ($e->getCode()) {
-                'P0001' => $this->notFound(),
+                'P0001' => str_contains($e->getMessage(), 'add_staff_member: doctor_taken')
+                    ? $this->doctorTaken() : $this->notFound(),
                 '23505' => $this->alreadyMember(),
                 '22023' => $this->invalidPayload(),
                 default => throw $e,
@@ -197,6 +198,14 @@ class StaffController extends Controller
         return response()->json([
             'error' => 'already_member',
             'message' => 'الرقم ده مسجّل لموظف في العيادة',
+        ], Response::HTTP_CONFLICT);
+    }
+
+    private function doctorTaken(): JsonResponse
+    {
+        return response()->json([
+            'error' => 'doctor_taken',
+            'message' => 'الدكتور ده مربوط بحساب تاني بالفعل',
         ], Response::HTTP_CONFLICT);
     }
 

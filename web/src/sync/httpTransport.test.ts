@@ -121,6 +121,21 @@ describe("HttpTransport.pushOps", () => {
 });
 
 describe("HttpTransport.pullSince", () => {
+  it("applies a platform doctor row whose source device is null", async () => {
+    const fetchImpl = fetchMock();
+    fetchImpl.mockImplementation(async () => jsonResponse(200, {
+      cursor: "9", has_more: false,
+      rows: [{ seq: 9, entity: "practitioners", entity_id: "doctor-1", rev: 1,
+        device_id: null, payload: { id: "doctor-1", full_name: "د. منى" } }],
+    }));
+    const transport = new HttpTransport({ token: "test-token", fetchImpl });
+
+    expect((await transport.pullSince("8")).changes).toEqual([
+      { entity: "practitioners", entity_id: "doctor-1", rev: 1,
+        payload: { id: "doctor-1", full_name: "د. منى" } },
+    ]);
+  });
+
   it("omits the cursor query param when null, and maps has_more/rows to hasMore/changes", async () => {
     const fetchImpl = fetchMock();
     fetchImpl.mockImplementation(async () =>
@@ -165,6 +180,21 @@ describe("HttpTransport.pullSince", () => {
 });
 
 describe("HttpTransport.pullBootstrap", () => {
+  it("accepts a row with a null source device", async () => {
+    const fetchImpl = fetchMock();
+    fetchImpl.mockImplementation(async () => jsonResponse(200, {
+      cursor: "6:done", has_more: false,
+      rows: [{ entity: "practitioners", entity_id: "doctor-1", rev: 1,
+        device_id: null, payload: { id: "doctor-1", full_name: "د. منى" } }],
+    }));
+    const transport = new HttpTransport({ token: "test-token", fetchImpl });
+
+    expect((await transport.pullBootstrap(null)).changes).toEqual([
+      { entity: "practitioners", entity_id: "doctor-1", rev: 1,
+        payload: { id: "doctor-1", full_name: "د. منى" } },
+    ]);
+  });
+
   it("omits the cursor query param when null, and maps has_more/rows to hasMore/changes", async () => {
     const fetchImpl = fetchMock();
     fetchImpl.mockImplementation(async () =>

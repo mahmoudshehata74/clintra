@@ -161,6 +161,7 @@ describe("addStaffMember", () => {
   it.each([
     ["unreachable", "offline"],
     ["already_member", "phone_taken"],
+    ["doctor_taken", "doctor_taken"],
     ["not_allowed", "not_allowed"],
     ["failed", "failed"],
   ] as const)("maps a server %s to %s and writes nothing", async (failure, reason) => {

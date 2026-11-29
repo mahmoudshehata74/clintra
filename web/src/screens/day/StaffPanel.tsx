@@ -398,6 +398,7 @@ const ADD_ERROR: Record<Extract<AddStaffResult, { ok: false }>["reason"], { fiel
   name_too_long: { field: "name", message: dayScreenStrings.staffNameTooLongError },
   invalid_phone: { field: "phone", message: dayScreenStrings.staffPhoneInvalidError },
   phone_taken: { field: "phone", message: dayScreenStrings.staffPhoneTakenError },
+  doctor_taken: { field: "practitioners", message: dayScreenStrings.staffDoctorTakenError },
   practitioner_required: { field: "practitioners", message: dayScreenStrings.staffPractitionerRequiredError },
   offline: { field: "form", message: dayScreenStrings.staffAddNeedsConnection },
   not_allowed: { field: "form", message: dayScreenStrings.staffAddNotAllowedError },

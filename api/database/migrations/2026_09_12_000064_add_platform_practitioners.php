@@ -69,7 +69,7 @@ return new class extends Migration
             CREATE OR REPLACE FUNCTION add_practitioner(p jsonb) RETURNS jsonb
             LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
             DECLARE
-                v_org uuid; v_id uuid; v_owner uuid; v_location uuid;
+                v_org uuid; v_id uuid; v_owner uuid; v_location uuid; v_specialty uuid;
                 v_name text; v_title text; v_syndicate text; v_now timestamptz := now();
                 v_reason text; v_locations jsonb := '[]'::jsonb;
             BEGIN
@@ -125,30 +125,31 @@ return new class extends Migration
                 IF EXISTS(SELECT 1 FROM practitioners WHERE id=v_id) THEN
                     RETURN jsonb_build_object('ok',false,'reason','unchanged','org_id',v_org);
                 END IF;
+                SELECT id INTO v_specialty FROM specialty_templates
+                    WHERE key='general' AND org_id IS NULL ORDER BY id LIMIT 1;
+                IF v_specialty IS NULL THEN
+                    RETURN jsonb_build_object('ok',false,'reason','template_missing','org_id',v_org);
+                END IF;
 
-                BEGIN
-                    INSERT INTO practitioners(id,org_id,user_id,full_name,specialty_id,title,is_active,syndicate_number)
-                    VALUES(v_id,v_org,NULL,v_name,'04695d92-c09d-4d01-aa36-4cb9adb101a7',v_title,true,v_syndicate);
-                    INSERT INTO sync_ledger(op_id,org_id,entity,entity_id,rev,actor_membership_id,device_id,applied_at,client_created_at)
-                    VALUES(gen_random_uuid(),v_org,'practitioners',v_id,1,v_owner,NULL,v_now,v_now);
-                    FOR v_location IN SELECT elem.value::uuid FROM jsonb_array_elements_text(p->'location_ids') AS elem(value) LOOP
-                        DECLARE v_link uuid := gen_random_uuid();
-                        BEGIN
-                            INSERT INTO practitioner_locations(id,practitioner_id,location_id,is_active)
-                            VALUES(v_link,v_id,v_location,true);
-                            INSERT INTO sync_ledger(op_id,org_id,entity,entity_id,rev,actor_membership_id,device_id,applied_at,client_created_at)
-                            VALUES(gen_random_uuid(),v_org,'practitioner_locations',v_link,1,v_owner,NULL,v_now,v_now);
-                            v_locations := v_locations || to_jsonb(v_location);
-                        END;
-                    END LOOP;
-                    INSERT INTO audit_log(id,org_id,actor_membership_id,entity,entity_id,action,before,after,at)
-                    VALUES((p->>'audit_id')::uuid,v_org,v_owner,'practitioners',v_id,'create',NULL,
-                        jsonb_build_object('id',v_id,'org_id',v_org,'user_id',NULL,'full_name',v_name,
-                            'specialty_id','04695d92-c09d-4d01-aa36-4cb9adb101a7','title',v_title,
-                            'syndicate_number',v_syndicate,'is_active',true,'rev',1,'location_ids',v_locations),v_now);
-                EXCEPTION WHEN integrity_constraint_violation OR string_data_right_truncation THEN
-                    RETURN jsonb_build_object('ok',false,'reason','invalid_payload','org_id',v_org);
-                END;
+                INSERT INTO practitioners(id,org_id,user_id,full_name,specialty_id,title,is_active,syndicate_number)
+                VALUES(v_id,v_org,NULL,v_name,v_specialty,v_title,true,v_syndicate);
+                INSERT INTO sync_ledger(op_id,org_id,entity,entity_id,rev,actor_membership_id,device_id,applied_at,client_created_at)
+                VALUES(gen_random_uuid(),v_org,'practitioners',v_id,1,v_owner,NULL,v_now,v_now);
+                FOR v_location IN SELECT elem.value::uuid FROM jsonb_array_elements_text(p->'location_ids') AS elem(value) LOOP
+                    DECLARE v_link uuid := gen_random_uuid();
+                    BEGIN
+                        INSERT INTO practitioner_locations(id,practitioner_id,location_id,is_active)
+                        VALUES(v_link,v_id,v_location,true);
+                        INSERT INTO sync_ledger(op_id,org_id,entity,entity_id,rev,actor_membership_id,device_id,applied_at,client_created_at)
+                        VALUES(gen_random_uuid(),v_org,'practitioner_locations',v_link,1,v_owner,NULL,v_now,v_now);
+                        v_locations := v_locations || to_jsonb(v_location);
+                    END;
+                END LOOP;
+                INSERT INTO audit_log(id,org_id,actor_membership_id,entity,entity_id,action,before,after,at)
+                VALUES((p->>'audit_id')::uuid,v_org,v_owner,'practitioners',v_id,'create',NULL,
+                    jsonb_build_object('id',v_id,'org_id',v_org,'user_id',NULL,'full_name',v_name,
+                        'specialty_id',v_specialty,'title',v_title,
+                        'syndicate_number',v_syndicate,'is_active',true,'rev',1,'location_ids',v_locations),v_now);
                 RETURN jsonb_build_object('ok',true,'org_id',v_org,'id',v_id);
             END;
             $$;

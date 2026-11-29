@@ -20,6 +20,7 @@ return new class extends Migration
             DECLARE
                 v_actor uuid := current_membership(); v_org uuid := current_org();
                 v_target uuid; v_practitioner uuid; v_before uuid; v_rev integer; v_now timestamptz := now();
+                v_constraint text;
             BEGIN
                 IF v_actor IS NULL OR v_org IS NULL OR NOT EXISTS(
                     SELECT 1 FROM memberships WHERE id=v_actor AND org_id=v_org AND role='owner' AND is_active
@@ -65,8 +66,12 @@ return new class extends Migration
                         jsonb_build_object('practitioner_id',v_practitioner),v_now);
                     INSERT INTO sync_ledger(op_id,org_id,entity,entity_id,rev,actor_membership_id,device_id,applied_at,client_created_at)
                     VALUES(gen_random_uuid(),v_org,'memberships',v_target,v_rev,v_actor,NULL,v_now,v_now);
-                EXCEPTION WHEN integrity_constraint_violation THEN
-                    RETURN jsonb_build_object('ok',false,'reason','invalid_payload');
+                EXCEPTION WHEN unique_violation THEN
+                    GET STACKED DIAGNOSTICS v_constraint = CONSTRAINT_NAME;
+                    IF v_constraint = 'memberships_one_active_doctor' THEN
+                        RETURN jsonb_build_object('ok',false,'reason','doctor_taken');
+                    END IF;
+                    RAISE;
                 END;
                 RETURN jsonb_build_object('ok',true,'changed',true,'rev',v_rev,'practitioner_id',v_practitioner);
             END;
@@ -75,10 +80,14 @@ return new class extends Migration
             GRANT EXECUTE ON FUNCTION set_member_practitioner(jsonb) TO clintra_app;
             RESET ROLE;
         SQL);
+
+        $this->setStaffDoctorGuard(true);
     }
 
     public function down(): void
     {
+        $this->setStaffDoctorGuard(false);
+
         DB::unprepared(<<<'SQL'
             SET ROLE clintra_staff;
             DROP FUNCTION set_member_practitioner(jsonb);
@@ -89,5 +98,36 @@ return new class extends Migration
             REVOKE SELECT (practitioner_id,rev) ON memberships FROM clintra_staff;
             DROP INDEX IF EXISTS memberships_one_active_doctor;
         SQL);
+    }
+
+    private function setStaffDoctorGuard(bool $enable): void
+    {
+        // Keep the existing A1 add_staff_member body and its EXECUTE grants.
+        // Patch only the pre-write check, and fail migration if that pinned body changed.
+        $definition = DB::selectOne("SELECT pg_get_functiondef('add_staff_member(jsonb)'::regprocedure) AS body")->body;
+        $anchor = '        -- 6. The user:';
+        $guard = <<<'SQL'
+        IF v_practitioner_id IS NOT NULL THEN
+            PERFORM pg_advisory_xact_lock(hashtextextended(
+                'member_practitioner:'||v_org_id::text||':'||v_practitioner_id::text,0));
+            IF EXISTS(SELECT 1 FROM memberships WHERE org_id=v_org_id
+                AND practitioner_id=v_practitioner_id AND is_active) THEN
+                RAISE EXCEPTION 'add_staff_member: doctor_taken';
+            END IF;
+        END IF;
+
+SQL;
+        $from = $enable ? $anchor : $guard.$anchor;
+        $to = $enable ? $guard.$anchor : $anchor;
+        if (substr_count($definition, $from) !== 1 || ($enable && str_contains($definition, $guard))) {
+            throw new \RuntimeException('Unexpected add_staff_member body during B7 migration');
+        }
+
+        DB::statement('SET ROLE clintra_staff');
+        try {
+            DB::unprepared(str_replace($from, $to, $definition));
+        } finally {
+            DB::statement('RESET ROLE');
+        }
     }
 };

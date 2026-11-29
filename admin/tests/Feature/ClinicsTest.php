@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Figures;
+use App\Support\Refusal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -19,6 +20,11 @@ function clinicState(array $data, ?string $target = null): mixed
 {
     return test()->withSession(['platform_session_id' => test()->fixture['session']])->post('/clinics/'.($target ?? test()->fixture['org']).'/state', $data);
 }
+
+test('missing general template has a specific Arabic doctor-add refusal', function () {
+    expect(Refusal::practitionerMessage(['reason' => 'template_missing']))
+        ->toBe('إعدادات النظام ناقصة، كلّم الدعم الفني');
+});
 
 test('the figures table renders every Arabic column exact pounds ISO inputs and clinic links', function () {
     panelFixtureCommand('clinic', $this->fixture['id']);

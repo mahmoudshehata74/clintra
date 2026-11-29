@@ -56,6 +56,70 @@ test('platform adds a doctor, branch link, clinic audit and pullable ledger rows
     expect($detail['org']['practitioners'][0]['location_ids'])->toBe([$location]);
 });
 
+function b7ReplaceGeneralTemplate(?string $replacementId): void
+{
+    $db = test()->fx();
+    $originalIds = $db->table('specialty_templates')->whereNull('org_id')->where('key', 'general')->pluck('id')->all();
+    $db->table('specialty_templates')->whereIn('id', $originalIds)->update(['key' => 'b7-original-general']);
+    test()->cleanupFirst(fn () => $db->table('specialty_templates')->whereIn('id', $originalIds)->update(['key' => 'general']));
+    if ($replacementId !== null) {
+        $db->table('specialty_templates')->insert([
+            'id' => $replacementId, 'org_id' => null, 'key' => 'general', 'name' => 'General',
+            'generation' => 'none', 'pricing_mode' => 'per_item', 'unit_label' => 'unit',
+            'provider_label' => 'provider',
+        ]);
+        test()->cleanupFirst(fn () => $db->table('specialty_templates')->where('id', $replacementId)->delete());
+    }
+}
+
+test('doctor add resolves a system general template with a new random id', function () {
+    [$org, $location] = b7Fixture();
+    $templateId = $this->platformId();
+    b7ReplaceGeneralTemplate($templateId);
+    $admin = $this->platformAdmin();
+    $session = $this->platformSession($admin);
+    $payload = b7Payload($org, $location);
+    expect(b7Add($session, $this->platformOtp($admin['secret']), $payload, $this->platformId())['ok'])->toBeTrue();
+    expect($this->fx()->table('practitioners')->where('id', $payload['id'])->value('specialty_id'))->toBe($templateId);
+    $after = json_decode($this->fx()->table('audit_log')->where('entity_id', $payload['id'])->value('after'), true);
+    expect($after['specialty_id'])->toBe($templateId);
+});
+
+test('platform ledger rows keep a null source device through pull and bootstrap', function () {
+    [$org, $location, $owner] = b7Fixture();
+    $admin = $this->platformAdmin();
+    $session = $this->platformSession($admin);
+    $payload = b7Payload($org, $location);
+    expect(b7Add($session, $this->platformOtp($admin['secret']), $payload, $this->platformId())['ok'])->toBeTrue();
+    $device = $this->makeDevice($org, $location, $owner);
+    $token = (new \App\Models\Device(['id' => $device]))->createToken('B7 pull', ['membership:'.$owner])->plainTextToken;
+
+    $pull = $this->withToken($token)->getJson('/api/sync/pull')->assertOk()->json('rows');
+    $doctorRows = array_values(array_filter($pull, fn ($row) => in_array($row['entity'],
+        ['practitioners', 'practitioner_locations'], true)));
+    expect($doctorRows)->toHaveCount(2);
+    expect(array_column($doctorRows, 'device_id'))->toBe([null, null]);
+    expect($doctorRows[0]['payload']['id'])->toBe($payload['id']);
+
+    $bootstrap = $this->withToken($token)->getJson('/api/sync/bootstrap')->assertOk()->json('rows');
+    $bootstrapped = array_values(array_filter($bootstrap, fn ($row) => $row['entity'] === 'practitioners'));
+    expect($bootstrapped)->toHaveCount(1);
+    expect($bootstrapped[0]['payload']['id'])->toBe($payload['id']);
+});
+
+test('a missing system general template is one logged refusal', function () {
+    [$org, $location] = b7Fixture();
+    b7ReplaceGeneralTemplate(null);
+    $admin = $this->platformAdmin();
+    $session = $this->platformSession($admin);
+    $payload = b7Payload($org, $location);
+    $log = $this->platformId();
+    expect(b7Add($session, $this->platformOtp($admin['secret']), $payload, $log))
+        ->toBe(['ok' => false, 'reason' => 'template_missing']);
+    expect($this->asOwner()->table('platform.admin_log')->where('id', $log)->sole()->reason)->toBe('template_missing');
+    expect($this->fx()->table('practitioners')->where('id', $payload['id'])->exists())->toBeFalse();
+});
+
 test('each target refusal returns once with exactly one session-attributed admin log', function (string $case, string $reason) {
     [$org, $location] = b7Fixture($case !== 'no_owner');
     $admin = $this->platformAdmin();

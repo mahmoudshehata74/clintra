@@ -11,6 +11,7 @@ final class Refusal
             'org_disabled' => 'العيادة موقوفة، شغّلها قبل إضافة طبيب',
             'location_mismatch' => 'فرع من الفروع المختارة مش تابع للعيادة',
             'no_owner' => 'مفيش مالك نشط للعيادة',
+            'template_missing' => 'إعدادات النظام ناقصة، كلّم الدعم الفني',
             'unchanged' => 'الطبيب ده متسجّل بالفعل',
             'invalid_payload' => 'راجع بيانات الطبيب والفروع وحاول تاني',
             default => self::message($result),

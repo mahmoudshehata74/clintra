@@ -49,6 +49,23 @@ test('link refuses a second active member, a cross-clinic doctor and a non-owner
     expect(linkedMemberCall($owner, $payload($staff, $doctor))['reason'])->toBe('doctor_taken');
 });
 
+test('link surfaces an unrelated unique violation instead of reporting doctor_taken', function () {
+    [$org, $doctor, $owner, $staff] = linkFixture();
+    $otherDoctor = $this->makePractitioner($org, $this->makeSpecialtyTemplate(null));
+    $auditId = (string) Str::uuid();
+    expect(linkedMemberCall($owner, ['membership_id' => $owner, 'practitioner_id' => $doctor,
+        'audit_id' => $auditId])['ok'])->toBeTrue();
+    try {
+        linkedMemberCall($owner, ['membership_id' => $staff, 'practitioner_id' => $otherDoctor,
+            'audit_id' => $auditId]);
+        $this->fail('Expected the duplicate audit id to surface');
+    } catch (QueryException $error) {
+        expect($error->getCode())->toBe('23505');
+        expect($error->getMessage())->toContain('audit_log_pkey');
+    }
+    expect($this->fx()->table('memberships')->where('id', $staff)->value('practitioner_id'))->toBeNull();
+});
+
 test('the database rejects a second active membership for the same doctor', function () {
     [$org, $doctor, $owner, $staff] = linkFixture();
     $this->fx()->table('memberships')->where('id', $owner)->update(['practitioner_id' => $doctor]);

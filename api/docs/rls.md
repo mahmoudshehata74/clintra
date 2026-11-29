@@ -1934,6 +1934,8 @@ grants cover the doctor, branch links and audit row; B7 adds a column-exact
 `sync_ledger` INSERT for one receipt per new row. The stats role gains only
 the doctor profile and branch-link SELECT columns needed for
 `admin_org_detail`. It has no SELECT on `audit_log`.
+The helper resolves the system-wide `general` specialty template by key at
+write time and returns a logged `template_missing` refusal if it is absent.
 
 `set_member_practitioner` is owned by `clintra_staff`, callable through the
 authenticated online staff route. The actor must be an active owner in the
@@ -1941,6 +1943,9 @@ current clinic; the membership and doctor must belong to that clinic. The
 function changes only `memberships.practitioner_id`, and an active doctor
 already attached to a different active member is refused as `doctor_taken`.
 `memberships_one_active_doctor` enforces that rule for every writer.
+`add_staff_member` checks the same active link before inserting, using the
+same per-doctor advisory lock and a `doctor_taken` clinic refusal. Sync create
+and reactivation check it under that lock and reject with `doctor_taken`.
 One audit and one null-device ledger row follow a changed link. Sync push
 rejects queued membership edits to that field, including whole-row payloads
 with a different value, so the owner check stays on the server path.

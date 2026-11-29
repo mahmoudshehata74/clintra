@@ -1183,9 +1183,10 @@ returns a logged `invalid_payload` for malformed fields. Its clinic helper
 then refuses an unknown clinic (`not_found`, null log org and requested clinic
 as target), a disabled clinic (`org_disabled`), a branch outside the clinic
 (`location_mismatch`), no active owner (`no_owner`), or an existing doctor ID
-(`unchanged`). Each outcome writes one `practitioner.add` admin log row with
+(`unchanged`), or a missing system-wide `general` specialty template
+(`template_missing`). Each outcome writes one `practitioner.add` admin log row with
 the session IP and user agent. Success inserts the doctor with the general
-specialty, active branch links, one clinic audit row attributed to an active
+specialty template resolved by key at write time, active branch links, one clinic audit row attributed to an active
 owner, and a ledger row for each new row. The helper takes the organization's
 `sync_seq` advisory lock before writing. `admin_org_figures` counts are
 unchanged. Migration 000064 holds the complete SQL, grants and rollback;
@@ -1198,5 +1199,8 @@ linked to another active member (`doctor_taken`), changes only
 `memberships.practitioner_id`, and writes one clinic audit and one ledger row.
 The UI keeps the member's role and scopes. Migration 000065 holds that
 function, a partial unique index for active doctor links, and its column grants.
-The device sync writer refuses queued edits
-to this field, so linking cannot bypass the server owner check.
+`add_staff_member` refuses a doctor already linked to an active member before
+inserting; membership sync create and reactivation refuse the same conflict
+as `doctor_taken`. Each write takes the same per-doctor advisory lock. The
+device sync writer also refuses queued edits to `practitioner_id`, so linking
+cannot bypass the server owner check.
