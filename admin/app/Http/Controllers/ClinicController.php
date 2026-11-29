@@ -36,6 +36,30 @@ final class ClinicController
         return redirect()->route('filament.admin.pages.clinic', ['org' => $org])->with('notice', $request->input('disabled') === '1' ? 'اتوقفت العيادة' : 'اشتغلت العيادة');
     }
 
+    public function addPractitioner(Request $request, Platform $platform, string $org)
+    {
+        abort_unless(Str::isUuid($org), 404);
+        $result = $platform->addPractitioner(Auth::guard('platform')->id(), $request->input('otp'), [
+            'id' => (string) Str::uuid(),
+            'org_id' => $org,
+            'full_name' => $request->input('full_name'),
+            'title' => $request->input('title'),
+            'syndicate_number' => $request->input('syndicate_number'),
+            'location_ids' => $request->input('location_ids', []),
+            'audit_id' => (string) Str::uuid(),
+        ]);
+        if (! $result['ok']) {
+            if (($result['all_sessions_ended'] ?? false) || $result['reason'] === 'session_invalid') {
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+                return redirect()->route('filament.admin.auth.login')->withErrors(['auth' => Refusal::practitionerMessage($result)]);
+            }
+            return redirect($this->clinicUrl($org))->withErrors(['auth' => Refusal::practitionerMessage($result)]);
+        }
+
+        return redirect($this->clinicUrl($org))->with('notice', 'اتضاف الطبيب');
+    }
+
     public function revoke(Request $request, Platform $platform, string $org, string $device)
     {
         abort_unless(Str::isUuid($org) && Str::isUuid($device), 404);

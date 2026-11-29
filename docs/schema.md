@@ -33,8 +33,12 @@ id, full_name, phone, email?, is_active
 
 ### memberships
 id, user_id, org_id, role, location_scope, practitioner_scope,
-practitioner_id? (required only when practitioner_scope is self), pin_hash,
+practitioner_id? (required when practitioner_scope is self; an owner with
+scope all may also link themselves to a doctor), pin_hash,
 is_active, display_name? (see v21 additions)
+
+At most one active membership in an organization may link to a doctor;
+`memberships_one_active_doctor` enforces this when `practitioner_id` is set.
 
 ### membership_locations
 membership_id, location_id
@@ -51,7 +55,7 @@ id, org_id, user_id?, full_name, specialty_id, title, is_active,
 syndicate_number? (see v18 additions)
 
 ### practitioner_locations
-practitioner_id, location_id, is_active
+practitioner_id, location_id, is_active, rev (B7)
 
 *`id` added: the natural key is the composite `practitioner_id + location_id`.*
 
@@ -486,7 +490,7 @@ it unconditionally before the row is written.
 
 ### `sync_ledger`
 
-seq, op_id, org_id, entity, entity_id, rev, actor_membership_id, device_id,
+seq, op_id, org_id, entity, entity_id, rev, actor_membership_id, device_id?,
 applied_at
 
 The server-side record of every accepted sync op, backing the pull cursor
@@ -497,6 +501,11 @@ never a client-supplied timestamp. `op_id` is unique — the idempotency key
 the CLI brief describes ("the server ignores any duplicate op_id"). FORCE
 RLS, org-scoped, append-only: no `UPDATE`/`DELETE` policy exists at all, the
 same as `audit_log`.
+
+`device_id` is null for platform-originated doctor and membership-link writes.
+Those rows still use the organization cursor and reach every clinic device.
+The branch links are syncable rows with server-assigned `rev`; a clinic device
+cannot create or edit the links through sync push.
 
 Not the same table as `sync_ops` (v2 additions, above) — that table already
 exists server-side too (`api/database/migrations/2026_09_11_170027_create_sync_ops_table.php`),

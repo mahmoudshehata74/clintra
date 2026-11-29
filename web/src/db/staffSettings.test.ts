@@ -39,6 +39,7 @@ const baseInput = {
 
 /** Answers like POST /api/staff (rev 1, the request's ids), or fails as told; records every request. */
 class RecordingStaffServer implements StaffServer {
+  async setMemberPractitioner(): Promise<never> { throw new Error("not used by these tests"); }
   readonly requests: AddStaffRequest[] = [];
   private readonly failure: StaffServerFailure | null;
   private readonly existingUserId: string | null;
@@ -160,6 +161,7 @@ describe("addStaffMember", () => {
   it.each([
     ["unreachable", "offline"],
     ["already_member", "phone_taken"],
+    ["doctor_taken", "doctor_taken"],
     ["not_allowed", "not_allowed"],
     ["failed", "failed"],
   ] as const)("maps a server %s to %s and writes nothing", async (failure, reason) => {

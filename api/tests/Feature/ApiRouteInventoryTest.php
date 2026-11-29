@@ -165,6 +165,14 @@ function apiRouteInventory(): array
         'DELETE api/staff/credentials/{credential}' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => null],
         'GET api/staff/credentials' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => null],
         'POST api/staff/{membership}' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => null],
+        'PUT api/staff/{membership}/practitioner' => [
+            'body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                $test->withToken($orgB['token'])->putJson('/api/staff/'.$orgA['membershipId'].'/practitioner',
+                    ['practitioner_id' => null, 'audit_id' => (string) Str::uuid()])->assertNotFound();
+                expect(test()->fx()->table('memberships')->where('id', $orgA['membershipId'])->value('practitioner_id'))->toBeNull();
+            },
+        ],
         'PUT api/staff/{membership}/username' => [
             'body' => [],
             'unauthenticated' => 401,
@@ -231,5 +239,5 @@ test('a valid token of another organization never reads or writes its rows', fun
         $checked++;
     }
 
-    expect($checked)->toBe(8);
+    expect($checked)->toBe(9);
 });

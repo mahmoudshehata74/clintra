@@ -183,6 +183,9 @@ try {
                 // Immutable log rows keep the organization; only test clinical fixtures are removed.
                 $db->table('platform.admin_approvals')->where('org_id', $org)->delete();
                 $fx->table('audit_log')->where('org_id', $org)->delete();
+                $fx->table('sync_ledger')->where('org_id', $org)->delete();
+                $doctorIds = $fx->table('practitioners')->where('org_id', $org)->pluck('id');
+                $fx->table('practitioner_locations')->whereIn('practitioner_id', $doctorIds)->delete();
                 $deviceIds = $fx->table('device')->where('org_id', $org)->pluck('id')->all();
                 $db->table('platform.support_exchanges')->whereIn('device_id', $deviceIds)->delete();
                 $fx->table('activation_codes')->where('org_id', $org)->update(['used_by_device_id' => null]);

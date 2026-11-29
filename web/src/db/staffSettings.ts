@@ -40,6 +40,8 @@ export type AddStaffResult =
         | "offline"
         /** The phone already belongs to this organization's staff. */
         | "phone_taken"
+        /** The doctor is already linked to another active member. */
+        | "doctor_taken"
         /** The server refused (not an active owner, or a location or practitioner not this organization's). */
         | "not_allowed"
         | "failed";
@@ -47,6 +49,7 @@ export type AddStaffResult =
 
 const SERVER_FAILURE_REASON: Record<StaffServerFailure, Extract<AddStaffResult, { ok: false }>["reason"]> = {
   already_member: "phone_taken",
+  doctor_taken: "doctor_taken",
   not_allowed: "not_allowed",
   unreachable: "offline",
   failed: "failed",

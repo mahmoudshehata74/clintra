@@ -85,7 +85,9 @@ class SupportController extends Controller
                 $device = new Device(['id' => $exchange['device_id']]);
                 $token = $device->createToken('support', [
                     'membership:'.$exchange['membership_id'], 'support:read-only',
-                ], Carbon::parse($exchange['expires_at']))->plainTextToken;
+                // Sanctum stores expires_at without a timezone; use the app timezone
+                // that ApplyMembership uses when it reads the token back.
+                ], Carbon::parse($exchange['expires_at'])->setTimezone(config('app.timezone')))->plainTextToken;
 
                 return ['token' => $token, ...$bootstrap,
                     'support' => ['expires_at' => $exchange['expires_at'],

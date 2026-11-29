@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const api = fileURLToPath(new URL('../../api/', import.meta.url));
 const shots = shotDirectory('e2e/admin-shots') + '/';
+const portBase = Number(process.env.ADMIN_E2E_PORT_BASE ?? '8001');
 type Fixture = { id: string; email: string; password: string; recovery: string; org: string; logIds: string[] };
 function fixtureCommand(command: string, id = '', extra = '') {
   return JSON.parse(execFileSync('php', [api + 'scripts/panel-test-fixtures.php', command, id, extra], { cwd: api, env: { ...process.env, APP_ENV: 'testing', DB_DATABASE: 'clintra_test' }, encoding: 'utf8', timeout: 30000 }));
@@ -36,7 +37,7 @@ test.afterEach(async ({ page }, info) => {
 });
 
 test('sign-in-totp-and-security', async ({ page, context }) => {
-  const remote: string[] = []; page.on('request', request => { if (!request.url().startsWith('http://127.0.0.1:8001') && !request.url().startsWith('data:')) remote.push(request.url()); });
+  const remote: string[] = []; page.on('request', request => { if (!request.url().startsWith(`http://127.0.0.1:${portBase}`) && !request.url().startsWith('data:')) remote.push(request.url()); });
   const response = await page.goto('/panel/sign-in');
   expect(response!.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
   expect(response!.headers()['referrer-policy']).toBe('no-referrer');
@@ -165,9 +166,9 @@ test('log-filters-and-keyset-paging', async ({ page }) => {
 
 test('allowlist-on-off-and-untrusted-forwarding', async ({ page, request }) => {
   await page.goto('/panel/sign-in'); await expect(page.getByRole('heading', { name: 'تسجيل الدخول', exact: true })).toBeVisible();
-  const denied = await request.get('http://127.0.0.1:8002/panel/sign-in', { headers: { 'X-Forwarded-For': '192.0.2.1' } });
+  const denied = await request.get(`http://127.0.0.1:${portBase + 1}/panel/sign-in`, { headers: { 'X-Forwarded-For': '192.0.2.1' } });
   expect(denied.status()).toBe(403); expect(await denied.text()).toBe('Forbidden');
-  const allowed = await request.get('http://127.0.0.1:8003/panel/sign-in'); expect(allowed.status()).toBe(200);
+  const allowed = await request.get(`http://127.0.0.1:${portBase + 2}/panel/sign-in`); expect(allowed.status()).toBe(200);
 });
 
 test('sign-out', async ({ page }) => {
@@ -274,7 +275,7 @@ test('B5 one admin mint shows the code only once', async ({ page }, info) => {
 test('B5 second admin approves while requester cannot', async ({ page, browser }, info) => {
   const clinic = fixtureCommand('b5', fixture.id);
   const second: Fixture = fixtureCommand('create');
-  const otherContext = await browser.newContext({ baseURL: 'http://127.0.0.1:8001', viewport: page.viewportSize()! });
+  const otherContext = await browser.newContext({ baseURL: `http://127.0.0.1:${portBase}`, viewport: page.viewportSize()! });
   const otherPage = await otherContext.newPage();
   try {
     await signIn(page, fixture, true);
@@ -316,7 +317,7 @@ test('B5 second admin approves while requester cannot', async ({ page, browser }
 test('B5 expired request refuses approval', async ({ page, browser }, info) => {
   const clinic = fixtureCommand('b5', fixture.id);
   const second: Fixture = fixtureCommand('create');
-  const otherContext = await browser.newContext({ baseURL: 'http://127.0.0.1:8001', viewport: page.viewportSize()! });
+  const otherContext = await browser.newContext({ baseURL: `http://127.0.0.1:${portBase}`, viewport: page.viewportSize()! });
   const otherPage = await otherContext.newPage();
   try {
     await signIn(page, fixture, true);

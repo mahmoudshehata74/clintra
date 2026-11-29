@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Figures;
+use App\Support\Refusal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -19,6 +20,11 @@ function clinicState(array $data, ?string $target = null): mixed
 {
     return test()->withSession(['platform_session_id' => test()->fixture['session']])->post('/clinics/'.($target ?? test()->fixture['org']).'/state', $data);
 }
+
+test('missing general template has a specific Arabic doctor-add refusal', function () {
+    expect(Refusal::practitionerMessage(['reason' => 'template_missing']))
+        ->toBe('إعدادات النظام ناقصة، كلّم الدعم الفني');
+});
 
 test('the figures table renders every Arabic column exact pounds ISO inputs and clinic links', function () {
     panelFixtureCommand('clinic', $this->fixture['id']);
@@ -72,6 +78,22 @@ test('clinic detail shows only its own name locations state and scoped log link'
 test('unknown and malformed clinic routes refuse without offering a state form', function () {
     clinicPage('/panel/clinic/'.Str::uuid())->assertOk()->assertSee('البيانات دي مش موجودة')->assertDontSee('name="reason"', false);
     clinicPage('/panel/clinic/not-a-uuid')->assertNotFound();
+});
+
+test('the clinic doctor section adds with step up and updates the clinics count', function () {
+    $ids = panelFixtureCommand('b5', $this->fixture['id']);
+    $org = $this->fixture['org'];
+    clinicPage('/panel/clinic/'.$org)->assertOk()->assertSee('الأطباء (1)')->assertSee('إضافة طبيب')
+        ->assertSee('الاسم')->assertSee('اللقب أو التخصص')->assertSee('رقم النقابة')->assertSee('الفروع');
+    $this->withSession(['platform_session_id' => $this->fixture['session']])
+        ->post('/clinics/'.$org.'/practitioners', ['otp' => panelOtp($this->fixture),
+            'full_name' => 'د. منى', 'title' => 'طب عام', 'syndicate_number' => '12345',
+            'location_ids' => [$ids['location']]])
+        ->assertRedirect('/panel/clinic/'.$org)->assertSessionHas('notice', 'اتضاف الطبيب');
+    clinicPage('/panel/clinic/'.$org)->assertOk()->assertSee('الأطباء (2)')->assertSee('د. منى')->assertSee('12345');
+    $response = clinicPage('/panel/clinics')->assertOk();
+    $xpath = logPresentationDocument($response);
+    expect(trim($xpath->query('//tr[@data-org-id="'.$org.'"]//*[@data-figure="active_practitioners"]')->item(0)->textContent))->toBe('2');
 });
 
 test('disable records its Arabic reason and chip and enable clears both through fresh step ups', function () {

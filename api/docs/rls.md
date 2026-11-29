@@ -418,7 +418,7 @@ request runs through:
   by nature, one row per physical device a clinic owns, never approaching
   a size where this decision matters in practice.)
 
-## One role per provisioning function
+## Provisioning function roles
 
 The grants audit above found a real design flaw, not just an untidy
 footprint: sharing `clintra_provision` across three functions of two very
@@ -426,20 +426,18 @@ different exposure levels — two CLI-only (`provision_organization`,
 `mint_activation_code`) and one internet-facing (`register_device`) — meant
 a flaw in the internet-facing one inherited the CLI-only ones' privileges
 too, because Postgres grants are per-role, never per-function. Fixed by
-`2026_09_12_000009_split_provisioning_roles.php`: three roles, each owning
-exactly one function, each granted exactly what that function's current
-body reads or writes — nothing granted on the grounds that it might be
-needed later, since that's what widened `clintra_provision` in the first
-place. Widening any of the three now means editing a migration, in a
-change that's reviewable on its own, not a side effect of some other
-function's grants.
+`2026_09_12_000009_split_provisioning_roles.php`: three roles initially
+owned one function each, with grants for their actual bodies. B7 adds the
+platform doctor helper to `clintra_provision` and the online membership link
+to `clintra_staff`; the added column grants are listed below. Widening a role
+requires an explicit migration.
 
 | Role | Owns | Callable by | Table privileges |
 |---|---|---|---|
-| `clintra_provision` | `provision_organization` | `clintra_owner` (CLI only) | `INSERT` on `organizations`, `locations`, `practitioners`, `practitioner_locations`, `memberships`, `activation_codes`, `audit_log`; `INSERT`+`SELECT` on `users`; `SELECT` on `specialty_templates` |
+| `clintra_provision` | `provision_organization`, `add_practitioner` | `clintra_owner` (CLI only), `clintra_admin_provision` (doctor helper only) | `INSERT` on `organizations`, `locations`, `practitioners`, `practitioner_locations`, `memberships`, `activation_codes`, `audit_log`; column-exact `INSERT` on `sync_ledger`; `INSERT`+`SELECT` on `users`; `SELECT` on `specialty_templates`; B7 column-exact target reads on `organizations`, `locations`, `practitioners`, `memberships` |
 | `clintra_mint` | `mint_activation_code` | `clintra_owner` (CLI only) | `SELECT` on `locations`, `memberships`; `INSERT` on `activation_codes`, `audit_log` |
 | `clintra_register` | `register_device` | `clintra_app` (the unauthenticated HTTP endpoint) | `SELECT` on `organizations`, `locations`, `practitioners`, `memberships`, `users`, `activation_codes`; `UPDATE` on `activation_codes` restricted to exactly two columns (`used_at`, `used_by_device_id`); `SELECT` on `device` restricted to exactly two columns (`location_id`, `series`); `INSERT` on `device`, `audit_log` |
-| `clintra_staff` | `add_staff_member` | `clintra_app` (the authenticated `POST /api/staff`) | column-exact only: `SELECT (id, user_id, org_id, role, is_active)` and `INSERT (id, user_id, org_id, role, location_scope, practitioner_scope, practitioner_id, pin_hash, pin_salt, is_active, display_name)` on `memberships`; `SELECT (id, phone)` and `INSERT (id, full_name, phone, email, is_active)` on `users`; `SELECT (id, org_id)` on `locations` and `practitioners`; `INSERT (id, membership_id, location_id)` on `membership_locations`; `INSERT (id, membership_id, practitioner_id)` on `membership_practitioners`; whole-table `INSERT` on `audit_log` |
+| `clintra_staff` | `add_staff_member`, `set_member_practitioner` | `clintra_app` (authenticated staff routes) | previous grants plus `SELECT (practitioner_id, rev)` and `UPDATE (practitioner_id)` on `memberships`; column-exact `INSERT` on `sync_ledger` for the online owner link |
 
 *(Table above reflects the state after "Sequence-backed audit ordering"
 below — none of the three hold `SELECT` on `audit_log` any more — and
@@ -1925,3 +1923,29 @@ an already-migrated server" step.
    silently create a row the same policy would then hide from every future
    `SELECT`.
 5. Update `docs/schema.md` with the new field list.
+## B7 platform doctors and membership links
+
+`platform.admin_add_practitioner` is owned by `clintra_admin_provision` and
+calls `add_practitioner` as `clintra_provision`. It reads the session's IP and
+user agent through `SELECT (id, ip, user_agent)` on `platform.admin_sessions`.
+The helper reads only the clinic, branch, doctor ID and active owner columns
+needed for target and duplicate checks. Its existing provisioning INSERT
+grants cover the doctor, branch links and audit row; B7 adds a column-exact
+`sync_ledger` INSERT for one receipt per new row. The stats role gains only
+the doctor profile and branch-link SELECT columns needed for
+`admin_org_detail`. It has no SELECT on `audit_log`.
+The helper resolves the system-wide `general` specialty template by key at
+write time and returns a logged `template_missing` refusal if it is absent.
+
+`set_member_practitioner` is owned by `clintra_staff`, callable through the
+authenticated online staff route. The actor must be an active owner in the
+current clinic; the membership and doctor must belong to that clinic. The
+function changes only `memberships.practitioner_id`, and an active doctor
+already attached to a different active member is refused as `doctor_taken`.
+`memberships_one_active_doctor` enforces that rule for every writer.
+`add_staff_member` checks the same active link before inserting, using the
+same per-doctor advisory lock and a `doctor_taken` clinic refusal. Sync create
+and reactivation check it under that lock and reject with `doctor_taken`.
+One audit and one null-device ledger row follow a changed link. Sync push
+rejects queued membership edits to that field, including whole-row payloads
+with a different value, so the owner check stays on the server path.

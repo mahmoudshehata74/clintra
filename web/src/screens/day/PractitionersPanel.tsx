@@ -9,6 +9,8 @@ import { useLiveQuery } from "../../db/useLiveQuery";
 import { practitionerTitleOf, syndicateNumberOf } from "../../domain/practitionerProfile";
 import { SetBody, SetList, SetRow } from "./SettingsLayout";
 import { dayScreenStrings as T } from "./strings";
+import { useGuardedActingMembership } from "../../auth/useActingMembership";
+import { Role } from "../../domain/role";
 
 /**
  * The "الأطباء" settings tab: one row per practitioner of the org — name,
@@ -21,6 +23,7 @@ import { dayScreenStrings as T } from "./strings";
  * writer refuses anyone else too (db/practitioners.ts).
  */
 export default function PractitionersPanel({ orgId }: { orgId: string }) {
+  const actor = useGuardedActingMembership();
   const practitioners =
     useLiveQuery<Practitioner[]>(async () => {
       const rows = (await db.practitioners.toArray()).filter((practitioner) => practitioner.org_id === orgId);
@@ -34,6 +37,9 @@ export default function PractitionersPanel({ orgId }: { orgId: string }) {
           <PractitionerRow key={practitioner.id} practitioner={practitioner} />
         ))}
       </SetList>
+      {actor?.role === Role.Owner && (
+        <p className="mt-3 text-[12.5px] text-muted">لإضافة طبيب جديد كلّم فريق كلينترا</p>
+      )}
     </SetBody>
   );
 }

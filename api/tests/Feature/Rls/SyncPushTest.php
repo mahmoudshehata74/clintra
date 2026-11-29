@@ -65,6 +65,43 @@ function dayStateOp(string $practitionerId, string $locationId, string $date, ar
     ];
 }
 
+test('sync refuses reactivating a membership whose doctor is already linked', function () {
+    $credential = makeAuthenticatedDevice();
+    $doctor = $this->makePractitioner($credential['orgId'], $this->makeSpecialtyTemplate(null));
+    $this->makeMembership($this->makeUser(), $credential['orgId'],
+        ['role' => 'practitioner', 'practitioner_scope' => 'self', 'practitioner_id' => $doctor]);
+    $inactive = $this->makeMembership($this->makeUser(), $credential['orgId'],
+        ['role' => 'practitioner', 'practitioner_scope' => 'self', 'practitioner_id' => $doctor, 'is_active' => false]);
+    $op = ['op_id' => (string) Str::uuid(), 'entity' => 'memberships', 'entity_id' => $inactive,
+        'action' => 'update', 'payload' => ['is_active' => true],
+        'created_at' => now()->toIso8601String(), 'base_rev' => 1];
+
+    pushOps($credential['token'], [$op])->assertOk()->assertJsonPath('results.0.status', 'rejected')
+        ->assertJsonPath('results.0.reason', 'doctor_taken');
+    expect($this->fx()->table('memberships')->where('id', $inactive)->value('is_active'))->toBeFalse();
+    expect($this->fx()->table('sync_ledger')->where('op_id', $op['op_id'])->exists())->toBeFalse();
+});
+
+test('sync refuses creating a membership for a doctor already linked', function () {
+    $credential = makeAuthenticatedDevice();
+    $doctor = $this->makePractitioner($credential['orgId'], $this->makeSpecialtyTemplate(null));
+    $this->makeMembership($this->makeUser(), $credential['orgId'],
+        ['role' => 'practitioner', 'practitioner_scope' => 'self', 'practitioner_id' => $doctor]);
+    $member = (string) Str::uuid();
+    $user = $this->makeUser();
+    $op = ['op_id' => (string) Str::uuid(), 'entity' => 'memberships', 'entity_id' => $member,
+        'action' => 'create', 'payload' => ['id' => $member, 'user_id' => $user,
+            'org_id' => $credential['orgId'], 'role' => 'practitioner', 'location_scope' => 'all',
+            'practitioner_scope' => 'self', 'practitioner_id' => $doctor,
+            'pin_hash' => str_repeat('a', 64), 'pin_salt' => str_repeat('b', 32),
+            'is_active' => true, 'display_name' => 'د. تاني'],
+        'created_at' => now()->toIso8601String()];
+
+    pushOps($credential['token'], [$op])->assertOk()->assertJsonPath('results.0.status', 'rejected')
+        ->assertJsonPath('results.0.reason', 'doctor_taken');
+    expect($this->fx()->table('memberships')->where('id', $member)->exists())->toBeFalse();
+});
+
 test('an accepted op bumps rev and writes a ledger row and an audit row', function () {
     $credential = makeAuthenticatedDevice();
     $op = patientOp($credential['orgId']);

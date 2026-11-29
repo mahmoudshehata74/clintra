@@ -672,6 +672,7 @@ export const dayScreenStrings = {
   // Adding staff happens on the server (db/staffSettings.ts's addStaffMember).
   staffAddNeedsConnection: "إضافة موظف محتاجة اتصال بالإنترنت",
   staffAddNotAllowedError: "مش مسموح تضيف موظف من الجهاز ده",
+  staffDoctorTakenError: "الدكتور ده مربوط بحساب تاني بالفعل",
   staffAddFailedError: "الموظف ماتضافش، جرّب تاني",
   staffPinLengthError: "الرقم السري لازم يكون 4 أرقام",
   staffPhoneInvalidError: "الرقم ده مش صحيح",

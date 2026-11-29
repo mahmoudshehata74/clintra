@@ -42,7 +42,7 @@ class SyncPuller
     }
 
     /**
-     * @return array{cursor: string, has_more: bool, rows: list<array{seq: int, entity: string, entity_id: string, rev: int, device_id: string, payload: ?array}>}
+     * @return array{cursor: string, has_more: bool, rows: list<array{seq: int, entity: string, entity_id: string, rev: int, device_id: ?string, payload: ?array}>}
      */
     public function pull(int $since, bool $identityEnforced = false, ?string $deviceId = null): array
     {

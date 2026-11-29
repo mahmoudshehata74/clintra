@@ -24,6 +24,7 @@ import { withDoctorPrefix } from "./doctorName";
 import { SetBody, SetList, SetRow, SettingsFooter } from "./SettingsLayout";
 import { hasPinSet, isLastActiveOwner } from "./staffRows";
 import { dayScreenStrings } from "./strings";
+import { linkMemberPractitioner } from "../../db/memberPractitioner";
 
 const ROLE_OPTIONS: readonly { value: Role; label: string }[] = [Role.Owner, Role.Assistant, Role.Manager].map((role) => ({
   value: role,
@@ -96,7 +97,7 @@ export default function StaffPanel({ orgId }: { orgId: string }) {
         memberships,
         usersById: new Map(users.filter((u): u is User => u != null).map((u) => [u.id, u])),
         locations: locations.filter((l) => l.is_active),
-        practitioners: practitioners.filter((p) => p.is_active),
+        practitioners: practitioners.filter((p) => p.org_id === orgId),
       };
     }, [orgId]) ?? EMPTY;
 
@@ -117,6 +118,8 @@ export default function StaffPanel({ orgId }: { orgId: string }) {
               rolloutOwner={!access.enforced && credentialId && caller?.role === Role.Owner ? caller : undefined}
               hasUsername={Boolean(credentialId && preparation?.credentialId === credentialId && preparation.named.has(membership.id))}
               locations={data.locations}
+              practitioners={data.practitioners}
+              linkOwner={caller?.role === Role.Owner ? caller : undefined}
             />
           ))}
         </SetList>
@@ -168,6 +171,8 @@ function StaffRow({
   rolloutOwner,
   hasUsername,
   locations,
+  practitioners,
+  linkOwner,
 }: {
   membership: Membership;
   userName: string;
@@ -176,6 +181,8 @@ function StaffRow({
   rolloutOwner?: Membership;
   hasUsername: boolean;
   locations: Location[];
+  practitioners: Practitioner[];
+  linkOwner?: Membership;
 }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(userName);
@@ -186,6 +193,32 @@ function StaffRow({
   const [pinError, setPinError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null);
+  const [linkEditing, setLinkEditing] = useState(false);
+  const [linkedDoctor, setLinkedDoctor] = useState(membership.practitioner_id ?? "");
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [linkSaving, setLinkSaving] = useState(false);
+  const isOnline = useOnlineStatus();
+
+  async function saveLink() {
+    if (!linkOwner) return;
+    setLinkSaving(true);
+    try {
+      const result = await linkMemberPractitioner(db, await resolveStaffServer(db, membership.org_id),
+        membership.id, linkedDoctor || null, isOnline);
+      if (!result.ok) {
+        setLinkError({ offline: "لازم تكون متصل بالإنترنت لربط الطبيب",
+          not_owner: "صاحب العيادة بس يقدر يربط طبيب بموظف",
+          not_found: "الطبيب أو الموظف مش موجود في العيادة",
+          doctor_taken: "الطبيب ده مرتبط بموظف نشط تاني",
+          failed: "الربط ماكملش، حاول تاني" }[result.reason]);
+        return;
+      }
+      setLinkError(null);
+      setLinkEditing(false);
+    } finally {
+      setLinkSaving(false);
+    }
+  }
 
   // Demoting or deactivating the last active owner is refused before it is even tried.
   const wouldRemoveLastOwner = isLocked && !(role === Role.Owner && isActive);
@@ -276,10 +309,25 @@ function StaffRow({
     <p className={`text-[12.5px] ${error ? "text-danger" : "text-eligible"}`}>{error || confirmation}</p>
   ) : undefined;
 
+  const linkEditor = linkOwner && (editing || linkEditing) ? (
+    <div className="mt-3 flex flex-col gap-2" data-member-practitioner-editor>
+      <label className="text-[11px] font-bold text-muted" htmlFor={`staff-${membership.id}-doctor`}>الطبيب المرتبط</label>
+      <select id={`staff-${membership.id}-doctor`} className="in" value={linkedDoctor}
+        onChange={(event) => { setLinkedDoctor(event.target.value); setLinkError(null); }}>
+        <option value="">بدون طبيب</option>
+        {practitioners.map((doctor) => <option key={doctor.id} value={doctor.id} disabled={!doctor.is_active}>{doctor.full_name}</option>)}
+      </select>
+      {!isOnline && <p className="text-[12.5px] text-muted">لازم تكون متصل بالإنترنت لربط الطبيب</p>}
+      {linkError && <p role="alert" className="text-[12.5px] text-danger">{linkError}</p>}
+      <Button variant="primary" size="sm" disabled={!isOnline || linkSaving} onClick={() => void saveLink()}>حفظ الطبيب المرتبط</Button>
+    </div>
+  ) : undefined;
+
   return (
     <SetRow layout="staff" muted={!membership.is_active} editor={
       <>
         {!caller && editor}
+        {linkEditor}
         {accountEditor && (
           <StaffIdentityActions key={accountEditor.id} caller={accountEditor} target={membership}
             locations={locations} allowPermissions={Boolean(caller)} hasUsername={hasUsername} />
@@ -334,6 +382,11 @@ function StaffRow({
           {dayScreenStrings.hoursEditAction}
         </Button>
       )}
+      {linkOwner && !editing && !linkEditing && (
+        <Button variant="outline" onClick={() => { setLinkedDoctor(membership.practitioner_id ?? ""); setLinkError(null); setLinkEditing(true); }}>
+          الطبيب المرتبط
+        </Button>
+      )}
     </SetRow>
   );
 }
@@ -345,6 +398,7 @@ const ADD_ERROR: Record<Extract<AddStaffResult, { ok: false }>["reason"], { fiel
   name_too_long: { field: "name", message: dayScreenStrings.staffNameTooLongError },
   invalid_phone: { field: "phone", message: dayScreenStrings.staffPhoneInvalidError },
   phone_taken: { field: "phone", message: dayScreenStrings.staffPhoneTakenError },
+  doctor_taken: { field: "practitioners", message: dayScreenStrings.staffDoctorTakenError },
   practitioner_required: { field: "practitioners", message: dayScreenStrings.staffPractitionerRequiredError },
   offline: { field: "form", message: dayScreenStrings.staffAddNeedsConnection },
   not_allowed: { field: "form", message: dayScreenStrings.staffAddNotAllowedError },

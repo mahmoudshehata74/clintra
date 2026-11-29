@@ -265,7 +265,7 @@ test('each of the three roles owns exactly its own function, and only that role 
     expect($ownerByName['register_device'])->toBe('clintra_register');
 });
 
-test('clintra_staff holds exactly add_staff_member\'s column-exact footprint and nothing on clinical data', function () {
+test('clintra_staff holds exactly the staff functions column-exact footprint and nothing on clinical data', function () {
     // Whole-table privileges: only the audit_log INSERT every provisioning
     // role holds. Everything else is column-restricted, so it surfaces only
     // in role_column_grants.
@@ -273,7 +273,7 @@ test('clintra_staff holds exactly add_staff_member\'s column-exact footprint and
 
     // permissions: the caller's (SELECT) and the new member's (INSERT) —
     // 2026_09_12_000047_add_permissions_to_add_staff_member.php.
-    expect(columnGrants('clintra_staff', 'memberships', 'SELECT'))->toBe(['id', 'is_active', 'org_id', 'permissions', 'role', 'user_id']);
+    expect(columnGrants('clintra_staff', 'memberships', 'SELECT'))->toBe(['id', 'is_active', 'org_id', 'permissions', 'practitioner_id', 'rev', 'role', 'user_id']);
     expect(columnGrants('clintra_staff', 'memberships', 'INSERT'))->toBe([
         'display_name', 'id', 'is_active', 'location_scope', 'org_id', 'permissions', 'pin_hash', 'pin_salt',
         'practitioner_id', 'practitioner_scope', 'role', 'user_id',
@@ -284,6 +284,10 @@ test('clintra_staff holds exactly add_staff_member\'s column-exact footprint and
     expect(columnGrants('clintra_staff', 'practitioners', 'SELECT'))->toBe(['id', 'org_id']);
     expect(columnGrants('clintra_staff', 'membership_locations', 'INSERT'))->toBe(['id', 'location_id', 'membership_id']);
     expect(columnGrants('clintra_staff', 'membership_practitioners', 'INSERT'))->toBe(['id', 'membership_id', 'practitioner_id']);
+    expect(columnGrants('clintra_staff', 'memberships', 'UPDATE'))->toBe(['practitioner_id']);
+    expect(columnGrants('clintra_staff', 'sync_ledger', 'INSERT'))->toBe([
+        'actor_membership_id', 'applied_at', 'client_created_at', 'device_id', 'entity', 'entity_id', 'op_id', 'org_id', 'rev',
+    ]);
 
     // The complete list of (table, privilege) pairs at column level — any
     // grant not named above is a hole by definition.
@@ -299,12 +303,14 @@ test('clintra_staff holds exactly add_staff_member\'s column-exact footprint and
         'membership_practitioners:INSERT',
         'memberships:INSERT',
         'memberships:SELECT',
+        'memberships:UPDATE',
         'practitioners:SELECT',
+        'sync_ledger:INSERT',
         'users:INSERT',
         'users:SELECT',
     ]);
 
-    // Never an UPDATE or DELETE anywhere: the function only ever creates.
+    // The link function updates only memberships.practitioner_id; no DELETE.
     $writes = $this->asOwner()->select(<<<'SQL'
         SELECT table_name FROM information_schema.role_column_grants
         WHERE grantee = 'clintra_staff' AND privilege_type IN ('UPDATE', 'DELETE')
@@ -312,11 +318,11 @@ test('clintra_staff holds exactly add_staff_member\'s column-exact footprint and
         SELECT table_name FROM information_schema.role_table_grants
         WHERE grantee = 'clintra_staff' AND privilege_type IN ('UPDATE', 'DELETE', 'TRUNCATE')
     SQL);
-    expect($writes)->toBe([]);
+    expect(collect($writes)->pluck('table_name')->all())->toBe(['memberships']);
 
     $mustNeverAppear = [
         'patients', 'visits', 'invoices', 'payments', 'organizations', 'device',
-        'activation_codes', 'sync_ledger', 'practitioner_locations', 'specialty_templates', 'form_definitions',
+        'activation_codes', 'practitioner_locations', 'specialty_templates', 'form_definitions',
     ];
     foreach ($mustNeverAppear as $table) {
         $any = $this->asOwner()->select(<<<'SQL'

@@ -122,6 +122,26 @@ test('disable-reason-step-up-refusal-chip-and-enable', async ({ page }) => {
   expect(command('org-state', fixture.id)).toEqual({ disabled_at: null, disabled_reason: null });
 });
 
+test('clinic doctors section adds through step up and changes the list count', async ({ page }) => {
+  command('b5', fixture.id);
+  await signIn(page);
+  await page.goto('/panel/clinic/' + fixture.org);
+  await expect(page.getByRole('heading', { name: 'الأطباء (1)' })).toBeVisible();
+  await screens(page, 'practitioners-before');
+  await page.getByLabel('الاسم', { exact: true }).fill('د. منى');
+  await page.getByLabel('اللقب أو التخصص', { exact: true }).fill('طب عام');
+  await page.getByLabel('رقم النقابة', { exact: true }).fill('12345');
+  await page.getByRole('checkbox', { name: 'فرع التجربة' }).check();
+  await page.getByRole('button', { name: 'إضافة طبيب', exact: true }).click();
+  await page.locator('.step-up[open] [name="otp"]').fill(command('otp', fixture.id).otp);
+  await page.locator('.step-up[open] [data-confirm-step-up]').click();
+  await expect(page.getByRole('heading', { name: 'الأطباء (2)' })).toBeVisible();
+  await expect(page.locator('[data-practitioner-id]').filter({ hasText: 'د. منى' })).toContainText('12345');
+  await screens(page, 'practitioners-after');
+  await page.getByRole('link', { name: 'العيادات', exact: true }).click();
+  await expect(page.locator(`tr[data-org-id="${fixture.org}"] [data-figure="active_practitioners"]`)).toHaveText('2');
+});
+
 test('invalid-period-and-unknown-clinic-refusals', async ({ page }) => {
   await signIn(page);
   for (const query of ['from=bad', 'from=2026-02-30', 'from=2026-07-02&to=2026-07-01', 'from=2024-01-01&to=2025-01-01']) {

@@ -64,6 +64,12 @@ class SyncOpApplier
             return $this->rejected($op, 'unknown_entity');
         }
 
+        // Doctor–branch links are delivered by pull after a platform action;
+        // clinic devices cannot create or alter them through sync push.
+        if ($op['entity'] === 'practitioner_locations') {
+            return $this->rejected($op, 'practitioner_not_editable');
+        }
+
         $this->identity = $identity;
 
         try {
@@ -91,6 +97,14 @@ class SyncOpApplier
         }
 
         $table = $op['entity'];
+
+        if ($table === 'memberships' && $op['action'] === 'update'
+            && is_array($op['payload'] ?? null) && array_key_exists('practitioner_id', $op['payload'])) {
+            $linked = DB::table('memberships')->where('id', $op['entity_id'])->value('practitioner_id');
+            if (! $this->sameValue($op['payload']['practitioner_id'], $linked)) {
+                return $this->rejected($op, 'permission_denied');
+            }
+        }
 
         if (SyncableTables::isSlotTable($table)) {
             $clockCheck = $this->checkClientClock($op, $deviceId);
@@ -232,6 +246,11 @@ class SyncOpApplier
     {
         $attributes = $this->buildAttributes($op, $table, $membershipId, $deviceId);
 
+        if ($table === 'memberships' && $this->doctorLinkTaken($orgId,
+            $attributes['practitioner_id'] ?? null, $attributes['is_active'] ?? true)) {
+            return $this->rejected($op, 'doctor_taken');
+        }
+
         try {
             // A caught QueryException leaves Postgres refusing every
             // further statement in the *current* transaction until a
@@ -299,6 +318,13 @@ class SyncOpApplier
         $attributes = $this->buildAttributes($op, $table, $membershipId, $deviceId);
         unset($attributes['id']);
 
+        if ($table === 'memberships' && $before !== null
+            && (int) $before->rev === (int) $op['base_rev']
+            && $this->doctorLinkTaken($orgId, $attributes['practitioner_id'] ?? $before->practitioner_id,
+                $attributes['is_active'] ?? $before->is_active, $op['entity_id'])) {
+            return $this->rejected($op, 'doctor_taken');
+        }
+
         try {
             // In its own savepoint, as applyCreate's insert: a trigger's
             // refusal rolls back to it and leaves the transaction usable.
@@ -330,6 +356,21 @@ class SyncOpApplier
         $this->recordAcceptedWrite($op, $table, $rev, $membershipId, $deviceId, $orgId, before: $before);
 
         return ['op_id' => $op['op_id'], 'status' => 'accepted', 'rev' => $rev];
+    }
+
+    private function doctorLinkTaken(string $orgId, mixed $practitionerId, mixed $isActive,
+        ?string $exceptMembershipId = null): bool
+    {
+        if (! is_string($practitionerId) || ! Str::isUuid($practitionerId) || $isActive !== true) {
+            return false;
+        }
+
+        DB::selectOne('SELECT pg_advisory_xact_lock(hashtextextended(?::text,0))',
+            ['member_practitioner:'.$orgId.':'.$practitionerId]);
+        return DB::table('memberships')->where('org_id', $orgId)
+            ->where('practitioner_id', $practitionerId)->where('is_active', true)
+            ->when($exceptMembershipId !== null,
+                fn ($query) => $query->where('id', '<>', $exceptMembershipId))->exists();
     }
 
     private function applyDelete(array $op, string $table, string $membershipId, string $deviceId, string $orgId): array

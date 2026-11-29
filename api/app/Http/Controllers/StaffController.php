@@ -47,6 +47,29 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class StaffController extends Controller
 {
+    public function setPractitioner(\Illuminate\Http\Request $request, string $membership): JsonResponse
+    {
+        if ($request->attributes->get('device_id') === null || ! Str::isUuid($membership)) {
+            return $this->notFound();
+        }
+        $input = $request->validate(['practitioner_id' => ['present', 'nullable', 'uuid']]);
+        $payload = ['membership_id' => $membership, 'practitioner_id' => $input['practitioner_id'],
+            'audit_id' => (string) Str::uuid()];
+        $result = json_decode(DB::selectOne('SELECT set_member_practitioner(?::jsonb) AS result',
+            [json_encode($payload, JSON_THROW_ON_ERROR)])->result, true, flags: JSON_THROW_ON_ERROR);
+        if (! $result['ok']) {
+            return match ($result['reason']) {
+                'doctor_taken' => response()->json(['error' => 'doctor_taken',
+                    'message' => 'الطبيب ده مرتبط بموظف نشط تاني'], 409),
+                'invalid_payload' => response()->json(['error' => 'validation_failed', 'message' => 'بيانات غير صالحة'], 422),
+                default => $this->notFound(),
+            };
+        }
+
+        return response()->json(['membership_id' => $membership, 'practitioner_id' => $result['practitioner_id'],
+            'rev' => $result['rev'], 'changed' => $result['changed']]);
+    }
+
     public function store(AddStaffMemberRequest $request): JsonResponse
     {
         $deviceId = $request->attributes->get('device_id');
@@ -109,7 +132,8 @@ class StaffController extends Controller
             ));
         } catch (QueryException $e) {
             return match ($e->getCode()) {
-                'P0001' => $this->notFound(),
+                'P0001' => str_contains($e->getMessage(), 'add_staff_member: doctor_taken')
+                    ? $this->doctorTaken() : $this->notFound(),
                 '23505' => $this->alreadyMember(),
                 '22023' => $this->invalidPayload(),
                 default => throw $e,
@@ -174,6 +198,14 @@ class StaffController extends Controller
         return response()->json([
             'error' => 'already_member',
             'message' => 'الرقم ده مسجّل لموظف في العيادة',
+        ], Response::HTTP_CONFLICT);
+    }
+
+    private function doctorTaken(): JsonResponse
+    {
+        return response()->json([
+            'error' => 'doctor_taken',
+            'message' => 'الدكتور ده مربوط بحساب تاني بالفعل',
         ], Response::HTTP_CONFLICT);
     }
 

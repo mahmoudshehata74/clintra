@@ -110,6 +110,7 @@ export interface PractitionerLocation {
   practitioner_id: string;
   location_id: string;
   is_active: boolean;
+  rev: number;
 }
 
 export interface Service {

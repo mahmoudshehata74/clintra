@@ -20,6 +20,7 @@ export const SYNCABLE_TABLES = [
   "messages",
   "patients",
   "payments",
+  "practitioner_locations",
   "practitioners",
   "prescription_items",
   "prescriptions",
