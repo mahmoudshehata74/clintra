@@ -189,6 +189,41 @@ test('Arabic clinic provisioning shows its activation code only once', async ({ 
   await screens(page, 'new-clinic-detail');
 });
 
+test('existing owner phone asks for explicit confirmation', async ({ page }) => {
+  const phone = '+2010' + Math.floor(Math.random() * 100_000_000).toString().padStart(8, '0');
+  await signIn(page);
+  async function fillClinic(name: string, ownerName: string) {
+    await page.goto('/panel/new-clinic');
+    await page.getByLabel('اسم العيادة', { exact: true }).fill(name);
+    await page.getByLabel('التخصص', { exact: true }).selectOption('general');
+    await page.getByLabel('اسم الفرع', { exact: true }).fill('الفرع الرئيسي');
+    await page.getByLabel('عنوان الفرع', { exact: true }).fill('شارع الجامعة');
+    await page.getByLabel('رقم تليفون الفرع', { exact: true }).fill('+201112345678');
+    await page.getByLabel('اسم الطبيب', { exact: true }).fill('د. ليلى');
+    await page.getByLabel('لقب الطبيب', { exact: true }).fill('طبيبة');
+    await page.getByLabel('اسم المالك', { exact: true }).fill(ownerName);
+    await page.getByLabel('رقم موبايل المالك', { exact: true }).fill(phone);
+  }
+  async function submit(offset: number) {
+    await page.getByRole('button', { name: 'إنشاء العيادة', exact: true }).click();
+    await page.locator('.step-up[open] [name="otp"]').fill(command('otp', fixture.id, String(offset)).otp);
+    await page.locator('.step-up[open] [data-confirm-step-up]').click();
+  }
+  await fillClinic('عيادة أولى', 'أمينة عبد الرؤوف');
+  await submit(-1);
+  await expect(page.locator('[data-minted-code]')).toBeVisible();
+  await fillClinic('عيادة تانية', 'اسم مختلف');
+  await submit(0);
+  await expect(page.getByRole('alert')).toHaveText('الرقم ده مسجّل باسم أمينة عبد الرؤوف في Clintra. لو هو نفس الشخص، أكّد عشان يبقى مالك العيادة الجديدة كمان.');
+  await expect(page.getByLabel('اسم العيادة', { exact: true })).toHaveValue('عيادة تانية');
+  await expect(page.getByLabel('رقم موبايل المالك', { exact: true })).toHaveValue(phone);
+  await expect(page.getByRole('checkbox', { name: 'أكّد إن ده نفس الشخص' })).toBeVisible();
+  await screens(page, 'new-clinic-owner-confirmation');
+  await page.getByRole('checkbox', { name: 'أكّد إن ده نفس الشخص' }).check();
+  await submit(1);
+  await expect(page.locator('[data-minted-code]')).toBeVisible();
+});
+
 test('invalid-period-and-unknown-clinic-refusals', async ({ page }) => {
   await signIn(page);
   for (const query of ['from=bad', 'from=2026-02-30', 'from=2026-07-02&to=2026-07-01', 'from=2024-01-01&to=2025-01-01']) {

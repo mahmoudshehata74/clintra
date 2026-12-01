@@ -98,6 +98,7 @@ final class ClinicController
             'practitioner_syndicate_number' => $request->input('practitioner_syndicate_number'),
             'owner_name' => $request->input('owner_name'),
             'owner_phone' => $request->input('owner_phone'),
+            'owner_existing_confirmed' => $request->boolean('owner_existing_confirmed'),
             'activation_code_hash' => Code::hash($code),
         ]);
         if (! $result['ok']) {
@@ -105,6 +106,12 @@ final class ClinicController
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
                 return redirect()->route('filament.admin.auth.login')->withErrors(['auth' => Refusal::message($result)]);
+            }
+            if ($result['reason'] === 'owner_phone_exists') {
+                return redirect()->route('filament.admin.pages.new-clinic')
+                    ->withInput($request->except(['otp', 'owner_existing_confirmed']))
+                    ->with('existing_owner_name', $result['name'])
+                    ->withErrors(['auth' => Refusal::message($result)]);
             }
             return redirect()->route('filament.admin.pages.new-clinic')->withErrors(['auth' => Refusal::message($result)]);
         }
