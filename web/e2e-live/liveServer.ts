@@ -25,7 +25,7 @@ export async function startAdmin(): Promise<void> {
   if (adminServer) return;
   if (await adminHealthy()) throw new Error(`port ${ADMIN_PORT} is already serving a panel`);
   adminServer = spawn('php', ['-S', `127.0.0.1:${ADMIN_PORT}`, path.join(ADMIN_DIR, 'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')],
-    { cwd: path.join(ADMIN_DIR, 'public'), env: { ...ENV, APP_ENV: 'testing' }, stdio: 'ignore', windowsHide: true });
+    { cwd: path.join(ADMIN_DIR, 'public'), env: { ...ENV, APP_ENV: 'testing', CLINIC_APP_URL: 'http://localhost:5173' }, stdio: 'ignore', windowsHide: true });
   await waitFor(adminHealthy, 'the panel to answer /panel/sign-in');
 }
 

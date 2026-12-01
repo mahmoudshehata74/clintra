@@ -54,6 +54,7 @@ test('owner and panel open, read, and end a real support session', async ({ brow
       await expect(link).toBeVisible();
       const href = await link.getAttribute('href');
       expect(href).toMatch(/#support=CLT-/);
+      expect(new URL(href!).origin).toBe('http://localhost:5173');
       await supportPage.goto(href!);
       await expect(supportPage).not.toHaveURL(/#support=/);
       await expect(supportPage.locator('[data-support-device]')).toContainText('جهاز دعم — قراءة بس — بينتهي');
