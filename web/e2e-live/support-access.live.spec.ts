@@ -4,7 +4,7 @@ import { shotDirectory } from "../e2e/browserArtifacts";
 import { expect, test } from "@playwright/test";
 import { rowFor, sidebar, SIDEBAR } from "../e2e/support";
 import { bookNew, nudge, openDevice, pushed, setUpClinic } from "./liveSupport";
-import { provisionOrg, removeLiveOrgs, startAdmin, startApi, stopAdmin, stopApi } from "./liveServer";
+import { ADMIN_PORT, provisionOrg, removeLiveOrgs, startAdmin, startApi, stopAdmin, stopApi } from "./liveServer";
 
 const api = fileURLToPath(new URL('../../api/', import.meta.url));
 const shots = shotDirectory('e2e/admin-shots');
@@ -23,7 +23,7 @@ test('owner and panel open, read, and end a real support session', async ({ brow
     const org = await provisionOrg();
     orgId = org.orgId;
     const owner = await openDevice(browser, org, 'A');
-    const panel = await browser.newContext({ baseURL: 'http://127.0.0.1:8001' });
+    const panel = await browser.newContext({ baseURL: `http://127.0.0.1:${ADMIN_PORT}` });
     const support = await browser.newContext({ baseURL: 'http://localhost:5173' });
     const panelPage = await panel.newPage();
     const supportPage = await support.newPage();
