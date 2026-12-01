@@ -28,6 +28,7 @@ import {
 } from "../../db/visitForm";
 import { canCorrectVisit } from "../../db/visitCorrections";
 import { readsClinicalText } from "../../domain/clinicalAccess";
+import { readVitals, type VisitVitals } from "../../domain/vitals";
 import { VisitStatus } from "../../domain/visitStatus";
 import CarePlanEntry from "../carePlan/CarePlanEntry";
 import { dayScreenStrings } from "../day/strings";
@@ -38,6 +39,7 @@ import PrescriptionPrintSheet from "../prescription/PrescriptionPrintSheet";
 import { computeRxPrintState } from "../prescription/printModel";
 import { visitWorkspaceStrings as T } from "./strings";
 import CompletedVisitFields from "./VisitCorrection";
+import VisitVitalsFields from "./VisitVitalsFields";
 import {
   buildVisitHistory,
   computeRxAccess,
@@ -76,8 +78,10 @@ interface WorkspaceData {
   visit: Visit;
   patient: Patient | undefined;
   values: VisitFormFieldValues;
+  vitals: VisitVitals;
   prior: Visit[];
   formValuesByVisitId: Map<string, VisitFormFieldValues>;
+  vitalsByVisitId: Map<string, VisitVitals>;
   drugNamesByVisitId: Map<string, string[]>;
   prescription: Prescription | undefined;
   items: PrescriptionItem[];
@@ -165,9 +169,11 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
     ]);
 
     const formValuesByVisitId = new Map<string, VisitFormFieldValues>();
+    const vitalsByVisitId = new Map<string, VisitVitals>();
     for (const row of formRows) {
       if (row.form_definition_id === formDefinition.id) {
         formValuesByVisitId.set(row.visit_id, readVisitFormValues(row));
+        vitalsByVisitId.set(row.visit_id, readVitals(row.data));
       }
     }
     const itemsByPrescriptionId = new Map<string, PrescriptionItem[]>();
@@ -187,8 +193,10 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
       visit,
       patient,
       values: formValuesByVisitId.get(visit.id) ?? EMPTY_VISIT_FORM_VALUES,
+      vitals: vitalsByVisitId.get(visit.id) ?? readVitals(null),
       prior,
       formValuesByVisitId,
+      vitalsByVisitId,
       drugNamesByVisitId,
       prescription,
       items: prescription ? sortRxItems(itemsByPrescriptionId.get(prescription.id) ?? []) : [],
@@ -203,7 +211,11 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
   const { visit } = data;
   const now = new Date();
   const summary = summarizePatient(data.patient, data.prior, now);
-  const history = buildVisitHistory(data.prior, data.formValuesByVisitId, data.drugNamesByVisitId);
+  const canReadClinical = identityAccess.allows("clinical.view", readsClinicalText(actingMembership));
+  const completed = visit.status === VisitStatus.Completed;
+  const history = buildVisitHistory(data.prior,
+    canReadClinical ? data.formValuesByVisitId : new Map(),
+    canReadClinical ? data.drugNamesByVisitId : new Map(), data.vitalsByVisitId);
   const access = computeRxAccess(actingPractitionerId, visit, data.prescription, data.items.length);
   const canWriteClinical = !identityAccess.enforced || (actingPractitionerId !== null && actingPractitionerId === visit.practitioner_id);
   const printState = data.prescription
@@ -303,7 +315,7 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
 
       {/* `.visit-main` */}
       <div className="flex flex-col gap-3.5 p-5">
-        <CarePlanEntry visit={visit} />
+        {canReadClinical && <CarePlanEntry visit={visit} />}
 
         {history.length > 0 && (
           <section
@@ -329,26 +341,34 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
                       <Ltr>{row.drugs}</Ltr>
                     </>
                   )}
+                  {row.vitals && <span className="block text-muted"><Ltr>{row.vitals}</Ltr></span>}
                 </li>
               ))}
             </ul>
           </section>
         )}
 
-        {visit.status === VisitStatus.Completed || !canWriteClinical ? (
+        {(!completed || !canReadClinical) && (
+          <VisitVitalsFields visitId={visit.id} stored={data.vitals}
+            readOnly={visit.status !== VisitStatus.Arrived && visit.status !== VisitStatus.InRoom} pendingSaves={pendingSaves} />
+        )}
+
+        {!canReadClinical ? null : completed || !canWriteClinical ? (
           <CompletedVisitFields
             key={visit.id}
             visitId={visit.id}
             stored={data.values}
+            vitals={data.vitals}
+            showVitals={completed}
             revisionCount={data.revisionCount}
             canCorrect={canWriteClinical && canCorrectVisit(actingMembership, visit)}
-            showsHistory={identityAccess.allows("clinical.view", readsClinicalText(actingMembership))}
+            showsHistory={canReadClinical}
           />
         ) : (
           <VisitFields key={visit.id} visitId={visit.id} stored={data.values} pendingSaves={pendingSaves} />
         )}
 
-        {access.isShown && (
+        {canReadClinical && access.isShown && (
           <RxSection
             visitId={visit.id}
             items={data.items}

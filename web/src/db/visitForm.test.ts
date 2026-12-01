@@ -8,6 +8,7 @@ import {
   findVisitFormData,
   readVisitFormValues,
   saveVisitFormField,
+  saveVisitVital,
   VISIT_COMPLETED_ERROR,
   type VisitFormFieldValues,
 } from "./visitForm";
@@ -22,6 +23,31 @@ function findByPosition<T extends { position: number }>(visits: readonly T[], po
 
 beforeEach(() => {
   db = new ClintraDatabase(`clintra-visit-form-test-${crypto.randomUUID()}`);
+});
+
+it("stores an arrival vital in the general form and keeps it through a later clinical text edit", async () => {
+  await seedDatabase(db);
+  const arrived = findByPosition(await db.visits.toArray(), 2);
+  await Promise.all([
+    saveVisitVital(db, arrived.id, "systolic", "120"),
+    saveVisitVital(db, arrived.id, "diastolic", "80"),
+  ]);
+  await saveVisitFormField(db, arrived.id, "complaint", "صداع");
+  const definition = await findGeneralFormDefinition(db);
+  const row = await findVisitFormData(db, arrived.id, definition.id);
+  expect(row?.data).toEqual({ complaint: "صداع", diagnosis: "", systolic: 120, diastolic: 80 });
+  expect(await db.visit_form_data.count()).toBe(1);
+  expect(await db.sync_ops.count()).toBe(3);
+});
+
+it("refuses vitals before arrival and after completion without writing", async () => {
+  await seedDatabase(db);
+  const visits = await db.visits.toArray();
+  const booked = visits.find((visit) => visit.status === VisitStatus.Booked)!;
+  const completed = findByPosition(visits, 3);
+  await expect(saveVisitVital(db, booked.id, "pulse", "78")).rejects.toThrow("visit_not_arrived");
+  await expect(saveVisitVital(db, completed.id, "pulse", "78")).rejects.toThrow(VISIT_COMPLETED_ERROR);
+  expect(await db.sync_ops.count()).toBe(0);
 });
 
 it("reads redacted clinical fields as empty values", () => {

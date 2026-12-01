@@ -238,6 +238,8 @@ export default function DayScreen({
   const canCashClose = access.allows("cash.close");
   const canMessage = access.allows("messages.send");
   const canReadClinical = access.allows("clinical.view");
+  const canOpenVisitVitals = !isSupportMode() && (actingMembership?.role === Role.Assistant || actingMembership?.role === Role.Manager);
+  const canOpenVisitWorkspace = canReadClinical || canOpenVisitVitals;
   const canSettings = access.allows("staff.manage", isOwner) || access.allows("services.manage", false) || access.allows("schedules.manage", false);
 
   const isSeedDayPinned = new URLSearchParams(window.location.search).get(SEED_DAY_QUERY_PARAM) === "1";
@@ -1114,7 +1116,7 @@ export default function DayScreen({
               onOpenProfile={handleOpenProfile}
               onSendToEnd={handleSendToEnd}
               onMoveWaiting={canReorderQueue(actingMembership?.role) ? handleMoveWaiting : undefined}
-              onOpenVisitForm={canReadClinical ? handleOpenVisitForm : undefined}
+              onOpenVisitForm={canOpenVisitWorkspace ? handleOpenVisitForm : undefined}
               onOpenDaySheet={practitioner.id === currentPractitionerId ? () => setIsDaySheetOpen(true) : undefined}
             />
           );
@@ -1193,7 +1195,7 @@ export default function DayScreen({
         />
       )}
 
-      {canReadClinical && visitFormSheetVisitId && (
+      {canOpenVisitWorkspace && visitFormSheetVisitId && (
         <VisitFormSheet
           visitId={visitFormSheetVisitId}
           onDismiss={() => setVisitFormSheetVisitId(null)}

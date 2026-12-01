@@ -11,7 +11,8 @@ import { getDeviceId } from "./deviceRegistration";
 import { findSeededQueuePractitioner, findSeededSlotsPractitioner, seedDatabase } from "./seed";
 import { AuditAction, type Membership, type Visit } from "./types";
 import { canCorrectVisit, CorrectionError, correctVisitForm } from "./visitCorrections";
-import { findGeneralFormDefinition, findVisitFormData, saveVisitFormField } from "./visitForm";
+import { findGeneralFormDefinition, findVisitFormData, saveVisitFormField, saveVisitVital } from "./visitForm";
+import { readVitals } from "../domain/vitals";
 
 let db: ClintraDatabase;
 let owner: Membership;
@@ -103,6 +104,20 @@ async function opsAfter(since: number) {
 }
 
 describe("correctVisitForm", () => {
+  it("corrects a completed visit's vital with a reason and preserves complaint and diagnosis", async () => {
+    const visit = await makeVisit(VisitStatus.InRoom);
+    await saveVisitFormField(db, visit.id, "complaint", STORED.complaint);
+    await saveVisitFormField(db, visit.id, "diagnosis", STORED.diagnosis);
+    await saveVisitVital(db, visit.id, "pulse", "78");
+    await db.visits.update(visit.id, { status: VisitStatus.Completed });
+    const definition = await findGeneralFormDefinition(db);
+    const before = (await findVisitFormData(db, visit.id, definition.id))!;
+    const revision = await correctVisitForm(db, visit.id, STORED, REASON, { ...readVitals(before.data), pulse: 82 });
+    const after = (await findVisitFormData(db, visit.id, definition.id))!;
+    expect(after.data).toEqual({ complaint: STORED.complaint, diagnosis: STORED.diagnosis, pulse: 82, systolic: null, diastolic: null, temperature: null, weight: null, height: null });
+    expect(revision.previous_data).toEqual(before.data);
+    expect(revision.new_data).toEqual(after.data);
+  });
   it("writes the revision then the form update, one group in that order, and the form holds the corrected text", async () => {
     const visit = await completedVisitWithForm();
     const definition = await findGeneralFormDefinition(db);

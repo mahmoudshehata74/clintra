@@ -86,6 +86,7 @@ const REASON_LABELS: Record<string, string> = {
   actor_deactivated: identityStrings.actor_deactivated,
   actor_mismatch: identityStrings.actor_mismatch,
   permission_denied: identityStrings.permission_denied,
+  invalid_vitals: "راجع أرقام العلامات الحيوية للزيارة",
   permission_escalation: identityStrings.permission_escalation,
   support_read_only: "جهاز الدعم للقراءة بس، مفيش تغيير بيتحفظ منه",
 };

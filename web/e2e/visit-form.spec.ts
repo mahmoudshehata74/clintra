@@ -26,10 +26,10 @@ async function openVisitForm(page: Page, patientName: string) {
   return page.getByRole("dialog");
 }
 
-test("the pill appears on an in_room row and not on booked or arrived rows", async ({ page }) => {
-  // Seeded: منى booked, كريم arrived — neither shows the pill yet.
+test("the pill appears at arrival for vitals and remains in the room", async ({ page }) => {
+  // Seeded: منى booked, كريم arrived.
   await expect(visitFormPill(page, PATIENTS.mona)).toHaveCount(0);
-  await expect(visitFormPill(page, PATIENTS.karim)).toHaveCount(0);
+  await expect(visitFormPill(page, PATIENTS.karim)).toBeVisible();
 
   const karim = rowFor(page, PATIENTS.karim);
   await karim.locator("button").filter({ hasText: PATIENTS.karim }).click(); // arrived -> in_room

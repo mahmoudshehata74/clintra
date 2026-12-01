@@ -150,6 +150,11 @@ class SyncOpApplier
             }
         }
 
+        $formData = $op['payload']['data'] ?? null;
+        if ($table === 'visit_form_data' && is_array($formData) && ! $this->validVitalValues($formData)) {
+            return $this->rejected($op, 'invalid_vitals');
+        }
+
         $op = $this->withStoredEmptyTitle($op, $table);
         $profileRule = $this->applyProfileRule($op, $table);
 
@@ -1301,7 +1306,8 @@ class SyncOpApplier
         }
 
         if (in_array($table, ['visit_form_data', 'visit_form_revisions', 'prescriptions', 'prescription_items'], true)
-            && ! $this->isClinicalPractitioner($table, $payload, $stored)) {
+            && ! $this->isClinicalPractitioner($table, $payload, $stored)
+            && ! ($table === 'visit_form_data' && $this->isVitalsOnlyWrite($op, $payload, $stored))) {
             return $this->rejected($op, 'permission_denied');
         }
 
@@ -1320,6 +1326,68 @@ class SyncOpApplier
         }
 
         return null;
+    }
+
+    /** Reception may change measurements after arrival, but never any clinical text or a form's parent. */
+    private function isVitalsOnlyWrite(array $op, array $payload, ?object $stored): bool
+    {
+        if (! in_array($this->identity['role'], ['assistant', 'manager'], true)
+            || ! in_array($op['action'], ['create', 'update'], true)
+            || ! is_array($payload['data'] ?? null)) {
+            return false;
+        }
+
+        $visitId = $stored?->visit_id ?? ($payload['visit_id'] ?? null);
+        if (! is_string($visitId) || ! Str::isUuid($visitId)
+            || ($stored !== null && (array_key_exists('visit_id', $payload) && $payload['visit_id'] !== $stored->visit_id
+                || array_key_exists('form_definition_id', $payload) && $payload['form_definition_id'] !== $stored->form_definition_id))) {
+            return false;
+        }
+        if (! DB::table('visits')->where('id', $visitId)->whereIn('status', ['arrived', 'in_room'])->exists()) {
+            return false;
+        }
+        $formId = $stored?->form_definition_id ?? ($payload['form_definition_id'] ?? null);
+        if (! is_string($formId) || ! Str::isUuid($formId)
+            || ! DB::table('form_definitions as form')->join('specialty_templates as template', 'template.id', '=', 'form.template_id')
+                ->where('form.id', $formId)->where('form.is_current', true)
+                ->whereNull('template.org_id')->where('template.key', 'general')->exists()) {
+            return false;
+        }
+
+        $vitalKeys = ['systolic', 'diastolic', 'pulse', 'temperature', 'weight', 'height'];
+        $incoming = $payload['data'];
+        $previous = $stored ? json_decode($stored->data, true, flags: JSON_THROW_ON_ERROR) : [];
+        if (! is_array($previous)) return false;
+        $clinical = array_diff_key($incoming, array_flip($vitalKeys));
+        $earlierClinical = array_diff_key($previous, array_flip($vitalKeys));
+        if ($stored === null) {
+            if (array_diff(array_keys($clinical), ['complaint', 'diagnosis']) !== []) return false;
+            foreach ($clinical as $value) {
+                if ($value !== null && $value !== '') return false;
+            }
+        } elseif (! $this->sameJson($clinical, $earlierClinical)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private function validVitalValues(array $data): bool
+    {
+        $bounds = [
+            'systolic' => [50, 260, false], 'diastolic' => [30, 160, false],
+            'pulse' => [30, 220, false], 'temperature' => [34, 43, true],
+            'weight' => [0.5, 300, true], 'height' => [30, 250, false],
+        ];
+        foreach ($bounds as $field => [$min, $max, $decimal]) {
+            $value = $data[$field] ?? null;
+            if ($value === null) continue;
+            if (! is_int($value) && ! is_float($value)) return false;
+            $scaled = $decimal ? $value * 10 : $value;
+            if ($value < $min || $value > $max || abs($scaled - round($scaled)) > 1e-8) return false;
+        }
+
+        return true;
     }
 
     /** Both the existing and requested parents must belong to the proven practitioner's visits. */

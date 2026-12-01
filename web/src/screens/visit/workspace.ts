@@ -2,6 +2,7 @@ import { isDeviceSeriesUnknown } from "../../db/deviceRegistration";
 import { PrescriptionError } from "../../db/prescriptions";
 import type { Patient, Prescription, PrescriptionItem, Visit } from "../../db/types";
 import type { VisitFormFieldValues } from "../../db/visitForm";
+import { vitalSummary, type VisitVitals } from "../../domain/vitals";
 import { arabicCount, type ArabicCountForms } from "../../domain/arabicText";
 import { formatEgyptianPhoneForDisplay } from "../../domain/phone";
 import { todayInCairo } from "../../domain/time";
@@ -104,6 +105,7 @@ export interface VisitHistoryRow {
   title: string;
   /** "Diclofenac 50mg، Paracetamol 500mg +1"; null when the visit has no prescribed drug. */
   drugs: string | null;
+  vitals?: string;
 }
 
 /** "2026-08-15" → "15/8". */
@@ -136,14 +138,18 @@ export function buildVisitHistory(
   prior: readonly Visit[],
   formValuesByVisitId: ReadonlyMap<string, VisitFormFieldValues>,
   drugNamesByVisitId: ReadonlyMap<string, readonly string[]>,
+  vitalsByVisitId: ReadonlyMap<string, VisitVitals> = new Map(),
 ): VisitHistoryRow[] {
   return prior.slice(0, VISIT_HISTORY_LIMIT).map((visit) => {
     const values = formValuesByVisitId.get(visit.id);
+    const vitalValues = vitalsByVisitId.get(visit.id);
+    const vitals = vitalValues ? vitalSummary(vitalValues) : null;
     return {
       visitId: visit.id,
       date: dayMonth(visit.visit_date),
       title: nonEmpty(values?.diagnosis) ?? nonEmpty(values?.complaint) ?? T.historyNoDiagnosis,
       drugs: formatDrugSummary(drugNamesByVisitId.get(visit.id) ?? []),
+      ...(vitals ? { vitals } : {}),
     };
   });
 }

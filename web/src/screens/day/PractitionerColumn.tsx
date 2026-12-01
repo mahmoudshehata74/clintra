@@ -227,7 +227,7 @@ export default function PractitionerColumn({
           const administrable = Boolean(visit && isMenuEligible(visit.status));
           const menuEligible = Boolean(visit && (administrable || invoiceId || patient));
           const showVisitFormPill =
-            visit != null && (visit.status === VisitStatus.InRoom || visit.status === VisitStatus.Completed);
+            visit != null && (visit.status === VisitStatus.Arrived || visit.status === VisitStatus.InRoom || visit.status === VisitStatus.Completed);
           const openVisitForm = visit && onOpenVisitForm ? () => onOpenVisitForm(visit) : undefined;
           const isCompleted = visit != null && visit.status === VisitStatus.Completed;
           const isVisuallyEmpty = !visit || statusIsVisuallyEmpty(visit.status);
@@ -418,7 +418,7 @@ function QueueColumn({
           const isWaiting = isQueueWaiting(visit.status);
           const isNext = visit.id === summary.nextVisitId;
           const menuEligible = Boolean(isMenuEligible(visit.status) || invoiceId || isWaiting || patient);
-          const showVisitFormPill = visit.status === VisitStatus.InRoom || visit.status === VisitStatus.Completed;
+          const showVisitFormPill = visit.status === VisitStatus.Arrived || visit.status === VisitStatus.InRoom || visit.status === VisitStatus.Completed;
           const openVisitForm = onOpenVisitForm ? () => onOpenVisitForm(visit) : undefined;
           const isCompleted = visit.status === VisitStatus.Completed;
 

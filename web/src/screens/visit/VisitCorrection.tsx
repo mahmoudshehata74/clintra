@@ -4,11 +4,13 @@ import Button from "../../components/ui/Button";
 import Field, { TextArea } from "../../components/ui/Field";
 import { db } from "../../db/database";
 import { correctVisitForm } from "../../db/visitCorrections";
+import { parseVital, vitalInputValues, VITAL_FIELDS, type VitalField, type VisitVitals } from "../../domain/vitals";
 import type { VisitFormFieldKey, VisitFormFieldValues } from "../../db/visitForm";
 import { dayScreenStrings } from "../day/strings";
 import CorrectionHistorySheet from "./CorrectionHistorySheet";
 import { correctionErrorMessage, correctionHistoryLabel } from "./correctionModel";
 import { visitCorrectionStrings as T } from "./strings";
+import { VitalInputs } from "./VisitVitalsFields";
 
 const FIELDS: readonly { key: VisitFormFieldKey; label: string; placeholder: string }[] = [
   { key: "complaint", label: dayScreenStrings.visitFormComplaintLabel, placeholder: dayScreenStrings.visitFormComplaintPlaceholder },
@@ -19,6 +21,8 @@ interface CompletedVisitFieldsProps {
   visitId: string;
   /** The stored values, live. */
   stored: VisitFormFieldValues;
+  vitals: VisitVitals;
+  showVitals: boolean;
   /** How many corrections the form has had. */
   revisionCount: number;
   /** The acting membership may correct (db/visitCorrections.ts's canCorrectVisit). */
@@ -36,20 +40,23 @@ interface CompletedVisitFieldsProps {
  * (correctionErrorMessage). With at least one correction, "تم التعديل" and
  * "سجل التعديلات ({n})" show to whoever reads clinical text.
  */
-export default function CompletedVisitFields({ visitId, stored, revisionCount, canCorrect, showsHistory }: CompletedVisitFieldsProps) {
+export default function CompletedVisitFields({ visitId, stored, vitals, showVitals, revisionCount, canCorrect, showsHistory }: CompletedVisitFieldsProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
   return (
     <>
       {isEditing ? (
-        <CorrectionForm visitId={visitId} stored={stored} onDone={() => setIsEditing(false)} />
+        <CorrectionForm visitId={visitId} stored={stored} vitals={vitals} onDone={() => setIsEditing(false)} />
       ) : (
-        FIELDS.map((field) => (
-          <Field key={field.key} id={`visit-form-${field.key}`} label={field.label}>
-            <TextArea value={stored[field.key]} placeholder={field.placeholder} readOnly />
-          </Field>
-        ))
+        <>
+          {showVitals && <VitalInputs values={vitalInputValues(vitals)} readOnly />}
+          {FIELDS.map((field) => (
+            <Field key={field.key} id={`visit-form-${field.key}`} label={field.label}>
+              <TextArea value={stored[field.key]} placeholder={field.placeholder} readOnly />
+            </Field>
+          ))}
+        </>
       )}
 
       {((showsHistory && revisionCount > 0) || (canCorrect && !isEditing)) && (
@@ -78,8 +85,10 @@ export default function CompletedVisitFields({ visitId, stored, revisionCount, c
 }
 
 /** "تعديل نموذج الزيارة": the two fields from the stored text, the reason, save and cancel. */
-function CorrectionForm({ visitId, stored, onDone }: { visitId: string; stored: VisitFormFieldValues; onDone: () => void }) {
+function CorrectionForm({ visitId, stored, vitals, onDone }: { visitId: string; stored: VisitFormFieldValues; vitals: VisitVitals; onDone: () => void }) {
   const [values, setValues] = useState<VisitFormFieldValues>(stored);
+  const [vitalInputs, setVitalInputs] = useState(() => vitalInputValues(vitals));
+  const [vitalErrors, setVitalErrors] = useState<Partial<Record<VitalField, string>>>({});
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -89,7 +98,17 @@ function CorrectionForm({ visitId, stored, onDone }: { visitId: string; stored: 
     setIsSaving(true);
     setError(null);
     try {
-      await correctVisitForm(db, visitId, values, reason);
+      const correctedVitals = {} as VisitVitals;
+      const errors: Partial<Record<VitalField, string>> = {};
+      for (const field of VITAL_FIELDS) {
+        try { correctedVitals[field] = parseVital(field, vitalInputs[field]); }
+        catch (problem) { errors[field] = (problem as Error).message; }
+      }
+      if (Object.keys(errors).length) {
+        setVitalErrors(errors);
+        return;
+      }
+      await correctVisitForm(db, visitId, values, reason, correctedVitals);
       onDone();
     } catch (caught) {
       setError(correctionErrorMessage(caught));
@@ -107,6 +126,11 @@ function CorrectionForm({ visitId, stored, onDone }: { visitId: string; stored: 
       noValidate
     >
       <p className="text-xs font-bold text-copper-ink">{T.formTitle}</p>
+      <VitalInputs idPrefix="visit-correction-vital" values={vitalInputs} errors={vitalErrors}
+        onChange={(field, value) => {
+          setVitalInputs((previous) => ({ ...previous, [field]: value }));
+          setVitalErrors((previous) => ({ ...previous, [field]: undefined }));
+        }} />
       {FIELDS.map((field) => (
         <Field key={field.key} id={`visit-correction-${field.key}`} label={field.label}>
           <TextArea

@@ -17,6 +17,7 @@ import {
   type Visit,
 } from "../../db/types";
 import type { VisitFormFieldValues } from "../../db/visitForm";
+import { vitalSummary, type VisitVitals } from "../../domain/vitals";
 import { carePlanStalledDays, carePlanStalledLabel, deriveCarePlanSessions, isCarePlanCompleted } from "../../domain/carePlan";
 import { MESSAGE_TEMPLATES } from "../../domain/messageTemplates";
 import type { Piastres } from "../../domain/money";
@@ -46,6 +47,7 @@ export interface PatientProfileSource {
   visits: readonly Visit[];
   /** The general form's values, by visit. */
   formValuesByVisitId: ReadonlyMap<string, VisitFormFieldValues>;
+  vitalsByVisitId?: ReadonlyMap<string, VisitVitals>;
   practitioners: readonly Pick<Practitioner, "id" | "full_name">[];
   services: readonly Pick<Service, "id" | "name">[];
   /** The patient's care plans, and every item of them. */
@@ -247,6 +249,8 @@ function doctorDetail(source: PatientProfileSource, practitionerId: string): Det
  */
 function restrictedVisitEvent(visit: Visit, source: PatientProfileSource): ProfileEvent {
   const doctor = doctorDetail(source, visit.practitioner_id);
+  const vitals = source.vitalsByVisitId?.get(visit.id);
+  const vitalLine = vitals ? vitalSummary(vitals) : null;
   const status = visit.status === VisitStatus.Completed ? T.visitCompletedStatus : visitStatusLabel(visit.status);
   const at = visitInstant(visit);
   return {
@@ -256,7 +260,7 @@ function restrictedVisitEvent(visit: Visit, source: PatientProfileSource): Profi
     at,
     time: clock(at),
     title: `${T.visitTitle} — ${status}`,
-    details: doctor ? [doctor] : [],
+    details: [...(doctor ? [doctor] : []), ...(vitalLine ? [[{ text: vitalLine, tone: "plain" as const }]] : [])],
     muted: visit.status !== VisitStatus.Completed,
     target: null,
   };
@@ -294,6 +298,9 @@ function visitEvents(
     if (complaint) {
       details.push([{ text: `${T.complaintPrefix} ${complaint}`, tone: "plain" }]);
     }
+    const vitals = source.vitalsByVisitId?.get(visit.id);
+    const vitalLine = vitals ? vitalSummary(vitals) : null;
+    if (vitalLine) details.push([{ text: vitalLine, tone: "plain" }]);
     if (drugCount > 0) {
       details.push([{ text: `${T.prescribedPrefix} ${countPhrase(drugCount, RX_COUNT_FORMS)}`, tone: "plain" }]);
     }

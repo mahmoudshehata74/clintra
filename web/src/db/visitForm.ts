@@ -1,9 +1,10 @@
 import { GENERAL_SPECIALTY_KEY } from "../domain/specialtyTemplate";
 import { id } from "../domain/id";
 import { VisitStatus } from "../domain/visitStatus";
+import { parseVital, type VitalField } from "../domain/vitals";
 import { resolveActingMembership } from "./actingMembership";
 import type { ClintraDatabase } from "./database";
-import { mutate } from "./mutate";
+import { runAtomicMutations } from "./mutate";
 import { AuditAction, type FormDefinition, type SpecialtyTemplate, type VisitFormData } from "./types";
 
 /** The general form's two v1 fields — see docs/schema.md's form_definitions/visit_form_data section. */
@@ -17,7 +18,7 @@ export interface VisitFormFieldValues {
 export const EMPTY_VISIT_FORM_VALUES: VisitFormFieldValues = { complaint: "", diagnosis: "" };
 
 export interface VisitFormSchemaField {
-  key: VisitFormFieldKey;
+  key: VisitFormFieldKey | VitalField;
   label: string;
 }
 
@@ -91,46 +92,43 @@ export const VISIT_COMPLETED_ERROR = "visit_completed";
  * requires this table (see db/visitCompletion.ts), and this never touches
  * visits.
  */
-export async function saveVisitFormField(
+export function saveVisitFormField(
   db: ClintraDatabase,
   visitId: string,
   field: VisitFormFieldKey,
   value: string,
 ): Promise<string> {
-  const visit = await db.visits.get(visitId);
-  if (!visit) {
-    throw new Error("visit_not_found");
-  }
-  if (visit.status === VisitStatus.Completed) {
-    throw new Error(VISIT_COMPLETED_ERROR);
-  }
+  return saveGeneralFormValue(db, visitId, field, value);
+}
 
-  const formDefinition = await findGeneralFormDefinition(db);
-  const existing = await findVisitFormData(db, visitId, formDefinition.id);
+/** Reception measurements share the form row but can only start at arrival. */
+export async function saveVisitVital(db: ClintraDatabase, visitId: string, field: VitalField, input: string): Promise<string> {
+  return saveGeneralFormValue(db, visitId, field, parseVital(field, input));
+}
+
+async function saveGeneralFormValue(db: ClintraDatabase, visitId: string, field: VisitFormFieldKey | VitalField, value: string | number | null) {
   const actor = await resolveActingMembership(db);
+  // Read and write in the same transaction so quick blurs cannot each create
+  // a row for the same visit or replace a field saved by the preceding blur.
+  return runAtomicMutations(db, [db.visit_form_data, db.visits, db.form_definitions, db.specialty_templates], async (write) => {
+    const visit = await db.visits.get(visitId);
+    if (!visit) throw new Error("visit_not_found");
+    if (visit.status === VisitStatus.Completed) throw new Error(VISIT_COMPLETED_ERROR);
+    if (typeof value !== "string" && visit.status !== VisitStatus.Arrived && visit.status !== VisitStatus.InRoom) {
+      throw new Error("visit_not_arrived");
+    }
 
-  const beforeValues = readVisitFormValues(existing);
-  const after: VisitFormData = {
-    id: existing?.id ?? id(),
-    visit_id: visitId,
-    form_definition_id: formDefinition.id,
-    data: { ...beforeValues, [field]: value } satisfies VisitFormFieldValues,
-    // Unlike every other create-vs-update write in db/, this rebuilds the
-    // full row from scratch either way rather than spreading `existing` —
-    // so rev must be carried forward explicitly on an update (existing.rev)
-    // rather than reset to 1, which would wrongly erase a row's real,
-    // already-confirmed server rev the next time this same field autosaves.
-    rev: existing?.rev ?? 1,
-  };
-
-  return mutate(db, {
-    table: db.visit_form_data,
-    entity: "visit_form_data",
-    entityId: after.id,
-    action: existing ? AuditAction.Update : AuditAction.Create,
-    before: existing ?? null,
-    after,
-    actorMembershipId: actor.id,
-    orgId: visit.org_id,
+    const definition = await findGeneralFormDefinition(db);
+    const existing = await findVisitFormData(db, visitId, definition.id);
+    const after: VisitFormData = {
+      id: existing?.id ?? id(), visit_id: visitId, form_definition_id: definition.id,
+      data: { ...(existing?.data as Record<string, unknown> | undefined ?? EMPTY_VISIT_FORM_VALUES), [field]: value },
+      rev: existing?.rev ?? 1,
+    };
+    return write({
+      table: db.visit_form_data, entity: "visit_form_data", entityId: after.id,
+      action: existing ? AuditAction.Update : AuditAction.Create,
+      before: existing ?? null, after, actorMembershipId: actor.id, orgId: visit.org_id,
+    });
   });
 }

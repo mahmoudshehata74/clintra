@@ -7,6 +7,7 @@ import { getDeviceId } from "./deviceRegistration";
 import { runAtomicMutations } from "./mutate";
 import { AuditAction, type Membership, type Visit, type VisitFormData, type VisitFormRevision } from "./types";
 import { EMPTY_VISIT_FORM_VALUES, findGeneralFormDefinition, findVisitFormData, type VisitFormFieldValues } from "./visitForm";
+import { readVitals, VITAL_FIELDS, type VisitVitals } from "../domain/vitals";
 
 // Clinical corrections after completion (docs/design-clinical-corrections.md,
 // docs/schema.md's v28 additions): once a visit is completed, its form changes
@@ -81,6 +82,7 @@ export async function correctVisitForm(
   visitId: string,
   values: VisitFormFieldValues,
   reason: string,
+  vitals?: VisitVitals,
 ): Promise<VisitFormRevision> {
   const actor = await resolveActingMembership(db);
   const visit = await db.visits.get(visitId);
@@ -110,9 +112,12 @@ export async function correctVisitForm(
       const existing = await findVisitFormData(db, visitId, formDefinition.id);
       const previousData = existing?.data ?? EMPTY_VISIT_FORM_VALUES;
       const previous = comparableValues(previousData);
-      if (previous.complaint === corrected.complaint && previous.diagnosis === corrected.diagnosis) {
+      const previousVitals = readVitals(previousData);
+      if (previous.complaint === corrected.complaint && previous.diagnosis === corrected.diagnosis
+          && (!vitals || VITAL_FIELDS.every((field) => previousVitals[field] === vitals[field]))) {
         throw new Error(CorrectionError.Unchanged);
       }
+      const correctedData = { ...(previousData as Record<string, unknown>), ...corrected, ...(vitals ?? {}) };
 
       const groupId = id();
       let form: VisitFormData;
@@ -145,7 +150,7 @@ export async function correctVisitForm(
         // follows this device's own unsent writes of the row.
         replaced_rev: form.rev,
         previous_data: previousData,
-        new_data: corrected,
+        new_data: correctedData,
         reason: trimmedReason,
         corrected_by: actor.id,
         corrected_at: new Date().toISOString(),
@@ -170,7 +175,7 @@ export async function correctVisitForm(
         entityId: form.id,
         action: AuditAction.Update,
         before: form,
-        after: { ...form, data: corrected },
+        after: { ...form, data: correctedData },
         actorMembershipId: actor.id,
         orgId: visit.org_id,
         groupId,

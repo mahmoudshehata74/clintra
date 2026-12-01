@@ -1,6 +1,7 @@
 import { AuditAction, CarePlanItemStatus, CarePlanStatus, InvoiceStatus, MessageChannel, type AuditLog } from "../db/types";
 import { findMessageTemplate } from "./messageTemplates";
 import { VisitStatus } from "./visitStatus";
+import { VITAL_CONFIG, VITAL_FIELDS } from "./vitals";
 
 export type AuditVerbRow = Pick<AuditLog, "entity" | "action" | "before" | "after">;
 
@@ -72,6 +73,13 @@ export function describeVisitFormChange(row: AuditVerbRow): VisitFormChange | un
     const after = dataFieldOf(row.after, field.key);
     if (after !== before) {
       return { verb: before === "" ? field.createVerb : field.updateVerb, excerpt: excerptOf(after) };
+    }
+  }
+  for (const field of VITAL_FIELDS) {
+    const before = fieldOf(fieldOf(row.before, "data"), field);
+    const after = fieldOf(fieldOf(row.after, "data"), field);
+    if (before !== after) {
+      return { verb: `عدّل ${VITAL_CONFIG[field].label}`, excerpt: "" };
     }
   }
   return undefined;
