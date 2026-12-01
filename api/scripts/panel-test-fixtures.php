@@ -23,7 +23,7 @@ try {
     }
     $command = $argv[1] ?? '';
     $id = $argv[2] ?? '';
-    $commands = ['create', 'clinic', 'b5', 'support-code', 'solo', 'restore', 'expire-approval', 'log-row', 'otp', 'wrong-otp', 'idle', 'expired', 'inactive', 'retire', 'sessions', 'org-state'];
+    $commands = ['create', 'clinic', 'b5', 'support-code', 'solo', 'restore', 'expire-approval', 'log-row', 'otp', 'wrong-otp', 'idle', 'expired', 'inactive', 'retire', 'sessions', 'org-state', 'inspect-registration'];
     if (! in_array($command, $commands, true)) {
         throw new RuntimeException('Unknown fixture command.');
     }
@@ -180,29 +180,52 @@ try {
             $db->table('platform.admin_users')->where('id', $id)->update(['is_active' => false]);
             $db->statement('UPDATE platform.admin_sessions SET ended_at=now() WHERE admin_user_id=? AND ended_at IS NULL', [$id]);
             if ($command === 'retire') {
-                // Immutable log rows keep the organization; only test clinical fixtures are removed.
-                $db->table('platform.admin_approvals')->where('org_id', $org)->delete();
-                $fx->table('audit_log')->where('org_id', $org)->delete();
-                $fx->table('sync_ledger')->where('org_id', $org)->delete();
-                $doctorIds = $fx->table('practitioners')->where('org_id', $org)->pluck('id');
-                $fx->table('practitioner_locations')->whereIn('practitioner_id', $doctorIds)->delete();
-                $deviceIds = $fx->table('device')->where('org_id', $org)->pluck('id')->all();
-                $db->table('platform.support_exchanges')->whereIn('device_id', $deviceIds)->delete();
-                $fx->table('activation_codes')->where('org_id', $org)->update(['used_by_device_id' => null]);
-                $fx->table('device')->where('org_id', $org)->delete();
-                $fx->table('activation_codes')->where('org_id', $org)->delete();
-                $invoices = $fx->table('invoices')->where('org_id', $org)->pluck('id');
-                $users = $fx->table('memberships')->where('org_id', $org)->pluck('user_id');
-                $fx->table('payments')->whereIn('invoice_id', $invoices)->delete();
-                foreach (['invoices', 'memberships', 'practitioners', 'patients', 'locations', 'specialty_templates'] as $table) {
-                    $fx->table($table)->where('org_id', $org)->delete();
+                // Immutable log rows remain. Remove the fixture clinic and any
+                // clinics this fixture admin provisioned through the panel.
+                $retiringOrgs = array_unique(array_merge([$org], $db->table('platform.admin_log')
+                    ->where('admin_user_id', $id)->where('action', 'org.provision')
+                    ->where('succeeded', true)->whereNotNull('org_id')->pluck('org_id')->all()));
+                foreach ($retiringOrgs as $retiringOrg) {
+                    $db->table('platform.admin_approvals')->where('org_id', $retiringOrg)->delete();
+                    $fx->table('audit_log')->where('org_id', $retiringOrg)->delete();
+                    $fx->table('sync_ledger')->where('org_id', $retiringOrg)->delete();
+                    $doctorIds = $fx->table('practitioners')->where('org_id', $retiringOrg)->pluck('id');
+                    $fx->table('practitioner_locations')->whereIn('practitioner_id', $doctorIds)->delete();
+                    $deviceIds = $fx->table('device')->where('org_id', $retiringOrg)->pluck('id')->all();
+                    $db->table('platform.support_exchanges')->whereIn('device_id', $deviceIds)->delete();
+                    $fx->table('activation_codes')->where('org_id', $retiringOrg)->update(['used_by_device_id' => null]);
+                    $fx->table('device')->where('org_id', $retiringOrg)->delete();
+                    $fx->table('activation_codes')->where('org_id', $retiringOrg)->delete();
+                    $invoices = $fx->table('invoices')->where('org_id', $retiringOrg)->pluck('id');
+                    $users = $fx->table('memberships')->where('org_id', $retiringOrg)->pluck('user_id');
+                    $fx->table('payments')->whereIn('invoice_id', $invoices)->delete();
+                    foreach (['invoices', 'memberships', 'practitioners', 'patients', 'locations', 'specialty_templates'] as $table) {
+                        $fx->table($table)->where('org_id', $retiringOrg)->delete();
+                    }
+                    $fx->table('users')->whereIn('id', $users)
+                        ->whereNotIn('id', $fx->table('memberships')->select('user_id'))->delete();
+                    // admin_log retains an org FK, so the empty organization
+                    // row stays just as the original fixture's row did.
                 }
-                $fx->table('users')->whereIn('id', $users)->delete();
             }
         } elseif ($command === 'sessions') {
             $result = ['sessions' => $db->table('platform.admin_sessions')->where('admin_user_id', $id)->get(['id', 'ended_at'])->toArray()];
         } elseif ($command === 'org-state') {
             $result = (array) $fx->table('organizations')->where('id', $org)->first(['disabled_at', 'disabled_reason']);
+        } elseif ($command === 'inspect-registration') {
+            $payload = json_decode($extra, true, flags: JSON_THROW_ON_ERROR);
+            if (! Str::isUuid($payload['org'] ?? '') || ! is_string($payload['phone'] ?? null)
+                || ! is_string($payload['code_hash'] ?? null)) throw new RuntimeException('Invalid registration probe.');
+            $owner = $fx->table('memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')
+                ->where('m.org_id', $payload['org'])->where('m.role', 'owner')
+                ->first(['u.phone', 'u.full_name', 'm.pin_hash', 'm.pin_salt']);
+            $code = $fx->table('activation_codes')->where('org_id', $payload['org'])
+                ->where('code_hash', $payload['code_hash'])->first(['purpose', 'used_at', 'expires_at']);
+            $result = ['owner_found' => $owner !== null, 'phone_matches' => $owner?->phone === $payload['phone'],
+                'pin_empty' => $owner?->pin_hash === null && $owner?->pin_salt === null,
+                'code_found' => $code !== null, 'code_purpose' => $code?->purpose,
+                'code_unused' => $code?->used_at === null, 'code_live' => $code && $code->expires_at > now()->toIso8601String()];
+            if (isset($payload['owner_name'])) $result['owner_name_matches'] = $owner?->full_name === $payload['owner_name'];
         }
     }
     echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n";

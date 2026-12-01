@@ -1949,3 +1949,26 @@ and reactivation check it under that lock and reject with `doctor_taken`.
 One audit and one null-device ledger row follow a changed link. Sync push
 rejects queued membership edits to that field, including whole-row payloads
 with a different value, so the owner check stays on the server path.
+
+## Initial owner PIN and platform doctor grants
+
+Migration 000066 permits a null PIN pair only for an owner. It grants
+`clintra_auth` UPDATE of `memberships(pin_hash,pin_salt)` for the one-time
+`set_initial_owner_pin` function, and exact membership SELECT and sync-ledger
+INSERT columns for its locked read and pull event. The function verifies an
+active owner in `current_org()`, refuses a second setting, validates the
+Argon2id hash and salt shape, and records an audit marker without either
+secret. `clintra_app` alone may execute it. Registration and pull represent
+both null fields without error; support filtering excludes both columns.
+Membership sync updates may replace a complete non-null PIN pair, but refuse
+nulling it, setting the first pair, or changing one column alone.
+
+Migration 000068 grants `clintra_provision` practitioner SELECT
+`(is_active,rev)` and UPDATE `(is_active)` for the doctor-state helper, and
+visits SELECT `(practitioner_id,visit_date,status)` solely to count upcoming
+visits. It grants `clintra_admin_provision` EXECUTE on the existing
+`provision_organization` and new `set_practitioner_active` functions for the
+two panel actions. `clintra_admin_stats` receives organizations SELECT
+`(specialty)` for the clinic list and detail. The provisioning helper resolves
+the global general template under its existing clinical role; the panel role
+does not read templates or PIN columns.

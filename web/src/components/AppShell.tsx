@@ -16,8 +16,10 @@ import { appBarStrings, sidebarStrings } from "./strings";
 
 interface AppShellProps {
   role: Role;
-  /** The acting membership is tied to a practitioner — the rail then offers that practitioner's own day (navItemsFor). */
+  /** The acting membership is tied to a practitioner, including for historical reports. */
   hasPractitioner: boolean;
+  /** An inactive linked practitioner has no live doctor screens. */
+  hasActivePractitioner?: boolean;
   activeItem: NavItem["key"];
   onSelect: (key: NavItem["key"]) => void;
   /** The current screen's own title — e.g. "يوم العيادة". */
@@ -255,6 +257,7 @@ function AppBar({ title, today, whoName, supportAdminName }: { title: ReactNode;
 export default function AppShell({
   role,
   hasPractitioner,
+  hasActivePractitioner,
   activeItem,
   onSelect,
   title,
@@ -263,7 +266,7 @@ export default function AppShell({
   supportAdminName,
   children,
 }: AppShellProps) {
-  const items = navItemsFor(role, hasPractitioner, useIdentityAccess());
+  const items = navItemsFor(role, hasPractitioner, useIdentityAccess(), hasActivePractitioner);
 
   return (
     <div className="flex min-h-screen flex-col-reverse sm:flex-row">

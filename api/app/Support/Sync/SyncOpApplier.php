@@ -320,6 +320,10 @@ class SyncOpApplier
             return $this->rejected($op, 'number_immutable');
         }
 
+        if ($table === 'memberships' && $before !== null && $this->invalidPinChange($op, $before)) {
+            return $this->rejected($op, 'pin_change_not_allowed');
+        }
+
         $attributes = $this->buildAttributes($op, $table, $membershipId, $deviceId);
         unset($attributes['id']);
 
@@ -1282,6 +1286,20 @@ class SyncOpApplier
         $payload = $op['payload'] ?? [];
 
         return is_array($payload) && (array_key_exists('username', $payload) || array_key_exists('permissions', $payload));
+    }
+
+    /** The first owner PIN is online-only; later changes replace a complete non-null pair. */
+    private function invalidPinChange(array $op, object $stored): bool
+    {
+        $payload = is_array($op['payload'] ?? null) ? $op['payload'] : [];
+        $hash = array_key_exists('pin_hash', $payload) ? $payload['pin_hash'] : $stored->pin_hash;
+        $salt = array_key_exists('pin_salt', $payload) ? $payload['pin_salt'] : $stored->pin_salt;
+        $hashChanged = $hash !== $stored->pin_hash;
+        $saltChanged = $salt !== $stored->pin_salt;
+
+        return $hashChanged !== $saltChanged
+            || ($stored->pin_hash === null && $hashChanged)
+            || ($stored->pin_hash !== null && ($hash === null || $salt === null));
     }
 
     /**

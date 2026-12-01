@@ -18,7 +18,7 @@ async function doctorRows(device: Device, name: string): Promise<number> {
     .filter((row) => row.full_name === name).length;
 }
 
-test("the panel adds a doctor, both clinic devices pull it, and B books with them", async ({ browser }) => {
+test("both clinic devices pull a doctor added, stopped and restarted by the panel", async ({ browser }) => {
   await startApi();
   await startAdmin();
   let orgId: string | undefined;
@@ -75,6 +75,30 @@ test("the panel adds a doctor, both clinic devices pull it, and B books with the
       await eventually([b], async () =>
         (await readStore<{ practitioner_id: string }>(b.page, "schedules"))
           .filter((row) => row.practitioner_id === newDoctor.id).length, 1);
+      const doctorCard = page.locator("[data-practitioner-id]").filter({ hasText: doctor });
+      const changeState = async (label: string, otp: string) => {
+        await doctorCard.getByRole("button", { name: label, exact: true }).click();
+        await page.locator(".step-up[open] [name=otp]").fill(otp);
+        await page.locator(".step-up[open] [data-confirm-step-up]").click();
+      };
+      const stopOtp = fixtureCommand("otp", admin.id, "1").otp;
+      await changeState("إيقاف الطبيب", stopOtp);
+      const readStates = () => Promise.all([a, b].map(async ({ page: devicePage }) =>
+        (await readStore<{ id: string; is_active: boolean }>(devicePage, "practitioners"))
+          .find((row) => row.id === newDoctor.id)?.is_active));
+      await eventually([a, b], readStates, [false, false]);
+      for (const device of [a, b]) {
+        await expect(device.page.getByRole("button", { name: doctor, exact: true })).toHaveCount(0);
+      }
+      let startOtp = stopOtp;
+      await expect.poll(() => (startOtp = fixtureCommand("otp", admin!.id, "1").otp), { timeout: 35_000 })
+        .not.toBe(stopOtp);
+      await changeState("تشغيل الطبيب", startOtp);
+      await eventually([a, b], readStates, [true, true]);
+      for (const device of [a, b]) {
+        await expect(device.page.getByRole("button", { name: doctor, exact: true })).toBeVisible();
+      }
+      await selectPractitioner(b.page, doctor);
       await bookNew(b, "B7 patient", await firstEmptySlotTime(b));
       await eventually([b], () => pushed(b), true);
       expect(a.errors).toEqual([]);

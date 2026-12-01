@@ -88,7 +88,7 @@ export interface NewOverrideInput {
   price: Piastres;
 }
 
-export type OverrideResult = { ok: true; override: ServicePriceOverride } | { ok: false; reason: "target_required" };
+export type OverrideResult = { ok: true; override: ServicePriceOverride } | { ok: false; reason: "target_required" | "target_inactive" };
 
 /**
  * Adds a service_price_override scoped to exactly one of a practitioner or a
@@ -99,6 +99,10 @@ export type OverrideResult = { ok: true; override: ServicePriceOverride } | { ok
 export async function addServicePriceOverride(db: ClintraDatabase, input: NewOverrideInput): Promise<OverrideResult> {
   if ((input.practitionerId === null) === (input.locationId === null)) {
     return { ok: false, reason: "target_required" };
+  }
+  if (input.practitionerId !== null) {
+    const doctor = await db.practitioners.get(input.practitionerId);
+    if (!doctor?.is_active) return { ok: false, reason: "target_inactive" };
   }
   const actor = await resolveActingMembership(db);
   const override: ServicePriceOverride = {

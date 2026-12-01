@@ -7,6 +7,7 @@
         @if ($clinic)
             <section class="detail-card clinic-summary" aria-labelledby="clinic-name">
                 <div class="clinic-title"><h1 id="clinic-name" data-clinic-name>{{ $clinic['name'] }}</h1><span class="state-chip {{ $clinic['disabled_at'] ? '' : 'state-chip-success' }}" data-clinic-state>{{ $clinic['disabled_at'] ? 'موقوفة' : 'شغّالة' }}</span></div>
+                <p>التخصص: <span data-clinic-specialty>{{ App\Support\Specialties::label($clinic['specialty'] ?? 'general') }}</span></p>
                 @if ($clinic['disabled_at'])<p data-disabled-reason>موقوفة من <bdi dir="ltr">{{ (new DateTimeImmutable($clinic['disabled_at']))->setTimezone(new DateTimeZone('Africa/Cairo'))->format('Y-m-d H:i') }}</bdi> — السبب: {{ $clinic['disabled_reason'] }}</p>@endif
                 <a class="text-link" href="{{ route('filament.admin.pages.admin-log', ['org_id'=>$clinic['id']]) }}">سجل الإدارة للعيادة</a>
             </section>
@@ -21,6 +22,11 @@
                         <span><small>رقم النقابة</small><bdi dir="ltr">{{ $practitioner['syndicate_number'] ?: '—' }}</bdi></span>
                         <span><small>الفروع</small>{{ collect($practitioner['location_ids'])->map(fn ($id) => $locationNames[$id] ?? '')->filter()->join('، ') ?: '—' }}</span>
                         <span><small>الحالة</small>{{ $practitioner['is_active'] ? 'نشط' : 'غير نشط' }}</span>
+                        <form method="post" action="{{ route('panel.practitioner-state', ['org'=>$clinic['id'], 'practitioner'=>$practitioner['id']]) }}">@csrf
+                            <input type="hidden" name="active" value="{{ $practitioner['is_active'] ? '0' : '1' }}">
+                            <button class="run {{ $practitioner['is_active'] ? 'run-danger' : '' }}" type="button" data-open-step-up>{{ $practitioner['is_active'] ? 'إيقاف الطبيب' : 'تشغيل الطبيب' }}</button>
+                            <x-step-up id="practitioner-state-{{ $practitioner['id'] }}" />
+                        </form>
                     </div>
                 @empty <p>مفيش أطباء</p> @endforelse
                 <form method="post" action="{{ route('panel.practitioner-add', ['org'=>$clinic['id']]) }}" class="practitioner-add-form">

@@ -136,7 +136,8 @@ test('two clinics retain isolated active counts visit outcomes piastres and disa
         $factor = $index + 1;
         $row = $rows[$org];
         expect(array_keys($row))->toBe(['org_id', 'org_name', 'disabled_at', 'active_locations', 'active_practitioners', 'active_members', 'active_devices', 'last_sync_at',
-            'visits_completed', 'visits_cancelled', 'visits_no_show', 'invoices_issued', 'billed_piastres', 'collected_piastres']);
+            'visits_completed', 'visits_cancelled', 'visits_no_show', 'invoices_issued', 'billed_piastres', 'collected_piastres', 'specialty']);
+        expect($row['specialty'])->toBe('general');
         foreach (['active_locations', 'active_practitioners', 'active_members', 'active_devices', 'visits_completed', 'visits_cancelled', 'visits_no_show'] as $column) expect($row[$column])->toBe($factor);
         expect($row['invoices_issued'])->toBe(2)->and($row['billed_piastres'])->toBe(24690 * $factor)->and($row['collected_piastres'])->toBe(306 * $factor);
         expect((new DateTimeImmutable($row['last_sync_at']))->format('U.u'))->toBe((new DateTimeImmutable($end))->modify('+1 microsecond')->format('U.u'));
@@ -172,7 +173,8 @@ test('detail projects only clinic state and its locations and logs success or ta
         expect($result)->toBe(['ok' => false, 'reason' => $case === 'unknown' ? 'not_found' : 'invalid_payload']);
         expect($log->reason)->toBe($result['reason'])->and($log->succeeded)->toBeFalse();
     } else {
-        expect($result['ok'])->toBeTrue()->and($result['org'])->toHaveCount(6)->and($result['org']['id'])->toBe($org)
+        expect($result['ok'])->toBeTrue()->and($result['org'])->toHaveCount(7)->and($result['org']['id'])->toBe($org)
+            ->and($result['org']['specialty'])->toBe('general')
             ->and($result['org']['name'])->toBe('B4 detail')->and($result['org']['disabled_reason'])->toBe('سبب التجربة')
             ->and($result['org']['locations'])->toBe([['id' => $location, 'name' => 'فرع التجربة']])
             ->and($result['org']['practitioners'])->toBe([]);
@@ -214,7 +216,7 @@ test('clinic list is sorted by name then ID contains only ID and name and never 
 
 test('stats has only the declared columns on every public table and no write or table grants', function () {
     $allow = [
-        'organizations' => ['id', 'name', 'disabled_at', 'disabled_reason'], 'locations' => ['id', 'org_id', 'name', 'is_active'],
+        'organizations' => ['id', 'name', 'disabled_at', 'disabled_reason', 'specialty'], 'locations' => ['id', 'org_id', 'name', 'is_active'],
         'practitioners' => ['id', 'org_id', 'full_name', 'title', 'syndicate_number', 'is_active'],
         'practitioner_locations' => ['practitioner_id', 'location_id', 'is_active'],
         'memberships' => ['org_id', 'is_active'], 'device' => ['org_id', 'revoked_at'],

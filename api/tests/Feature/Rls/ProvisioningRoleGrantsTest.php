@@ -248,7 +248,7 @@ test('each of the three roles owns exactly its own function, and only that role 
     $executeGrants = collect($rows)->groupBy('routine_name')
         ->map(fn ($rows) => $rows->pluck('grantee')->sort()->values()->all());
 
-    expect($executeGrants['provision_organization'])->toBe(['clintra_owner', 'clintra_provision']);
+    expect($executeGrants['provision_organization'])->toBe(['clintra_admin_provision', 'clintra_owner', 'clintra_provision']);
     expect($executeGrants['mint_activation_code'])->toBe(['clintra_admin_mint', 'clintra_mint', 'clintra_owner']);
     expect($executeGrants['register_device'])->toBe(['clintra_app', 'clintra_register']);
 
@@ -263,6 +263,25 @@ test('each of the three roles owns exactly its own function, and only that role 
     expect($ownerByName['provision_organization'])->toBe('clintra_provision');
     expect($ownerByName['mint_activation_code'])->toBe('clintra_mint');
     expect($ownerByName['register_device'])->toBe('clintra_register');
+});
+
+test('panel doctor state grants stay on the named columns and the panel role cannot read templates', function () {
+    $rows = $this->asOwner()->select(<<<'SQL'
+        SELECT grantee, table_name, column_name, privilege_type
+        FROM information_schema.role_column_grants
+        WHERE (grantee='clintra_provision' AND table_name IN ('practitioners','visits'))
+           OR (grantee='clintra_admin_stats' AND table_name='organizations' AND column_name='specialty')
+        ORDER BY grantee, table_name, column_name, privilege_type
+    SQL);
+    $actual = collect($rows)->map(fn ($row) => implode(':', (array) $row))->all();
+    expect($actual)->toContain('clintra_provision:practitioners:is_active:SELECT')
+        ->toContain('clintra_provision:practitioners:is_active:UPDATE')
+        ->toContain('clintra_provision:practitioners:rev:SELECT')
+        ->toContain('clintra_provision:visits:practitioner_id:SELECT')
+        ->toContain('clintra_provision:visits:visit_date:SELECT')
+        ->toContain('clintra_provision:visits:status:SELECT')
+        ->toContain('clintra_admin_stats:organizations:specialty:SELECT');
+    expect($this->asOwner()->selectOne("SELECT count(*) AS total FROM information_schema.role_column_grants WHERE grantee='clintra_admin_provision' AND table_name='specialty_templates'")->total)->toBe(0);
 });
 
 test('clintra_staff holds exactly the staff functions column-exact footprint and nothing on clinical data', function () {
@@ -374,7 +393,7 @@ test('clintra_auth holds exactly the auth functions\' column-exact footprint and
     expect(columnGrants('clintra_auth', 'memberships', 'SELECT'))->toBe([
         'display_name', 'id', 'is_active', 'org_id', 'permissions', 'pin_hash', 'pin_salt', 'rev', 'role', 'user_id', 'username',
     ]);
-    expect(columnGrants('clintra_auth', 'memberships', 'UPDATE'))->toBe(['permissions', 'username']);
+    expect(columnGrants('clintra_auth', 'memberships', 'UPDATE'))->toBe(['permissions', 'pin_hash', 'pin_salt', 'username']);
     expect(columnGrants('clintra_auth', 'member_passwords', 'UPDATE'))->toBe(['must_change', 'password_hash', 'set_at', 'set_by_membership_id']);
     expect(columnGrants('clintra_auth', 'member_credentials', 'SELECT'))->toBe(['created_at', 'device_id', 'id', 'membership_id', 'org_id', 'revoked_at']);
     expect(columnGrants('clintra_auth', 'member_credentials', 'UPDATE'))->toBe(['last_used_at', 'revoke_reason', 'revoked_at', 'revoked_by_membership_id']);

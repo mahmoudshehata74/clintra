@@ -42,3 +42,15 @@ it("refuses offline and translates an occupied doctor without a local write", as
   expect(await linkMemberPractitioner(db, server, owner.id, doctor.id, true)).toEqual({ ok: false, reason: "doctor_taken" });
   expect((await db.memberships.get(owner.id))?.practitioner_id).toBeNull();
 });
+
+it("does not offer an inactive doctor for a new staff link", async () => {
+  const owner = (await db.memberships.toArray()).find((row) => row.role === Role.Owner)!;
+  const doctor = (await db.practitioners.toArray())[0];
+  await db.practitioners.update(doctor.id, { is_active: false });
+  let calls = 0;
+  const server = { setMemberPractitioner: async () => { calls++; throw new Error("should not call"); } } as unknown as StaffServer;
+
+  expect(await linkMemberPractitioner(db, server, owner.id, doctor.id, true)).toEqual({ ok: false, reason: "not_found" });
+  expect(calls).toBe(0);
+  expect((await db.memberships.get(owner.id))?.practitioner_id).toBeNull();
+});

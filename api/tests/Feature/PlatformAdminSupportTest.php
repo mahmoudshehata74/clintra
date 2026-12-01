@@ -114,6 +114,9 @@ test('owner code opens and exchanges a support device once, then ending revokes 
         ->assertJsonPath('support_sessions.0.device_id', $payload['device_id']);
     $this->withToken($supportToken)->postJson('/api/sync/push', ['ops' => []])->assertStatus(403)
         ->assertJsonPath('error', 'support_read_only');
+    $this->withToken($supportToken)->postJson('/api/auth/initial-pin', [
+        'pin_hash' => str_repeat('a', 64), 'pin_salt' => str_repeat('b', 32),
+    ])->assertStatus(403)->assertJsonPath('error', 'support_read_only');
     $this->withToken($fx['token'])->postJson('/api/support/devices/'.$payload['device_id'].'/end')->assertOk();
     $this->withToken($supportToken)->getJson('/api/sync/pull')->assertStatus(401);
     expect($this->asApp()->table('personal_access_tokens')->where('tokenable_id', $payload['device_id'])->count())->toBe(0);

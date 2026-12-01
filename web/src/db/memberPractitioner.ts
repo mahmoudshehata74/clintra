@@ -19,7 +19,7 @@ export async function linkMemberPractitioner(
   if (!target || target.org_id !== actor.org_id) return { ok: false, reason: "not_found" };
   if (practitionerId) {
     const doctor = await db.practitioners.get(practitionerId);
-    if (!doctor || doctor.org_id !== actor.org_id) return { ok: false, reason: "not_found" };
+    if (!doctor || doctor.org_id !== actor.org_id || !doctor.is_active) return { ok: false, reason: "not_found" };
   }
   try {
     const result = await server.setMemberPractitioner(membershipId, practitionerId);

@@ -668,3 +668,14 @@ The owner's answers to `docs/screen-comparison.md`'s questions (applied on
   messages, audit log, settings and patient search; the doctor also sees
   the doctor day and the current visit. Prescription and care plan open from
   the visit or the patient profile.
+
+## First-device owner PIN and inactive doctors
+
+A clinic provisioned in the panel starts with no owner PIN. The first
+activated device blocks the app at **اعمل رقمك السري** until its active owner
+sets four Latin digits online twice through `/api/auth/initial-pin`. The
+clinic identity setup **إنشاء حسابك** follows where enabled. Other devices
+show the pending PIN line for that owner and pull the membership update after
+the first device sets it. A stopped doctor is removed from new operational
+choices; linked members do not see doctor screens while that link is inactive.
+Past visits and reports retain the doctor's name.

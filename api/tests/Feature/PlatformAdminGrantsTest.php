@@ -38,7 +38,8 @@ test('the panel can reach exactly its B6a functions and no table or column', fun
         'platform.admin_approve_code', 'platform.admin_change_password', 'platform.admin_log_page', 'platform.admin_log_refusal', 'platform.admin_login', 'platform.admin_logout',
         'platform.admin_open_support_session',
         'platform.admin_org_approvals', 'platform.admin_org_detail', 'platform.admin_org_devices', 'platform.admin_org_figures', 'platform.admin_org_list', 'platform.admin_org_names',
-        'platform.admin_request_code', 'platform.admin_revoke_device', 'platform.admin_set_org_disabled', 'platform.admin_whoami',
+        'platform.admin_provision_organization', 'platform.admin_request_code', 'platform.admin_revoke_device', 'platform.admin_set_org_disabled',
+        'platform.admin_set_practitioner_active', 'platform.admin_whoami',
     ]);
     $tables = $this->asOwner()->select(<<<'SQL'
         SELECT n.nspname,c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
