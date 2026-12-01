@@ -36,6 +36,12 @@ test('the contract reference-data rows exist with exactly the contract ids', fun
     }
 });
 
+test('migrated general form schema equals the contract schema', function () {
+    $contract = referenceData()['form_definitions'][0];
+    $stored = $this->asOwner()->table('form_definitions')->where('id', $contract['id'])->value('schema');
+    expect(json_decode($stored, true, flags: JSON_THROW_ON_ERROR))->toEqual($contract['schema']);
+});
+
 test('a membership sees the contract reference-data rows; no membership sees none', function () {
     $data = referenceData();
     $templateIds = array_column($data['specialty_templates'], 'id');
