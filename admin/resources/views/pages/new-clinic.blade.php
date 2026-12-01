@@ -7,13 +7,14 @@
             <form method="post" action="{{ route('panel.clinic-provision') }}" class="new-clinic-form">
                 @csrf
                 <label class="field" for="new-clinic-name">اسم العيادة<input class="in" id="new-clinic-name" name="org_name" required maxlength="255"></label>
-                <label class="field" for="new-clinic-specialty">التخصص
+                <div class="field">
+                    <label for="new-clinic-specialty">التخصص</label>
                     <select class="in" id="new-clinic-specialty" name="org_specialty" required>
                         @foreach (App\Support\Specialties::LABELS as $key => $label)
                             <option value="{{ $key }}" @selected($key === 'general')>{{ $label }}</option>
                         @endforeach
                     </select>
-                </label>
+                </div>
                 <h3>الفرع الأول</h3>
                 <label class="field" for="new-location-name">اسم الفرع<input class="in" id="new-location-name" name="location_name" required maxlength="255"></label>
                 <label class="field" for="new-location-address">عنوان الفرع<input class="in" id="new-location-address" name="location_address" required maxlength="500"></label>

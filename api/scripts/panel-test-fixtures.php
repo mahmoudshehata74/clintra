@@ -218,13 +218,14 @@ try {
                 || ! is_string($payload['code_hash'] ?? null)) throw new RuntimeException('Invalid registration probe.');
             $owner = $fx->table('memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')
                 ->where('m.org_id', $payload['org'])->where('m.role', 'owner')
-                ->first(['u.phone', 'm.pin_hash', 'm.pin_salt']);
+                ->first(['u.phone', 'u.full_name', 'm.pin_hash', 'm.pin_salt']);
             $code = $fx->table('activation_codes')->where('org_id', $payload['org'])
                 ->where('code_hash', $payload['code_hash'])->first(['purpose', 'used_at', 'expires_at']);
             $result = ['owner_found' => $owner !== null, 'phone_matches' => $owner?->phone === $payload['phone'],
                 'pin_empty' => $owner?->pin_hash === null && $owner?->pin_salt === null,
                 'code_found' => $code !== null, 'code_purpose' => $code?->purpose,
                 'code_unused' => $code?->used_at === null, 'code_live' => $code && $code->expires_at > now()->toIso8601String()];
+            if (isset($payload['owner_name'])) $result['owner_name_matches'] = $owner?->full_name === $payload['owner_name'];
         }
     }
     echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n";

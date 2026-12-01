@@ -494,6 +494,6 @@ pre {
   .mobile-account summary::-webkit-details-marker { display:none }
   .account-items { position:absolute; inset-inline-end:0; top:calc(100% + 8px); z-index:10; background:var(--ink-2); border:1px solid var(--rule); border-radius:12px; padding:8px; min-width:180px; display:flex; flex-direction:column; gap:8px; box-shadow:0 8px 20px var(--shadow-mid) }
   .account-items .quiet,.account-items form { width:100% }
-  .appbar .panel-nav { grid-column:1 / -1; grid-row:2; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; padding:3px; border:1px solid var(--on-dark-dim); border-radius:10px }
-  .panel-nav .quiet { text-align:center; border-color:transparent; border-radius:7px }
+  .appbar .panel-nav { grid-column:1 / -1; grid-row:2; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:stretch; gap:0; padding:3px; border:1px solid var(--on-dark-dim); border-radius:10px }
+  .panel-nav .quiet { display:flex; align-items:center; justify-content:center; padding-inline:4px; text-align:center; border-color:transparent; border-radius:7px }
 }
