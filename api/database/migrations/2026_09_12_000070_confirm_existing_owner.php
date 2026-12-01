@@ -43,7 +43,13 @@ return new class extends Migration
         $definition = DB::selectOne('SELECT pg_get_functiondef(?::regprocedure) AS body', [$signature])->body;
         $normalize = fn (string $text): string => preg_replace('/\n[ \t]+/', "\n ", $text);
         $definition = $normalize($definition);
+        // Databases that applied an earlier 000067 already check existing users,
+        // but do not yet have its race-safe insert conflict branch.
+        $hasInsertConflictBranch = str_contains($definition, 'ON CONFLICT (phone) DO NOTHING;');
         foreach ($changes as $before => $after) {
+            if (! $hasInsertConflictBranch && str_starts_with($before, 'SELECT id INTO STRICT v_user_id FROM users')) {
+                continue;
+            }
             $count = 0;
             $definition = str_replace($normalize($enable ? $before : $after), $normalize($enable ? $after : $before), $definition, $count);
             if ($count !== 1) {
