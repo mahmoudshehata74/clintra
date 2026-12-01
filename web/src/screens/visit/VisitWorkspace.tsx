@@ -315,7 +315,7 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
 
       {/* `.visit-main` */}
       <div className="flex flex-col gap-3.5 p-5">
-        {canReadClinical && <CarePlanEntry visit={visit} />}
+        <CarePlanEntry visit={visit} />
 
         {history.length > 0 && (
           <section
@@ -368,7 +368,7 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
           <VisitFields key={visit.id} visitId={visit.id} stored={data.values} pendingSaves={pendingSaves} />
         )}
 
-        {canReadClinical && access.isShown && (
+        {access.isShown && (
           <RxSection
             visitId={visit.id}
             items={data.items}

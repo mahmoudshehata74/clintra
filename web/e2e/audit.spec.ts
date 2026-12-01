@@ -159,7 +159,7 @@ for (const theme of THEMES) {
       await closeTopSheet(page);
 
       await rowFor(page, PATIENTS.yasmin).getByRole("button", { name: S.visitFormPillLabel, exact: true }).click();
-      await expect(dialog(page).getByPlaceholder(S.visitFormComplaintPlaceholder)).toBeVisible();
+      await expect(dialog(page).getByRole("region", { name: "العلامات الحيوية" })).toBeVisible();
       await auditState(page, errors, "visit form sheet", { overlay: dialog(page) });
       await closeTopSheet(page);
 

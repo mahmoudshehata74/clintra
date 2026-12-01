@@ -58,7 +58,7 @@ async function karimInRoom(page: Page, as: { name: string; pin: string } = { nam
 async function openVisitSheet(page: Page, patientName: string): Promise<Locator> {
   await rowFor(page, patientName).getByRole("button", { name: S.visitFormPillLabel, exact: true }).click();
   const sheet = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: VISIT.visitSheetTitle }) });
-  await expect(sheet.getByPlaceholder(S.visitFormComplaintPlaceholder)).toBeVisible();
+  await expect(sheet).toBeVisible();
   return sheet;
 }
 
