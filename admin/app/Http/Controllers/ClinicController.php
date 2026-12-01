@@ -60,6 +60,65 @@ final class ClinicController
         return redirect($this->clinicUrl($org))->with('notice', 'اتضاف الطبيب');
     }
 
+    public function setPractitionerActive(Request $request, Platform $platform, string $org, string $practitioner)
+    {
+        abort_unless(Str::isUuid($org) && Str::isUuid($practitioner), 404);
+        $active = match ($request->input('active')) {
+            '1' => true,
+            '0' => false,
+            default => null,
+        };
+        $result = $platform->setPractitionerActive(Auth::guard('platform')->id(), $request->input('otp'),
+            $practitioner, $active);
+        if (! $result['ok']) {
+            if (($result['all_sessions_ended'] ?? false) || $result['reason'] === 'session_invalid') {
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+                return redirect()->route('filament.admin.auth.login')
+                    ->withErrors(['auth' => Refusal::practitionerStateMessage($result)]);
+            }
+            return redirect($this->clinicUrl($org))
+                ->withErrors(['auth' => Refusal::practitionerStateMessage($result)]);
+        }
+
+        return redirect($this->clinicUrl($org))->with('notice', $active ? 'اشتغل الطبيب' : 'اتوقف الطبيب');
+    }
+
+    public function provision(Request $request, Platform $platform)
+    {
+        $code = Code::generate();
+        $result = $platform->provisionOrganization(Auth::guard('platform')->id(), $request->input('otp'), [
+            'org_name' => $request->input('org_name'),
+            'org_specialty' => $request->input('org_specialty'),
+            'location_name' => $request->input('location_name'),
+            'location_address' => $request->input('location_address'),
+            'location_phone' => $request->input('location_phone'),
+            'practitioner_full_name' => $request->input('practitioner_full_name'),
+            'practitioner_title' => $request->input('practitioner_title'),
+            'practitioner_syndicate_number' => $request->input('practitioner_syndicate_number'),
+            'owner_name' => $request->input('owner_name'),
+            'owner_phone' => $request->input('owner_phone'),
+            'owner_existing_confirmed' => $request->boolean('owner_existing_confirmed'),
+            'activation_code_hash' => Code::hash($code),
+        ]);
+        if (! $result['ok']) {
+            if (($result['all_sessions_ended'] ?? false) || $result['reason'] === 'session_invalid') {
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+                return redirect()->route('filament.admin.auth.login')->withErrors(['auth' => Refusal::message($result)]);
+            }
+            if ($result['reason'] === 'owner_phone_exists') {
+                return redirect()->route('filament.admin.pages.new-clinic')
+                    ->withInput($request->except(['otp', 'owner_existing_confirmed']))
+                    ->with('existing_owner_name', $result['name'])
+                    ->withErrors(['auth' => Refusal::message($result)]);
+            }
+            return redirect()->route('filament.admin.pages.new-clinic')->withErrors(['auth' => Refusal::message($result)]);
+        }
+
+        return response()->view('pages.minted-code', ['org' => $result['id'], 'code' => $code]);
+    }
+
     public function revoke(Request $request, Platform $platform, string $org, string $device)
     {
         abort_unless(Str::isUuid($org) && Str::isUuid($device), 404);

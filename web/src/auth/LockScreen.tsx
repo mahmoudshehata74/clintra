@@ -50,9 +50,12 @@ export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
   }, []);
   const identity = lockData?.identity;
   const staff = lockData?.staff ?? [];
+  const pendingOwner = !identity?.device.support && staff.some(({ membership }) => membership.role === "owner" && membership.pin_hash === null);
+  const ownerNeedsAccount = staff.some(({ membership }) => membership.role === "owner" && membership.username == null);
   const eligibleStaff = staff.filter(({ membership }) => {
     const credential = identity?.credentials.find((row) => row.membership_id === membership.id);
-    return !credential?.must_change_password && (!identity?.enforced || credential !== undefined);
+    const pendingOwnerPin = membership.role === "owner" && membership.pin_hash === null;
+    return !credential?.must_change_password && (!identity?.enforced || credential !== undefined || pendingOwnerPin);
   });
 
   const [pickedId, setPickedId] = useState<string | undefined>(defaultMembershipId);
@@ -68,6 +71,7 @@ export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
 
   const picked = pickedId ? eligibleStaff.find((option) => option.membership.id === pickedId) : undefined;
   const credential = identity?.credentials.find((row) => row.membership_id === picked?.membership.id);
+  const pickedOwnerPinPending = picked?.membership.role === "owner" && picked.membership.pin_hash === null && !credential?.pin_hash;
   const lockRemainingMs = pickedId ? getLockRemainingMs(pickedId) : 0;
   const isLockedOut = lockRemainingMs > 0;
 
@@ -81,7 +85,7 @@ export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
   // committed, and keeping it out of an effect avoids cascading-render lint and
   // any dependency on the event-loop clock (which matters under test control).
   function verify(candidate: string): void {
-    if (!pickedId || !picked || identityMode) {
+    if (!pickedId || !picked || identityMode || pickedOwnerPinPending) {
       return;
     }
     const pin = credential?.pin_salt && credential.pin_hash ? credential : picked.membership;
@@ -134,7 +138,7 @@ export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
 
   // Hardware number keys also drive the pad (accessibility and speed).
   useEffect(() => {
-    if (!pickedId || identityMode) {
+    if (!pickedId || identityMode || pickedOwnerPinPending) {
       return;
     }
     function onKeyDown(event: KeyboardEvent) {
@@ -147,7 +151,7 @@ export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- handler reads live refs/state; only pickedId and isLockedOut gate registration.
-  }, [pickedId, isLockedOut, identityMode, picked, credential]);
+  }, [pickedId, isLockedOut, identityMode, picked, credential, pickedOwnerPinPending]);
 
   // Wrong-PIN and lockout are both states the prototype's own #s1 never
   // draws (it shows one static mid-entry frame). Both read as an alert on
@@ -217,6 +221,10 @@ export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
               </button>
             ))}
           </div>
+        ) : pickedOwnerPinPending ? (
+          <p role="status" className="mt-8 max-w-sm text-sm text-on-dark">
+            المالك لسه ماعملش رقمه السري — فعّل أول جهاز الأول
+          </p>
         ) : (
           <div className="flex w-full max-w-[300px] flex-col items-center">
             <p className="mt-[6px] text-xs tracking-[0.02em] text-on-dark-dim">
@@ -303,12 +311,12 @@ export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
             )}
           </div>
         )}
-        {!identityMode && identity && (
+        {!identityMode && identity && !pendingOwner && (
           <div className="mt-5 flex flex-wrap justify-center gap-4 text-sm font-semibold text-on-dark">
             <button type="button" className="min-h-10 underline underline-offset-4" onClick={() => setIdentityMode("sign-in")}>
               {text.signIn}
             </button>
-            {!identity.enforced && !staff.some(({ membership }) => membership.role === "owner"
+            {(!identity.enforced || ownerNeedsAccount) && !staff.some(({ membership }) => membership.role === "owner"
               && identity.credentials.some((person) => person.membership_id === membership.id)) && (
               <button type="button" className="min-h-10 underline underline-offset-4" onClick={() => setIdentityMode("setup")}>
                 {text.rolloutSetup}

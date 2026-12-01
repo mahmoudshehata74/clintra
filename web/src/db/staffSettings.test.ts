@@ -105,7 +105,7 @@ describe("addStaffMember", () => {
     expect(membership?.display_name).toBe("منى فؤاد");
     expect(membership?.role).toBe(Role.Assistant);
     expect(membership?.rev).toBe(1);
-    expect(verifyPin("4321", membership!.pin_salt!, membership!.pin_hash)).toBe(true);
+    expect(verifyPin("4321", membership!.pin_salt!, membership!.pin_hash!)).toBe(true);
 
     const after = await counts();
     expect(after.users).toBe(before.users);
@@ -238,7 +238,7 @@ describe("updateMembership PIN change", () => {
 
     const updated = await db.memberships.get(assistant.id);
     expect(updated?.pin_hash).not.toBe(oldHash);
-    expect(verifyPin("0000", updated!.pin_salt!, updated!.pin_hash)).toBe(true);
+    expect(verifyPin("0000", updated!.pin_salt!, updated!.pin_hash!)).toBe(true);
   });
 });
 

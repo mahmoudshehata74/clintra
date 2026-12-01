@@ -126,7 +126,7 @@ export async function bootstrapFromRegistration(db: ClintraDatabase, response: R
         })),
       );
       await db.memberships.bulkPut(response.identity_enforced_at ? response.memberships.map((membership) => ({
-        ...membership, pin_hash: membership.pin_hash ?? "", pin_salt: membership.pin_salt ?? null,
+        ...membership, pin_hash: membership.pin_hash === undefined ? "" : membership.pin_hash, pin_salt: membership.pin_salt ?? null,
       })) : response.memberships);
       await db.users.bulkPut(response.users);
       await db.device.put({

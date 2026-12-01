@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Str;
+use App\Models\Device;
 
 /**
  * POST /api/sync/push — see App\Http\Controllers\SyncPushController and
@@ -64,6 +65,41 @@ function dayStateOp(string $practitionerId, string $locationId, string $date, ar
         'created_at' => $overrides['created_at'] ?? now()->toIso8601String(),
     ];
 }
+
+test('membership sync refuses unsafe PIN changes and accepts a complete non-null replacement', function (string $case, array $beforePin, array $change, bool $accepted) {
+    $orgId = $this->makeOrganization();
+    $locationId = $this->makeLocation($orgId);
+    $membershipId = $this->makeMembership($this->makeUser(), $orgId, ['role' => 'owner', ...$beforePin]);
+    $deviceId = $this->makeDevice($orgId, $locationId, $membershipId);
+    $token = (new Device(['id' => $deviceId]))->createToken('pin-test', ['membership:'.$membershipId])->plainTextToken;
+    $credential = compact('orgId', 'locationId', 'membershipId', 'deviceId', 'token');
+    $op = [
+        'op_id' => (string) Str::uuid(), 'entity' => 'memberships',
+        'entity_id' => $credential['membershipId'], 'action' => 'update',
+        'payload' => $change, 'created_at' => now()->toIso8601String(), 'base_rev' => 1,
+    ];
+
+    $response = pushOps($credential['token'], [$op])->assertOk();
+    $response->assertJsonPath('results.0.status', $accepted ? 'accepted' : 'rejected');
+    if ($accepted) {
+        expect($this->fx()->table('memberships')->where('id', $credential['membershipId'])->value('pin_hash'))
+            ->toBe($change['pin_hash']);
+        $this->fx()->table('audit_log')->where('entity_id', $credential['membershipId'])->delete();
+        $this->fx()->table('sync_ledger')->where('op_id', $op['op_id'])->delete();
+    } else {
+        $response->assertJsonPath('results.0.reason', 'pin_change_not_allowed');
+        expect($this->fx()->table('sync_ledger')->where('op_id', $op['op_id'])->exists())->toBeFalse();
+    }
+})->with([
+    'non-null pair to null' => ['clear', ['pin_hash' => str_repeat('a', 64), 'pin_salt' => str_repeat('b', 32)],
+        ['pin_hash' => null, 'pin_salt' => null], false],
+    'first PIN via sync' => ['first', ['pin_hash' => null, 'pin_salt' => null],
+        ['pin_hash' => str_repeat('c', 64), 'pin_salt' => str_repeat('d', 32)], false],
+    'only hash changed' => ['partial', ['pin_hash' => str_repeat('a', 64), 'pin_salt' => str_repeat('b', 32)],
+        ['pin_hash' => str_repeat('c', 64)], false],
+    'ordinary PIN change' => ['replace', ['pin_hash' => str_repeat('a', 64), 'pin_salt' => str_repeat('b', 32)],
+        ['pin_hash' => str_repeat('c', 64), 'pin_salt' => str_repeat('d', 32)], true],
+]);
 
 test('sync refuses reactivating a membership whose doctor is already linked', function () {
     $credential = makeAuthenticatedDevice();

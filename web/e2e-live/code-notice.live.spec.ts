@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { shotDirectory } from "../e2e/browserArtifacts";
 import { expect, test } from "@playwright/test";
 import { eventually, openDevice } from "./liveSupport";
-import { provisionOrg, removeLiveOrgs, startAdmin, startApi, stopAdmin, stopApi } from "./liveServer";
+import { ADMIN_PORT, provisionOrg, removeLiveOrgs, startAdmin, startApi, stopAdmin, stopApi } from "./liveServer";
 
 const api = fileURLToPath(new URL('../../api/', import.meta.url));
 function fixtureCommand(command: string, id = '', extra = '') {
@@ -23,7 +23,7 @@ test('a panel mint appears on another clinic device through the real pull', asyn
     orgId = org.orgId;
     const a = await openDevice(browser, org, 'A');
     const b = await openDevice(browser, org, 'B');
-    const panel = await browser.newContext({ baseURL: 'http://127.0.0.1:8001' });
+    const panel = await browser.newContext({ baseURL: `http://127.0.0.1:${ADMIN_PORT}` });
     const page = await panel.newPage();
     try {
       await expect(b.page.locator('[data-code-notices]:visible')).toHaveCount(0);

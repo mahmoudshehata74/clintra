@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '../../web/node_modules/@playwright/test/index.mjs';
 import { shotDirectory } from '../../web/e2e/browserArtifacts';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const api = fileURLToPath(new URL('../../api/', import.meta.url));
@@ -140,6 +141,87 @@ test('clinic doctors section adds through step up and changes the list count', a
   await screens(page, 'practitioners-after');
   await page.getByRole('link', { name: 'العيادات', exact: true }).click();
   await expect(page.locator(`tr[data-org-id="${fixture.org}"] [data-figure="active_practitioners"]`)).toHaveText('2');
+  await page.locator(`tr[data-org-id="${fixture.org}"]`).getByRole('link').click();
+  const newDoctor = page.locator('[data-practitioner-id]').filter({ hasText: 'د. منى' });
+  await newDoctor.getByRole('button', { name: 'إيقاف الطبيب', exact: true }).click();
+  await page.locator('.step-up[open] [name="otp"]').fill(command('otp', fixture.id, '1').otp);
+  await page.locator('.step-up[open] [data-confirm-step-up]').click();
+  await expect(page.locator('[data-practitioner-id]').filter({ hasText: 'د. منى' })).toContainText('غير نشط');
+  await expect(page.locator('[data-practitioner-id]').filter({ hasText: 'د. منى' }).getByRole('button', { name: 'تشغيل الطبيب' })).toBeVisible();
+  await screens(page, 'practitioners-stopped');
+});
+
+test('Arabic clinic provisioning shows its activation code only once', async ({ page }) => {
+  const clinicName = 'عيادة الأمل – المنصورة';
+  const doctorName = 'د. ليلى عبد الرازق';
+  const ownerName = 'أمينة عبد الرؤوف';
+  const ownerPhone = '+201012345678';
+  await signIn(page);
+  await page.getByRole('link', { name: 'عيادة جديدة', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'عيادة جديدة', exact: true })).toBeVisible();
+  await page.getByLabel('اسم العيادة', { exact: true }).fill(clinicName);
+  await page.getByLabel('التخصص', { exact: true }).selectOption('dental');
+  await page.getByLabel('اسم الفرع', { exact: true }).fill('الفرع الرئيسي');
+  await page.getByLabel('عنوان الفرع', { exact: true }).fill('شارع الجامعة، المنصورة');
+  await page.getByLabel('رقم تليفون الفرع', { exact: true }).fill('+201112345678');
+  await page.getByLabel('اسم الطبيب', { exact: true }).fill(doctorName);
+  await page.getByLabel('لقب الطبيب', { exact: true }).fill('طبيبة أسنان');
+  await page.getByLabel('رقم النقابة', { exact: true }).fill('9876');
+  await page.getByLabel('اسم المالك', { exact: true }).fill(ownerName);
+  await page.getByLabel('رقم موبايل المالك', { exact: true }).fill(ownerPhone);
+  await screens(page, 'new-clinic-form');
+  await page.getByRole('button', { name: 'إنشاء العيادة', exact: true }).click();
+  await page.locator('.step-up[open] [name="otp"]').fill(command('otp', fixture.id).otp);
+  await page.locator('.step-up[open] [data-confirm-step-up]').click();
+  const code = await page.locator('[data-minted-code]').innerText();
+  expect(code).toMatch(/^CLT-[A-Z0-9]{4}(?:-[A-Z0-9]{4}){3}$/);
+  await page.getByRole('link', { name: 'الرجوع للعيادة', exact: true }).click();
+  await expect(page).toHaveURL(/\/panel\/clinic\/[0-9a-f-]+$/);
+  const org = new URL(page.url()).pathname.split('/').at(-1);
+  const stored = command('inspect-registration', fixture.id, JSON.stringify({
+    org, phone: ownerPhone, owner_name: ownerName, code_hash: createHash('sha256').update(code).digest('hex'),
+  }));
+  expect(stored).toMatchObject({ owner_name_matches: true, phone_matches: true, pin_empty: true });
+  await expect(page.locator('[data-clinic-name]')).toHaveText(clinicName);
+  await expect(page.locator('[data-clinic-specialty]')).toHaveText('أسنان');
+  await expect(page.locator('[data-practitioner-id]').first()).toContainText(doctorName);
+  await expect(page.locator('[data-screen="clinic"]')).not.toContainText(code);
+  await screens(page, 'new-clinic-detail');
+});
+
+test('existing owner phone asks for explicit confirmation', async ({ page }) => {
+  const phone = '+2010' + Math.floor(Math.random() * 100_000_000).toString().padStart(8, '0');
+  await signIn(page);
+  async function fillClinic(name: string, ownerName: string) {
+    await page.goto('/panel/new-clinic');
+    await page.getByLabel('اسم العيادة', { exact: true }).fill(name);
+    await page.getByLabel('التخصص', { exact: true }).selectOption('general');
+    await page.getByLabel('اسم الفرع', { exact: true }).fill('الفرع الرئيسي');
+    await page.getByLabel('عنوان الفرع', { exact: true }).fill('شارع الجامعة');
+    await page.getByLabel('رقم تليفون الفرع', { exact: true }).fill('+201112345678');
+    await page.getByLabel('اسم الطبيب', { exact: true }).fill('د. ليلى');
+    await page.getByLabel('لقب الطبيب', { exact: true }).fill('طبيبة');
+    await page.getByLabel('اسم المالك', { exact: true }).fill(ownerName);
+    await page.getByLabel('رقم موبايل المالك', { exact: true }).fill(phone);
+  }
+  async function submit(offset: number) {
+    await page.getByRole('button', { name: 'إنشاء العيادة', exact: true }).click();
+    await page.locator('.step-up[open] [name="otp"]').fill(command('otp', fixture.id, String(offset)).otp);
+    await page.locator('.step-up[open] [data-confirm-step-up]').click();
+  }
+  await fillClinic('عيادة أولى', 'أمينة عبد الرؤوف');
+  await submit(-1);
+  await expect(page.locator('[data-minted-code]')).toBeVisible();
+  await fillClinic('عيادة تانية', 'اسم مختلف');
+  await submit(0);
+  await expect(page.getByRole('alert')).toHaveText('الرقم ده مسجّل باسم أمينة عبد الرؤوف في Clintra. لو هو نفس الشخص، أكّد عشان يبقى مالك العيادة الجديدة كمان.');
+  await expect(page.getByLabel('اسم العيادة', { exact: true })).toHaveValue('عيادة تانية');
+  await expect(page.getByLabel('رقم موبايل المالك', { exact: true })).toHaveValue(phone);
+  await expect(page.getByRole('checkbox', { name: 'أكّد إن ده نفس الشخص' })).toBeVisible();
+  await screens(page, 'new-clinic-owner-confirmation');
+  await page.getByRole('checkbox', { name: 'أكّد إن ده نفس الشخص' }).check();
+  await submit(1);
+  await expect(page.locator('[data-minted-code]')).toBeVisible();
 });
 
 test('invalid-period-and-unknown-clinic-refusals', async ({ page }) => {

@@ -26,6 +26,131 @@ test('missing general template has a specific Arabic doctor-add refusal', functi
         ->toBe('إعدادات النظام ناقصة، كلّم الدعم الفني');
 });
 
+test('new clinic page has Arabic fields, every specialty, and a step-up submission', function () {
+    $response = clinicPage('/panel/new-clinic')->assertOk()->assertSee('عيادة جديدة');
+    $xpath = logPresentationDocument($response);
+    foreach (['org_name', 'org_specialty', 'location_name', 'location_address', 'location_phone',
+        'practitioner_full_name', 'practitioner_title', 'practitioner_syndicate_number',
+        'owner_name', 'owner_phone'] as $name) {
+        expect($xpath->query('//*[@name="'.$name.'"]')->length)->toBe(1);
+    }
+    foreach (\App\Support\Specialties::LABELS as $key => $label) {
+        expect($xpath->query('//select[@name="org_specialty"]/option[@value="'.$key.'"]')->item(0)->textContent)->toBe($label);
+    }
+    expect($xpath->query('//form[@action="'.route('panel.clinic-provision').'"]//button[@data-open-step-up]')->length)->toBe(1);
+    expect($xpath->query('//form[@action="'.route('panel.clinic-provision').'"]//input[@name="otp"]')->length)->toBe(1);
+});
+
+test('doctor state refusals keep the required Arabic wording and count', function () {
+    expect(Refusal::practitionerStateMessage(['reason' => 'last_doctor']))
+        ->toBe('مينفعش توقف آخر دكتور في العيادة');
+    expect(Refusal::practitionerStateMessage(['reason' => 'has_upcoming_visits', 'count' => 3]))
+        ->toBe('الدكتور ده عنده 3 حجز جاي، لازم يتلغوا أو يتنقلوا الأول');
+});
+
+test('panel provisions Arabic clinic and owner details and shows its activation code once', function () {
+    $ownerPhone = '+2010'.sprintf('%08d', random_int(0, 99999999));
+    $locationPhone = '+2011'.sprintf('%08d', random_int(0, 99999999));
+    $clinicName = 'عيادة الأمل – المنصورة';
+    $doctorName = 'د. ليلى عبد الرازق';
+    $ownerName = 'أمينة عبد الرؤوف';
+    $response = $this->withSession(['platform_session_id' => $this->fixture['session']])
+        ->post('/clinics', [
+            'otp' => panelOtp($this->fixture),
+            'org_name' => $clinicName, 'org_specialty' => 'dental',
+            'location_name' => 'الفرع الرئيسي', 'location_address' => 'شارع الجامعة، المنصورة',
+            'location_phone' => $locationPhone,
+            'practitioner_full_name' => $doctorName, 'practitioner_title' => 'طبيبة أسنان',
+            'practitioner_syndicate_number' => '٩٨٧٦',
+            'owner_name' => $ownerName, 'owner_phone' => $ownerPhone,
+        ])->assertOk();
+    $xpath = logPresentationDocument($response);
+    $code = trim($xpath->query('//*[@data-minted-code]')->item(0)->textContent);
+    expect($code)->toMatch('/^CLT-[A-Z0-9]{4}(?:-[A-Z0-9]{4}){3}$/');
+    $clinicUrl = $xpath->query('//a[contains(@href,"/panel/clinic/")]')->item(0)->getAttribute('href');
+    $detail = clinicPage($clinicUrl)->assertOk();
+    $detailXpath = logPresentationDocument($detail);
+    expect($detailXpath->query('//*[@data-clinic-name]')->item(0)->textContent)->toBe($clinicName);
+    expect($detailXpath->query('//*[@data-clinic-specialty]')->item(0)->textContent)->toBe('أسنان');
+    expect($detailXpath->query('//*[@data-practitioner-id]/*[1]')->item(0)->textContent)->toContain($doctorName);
+    $detail->assertDontSee($code);
+    clinicPage('/panel/admin-log')->assertOk()->assertDontSee($code);
+});
+
+test('panel asks for confirmation before reusing an existing owner phone', function () {
+    $phone = '+2010'.sprintf('%08d', random_int(0, 99999999));
+    $payload = [
+        'org_specialty' => 'general', 'location_name' => 'الفرع الرئيسي',
+        'location_address' => 'شارع الجامعة', 'location_phone' => '+201112345678',
+        'practitioner_full_name' => 'د. ليلى', 'practitioner_title' => 'طبيبة',
+        'practitioner_syndicate_number' => '', 'owner_name' => 'أمينة عبد الرؤوف',
+        'owner_phone' => $phone,
+    ];
+    $this->withSession(['platform_session_id' => $this->fixture['session']])
+        ->post('/clinics', $payload + ['org_name' => 'عيادة أولى', 'otp' => panelOtp($this->fixture, -1)])
+        ->assertOk();
+
+    $second = $payload + ['org_name' => 'عيادة تانية', 'owner_name' => 'اسم مختلف'];
+    $this->withSession(['platform_session_id' => $this->fixture['session']])
+        ->post('/clinics', $second + ['otp' => panelOtp($this->fixture)])
+        ->assertRedirect(route('filament.admin.pages.new-clinic'))
+        ->assertSessionHasErrors(['auth' => 'الرقم ده مسجّل باسم أمينة عبد الرؤوف في Clintra. لو هو نفس الشخص، أكّد عشان يبقى مالك العيادة الجديدة كمان.']);
+    $page = clinicPage('/panel/new-clinic')->assertOk();
+    $xpath = logPresentationDocument($page);
+    expect($xpath->query('//*[@name="owner_existing_confirmed"]')->length)->toBe(1);
+    expect($xpath->query('//*[@name="org_name"]')->item(0)->getAttribute('value'))->toBe('عيادة تانية');
+    expect($xpath->query('//*[@name="owner_phone"]')->item(0)->getAttribute('value'))->toBe($phone);
+    expect($xpath->query('//*[@name="otp"]')->item(0)->getAttribute('value'))->toBe('');
+
+    $this->withSession(['platform_session_id' => $this->fixture['session']])
+        ->post('/clinics', $second + ['owner_existing_confirmed' => '1', 'otp' => panelOtp($this->fixture, 1)])
+        ->assertOk();
+    $logs = app(\App\Support\Platform::class)->logs($this->fixture['session'], ['action' => 'org.provision']);
+    expect($logs['ok'])->toBeTrue();
+    expect(collect($logs['rows'])->pluck('reason')->all())->toContain('owner_phone_exists');
+});
+
+test('panel stops a doctor with step up and the clinic detail reflects the new state', function () {
+    $ids = panelFixtureCommand('b5', $this->fixture['id']);
+    $org = $this->fixture['org'];
+    $this->withSession(['platform_session_id' => $this->fixture['session']])
+        ->post('/clinics/'.$org.'/practitioners', [
+            'otp' => panelOtp($this->fixture), 'full_name' => 'د. منى',
+            'title' => 'طب عام', 'syndicate_number' => '12345',
+            'location_ids' => [$ids['location']],
+        ])->assertSessionHas('notice', 'اتضاف الطبيب');
+    $xpath = logPresentationDocument(clinicPage('/panel/clinic/'.$org)->assertOk());
+    $doctor = $xpath->query('//*[@data-practitioner-id][contains(.,"د. منى")]')->item(0);
+    expect($doctor)->not->toBeNull();
+    $doctorId = $doctor->getAttribute('data-practitioner-id');
+    $this->withSession(['platform_session_id' => $this->fixture['session']])
+        ->post('/clinics/'.$org.'/practitioners/'.$doctorId.'/state', [
+            'otp' => panelOtp($this->fixture, 1), 'active' => '0',
+        ])->assertRedirect('/panel/clinic/'.$org)->assertSessionHas('notice', 'اتوقف الطبيب');
+    $after = logPresentationDocument(clinicPage('/panel/clinic/'.$org)->assertOk());
+    $stopped = $after->query('//*[@data-practitioner-id="'.$doctorId.'"]')->item(0);
+    expect($stopped->textContent)->toContain('غير نشط')->toContain('تشغيل الطبيب');
+});
+
+test('last doctor refusal returns the Arabic message and writes one platform log row', function () {
+    panelFixtureCommand('b5', $this->fixture['id']);
+    $org = $this->fixture['org'];
+    $detail = logPresentationDocument(clinicPage('/panel/clinic/'.$org)->assertOk());
+    $doctorId = $detail->query('//*[@data-practitioner-id]')->item(0)->getAttribute('data-practitioner-id');
+    $platform = app(\App\Support\Platform::class);
+    $filters = ['org_id' => $org, 'action' => 'practitioner.deactivate'];
+    $before = $platform->logs($this->fixture['session'], $filters);
+    $this->withSession(['platform_session_id' => $this->fixture['session']])
+        ->post('/clinics/'.$org.'/practitioners/'.$doctorId.'/state', [
+            'otp' => panelOtp($this->fixture), 'active' => '0',
+        ])->assertRedirect('/panel/clinic/'.$org)
+        ->assertSessionHasErrors(['auth' => 'مينفعش توقف آخر دكتور في العيادة']);
+    $after = $platform->logs($this->fixture['session'], $filters);
+    expect($after['ok'])->toBeTrue();
+    expect(count($after['rows']))->toBe(count($before['rows']) + 1);
+    expect($after['rows'][0]['reason'])->toBe('last_doctor');
+});
+
 test('the figures table renders every Arabic column exact pounds ISO inputs and clinic links', function () {
     panelFixtureCommand('clinic', $this->fixture['id']);
     $response = clinicPage('/panel/clinics?from=2026-07-01&to=2026-07-01')->assertOk();

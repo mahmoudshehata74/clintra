@@ -1,6 +1,7 @@
 import { ensureContractReferenceData } from "./db/contractReferenceData";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import LockScreen from "./auth/LockScreen";
+import InitialOwnerPin from "./auth/InitialOwnerPin";
 import OrganizationSuspensionNotice from "./components/OrganizationSuspensionNotice";
 import CodeNoticeBanner from "./components/CodeNoticeBanner";
 import SupportSessionBanner from "./components/SupportSessionBanner";
@@ -221,15 +222,29 @@ export default function App() {
   // the patient profile — does the same, for every role.
   const [selectedView, setSelectedView] = useState<"day" | "patients" | "doctor" | "visit" | "messages" | "reports">("day");
   const viewingMembership = useGuardedActingMembership();
-  const identityDevice = useLiveQuery(async () => bootStatus === "ready" && !supportError
-    ? (await db.device.toArray()).find((row) => row.token) : undefined, [bootStatus, supportError]);
+  const identityState = useLiveQuery(async () => {
+    if (bootStatus !== "ready" || supportError) return undefined;
+    const device = (await db.device.toArray()).find((row) => row.token);
+    const owner = device?.membership_id && device.series === 1 && !device.support
+      ? await db.memberships.get(device.membership_id) : undefined;
+    const initialOwnerPin = owner?.role === "owner" && owner.pin_hash === null && owner.pin_salt === null ? owner : undefined;
+    return { device, initialOwnerPin };
+  }, [bootStatus, supportError]);
+  const identityDevice = identityState?.device;
   useEffect(() => { setCodeNoticeDevice(identityDevice?.id ?? null); }, [identityDevice?.id]);
   const enforced = Boolean(identityDevice?.identity_enforced_at);
   const access = { enforced, member: viewingMembership };
   const clinical = hasPermission(access, "clinical.view", true);
   const doctorPractitionerId = viewingMembership?.practitioner_id ?? null;
-  const isDoctorViewShown = selectedView === "doctor" && doctorPractitionerId !== null;
-  const isVisitViewShown = selectedView === "visit" && doctorPractitionerId !== null && clinical;
+  const linkedDoctor = useLiveQuery(
+    async () => doctorPractitionerId ? await db.practitioners.get(doctorPractitionerId) : undefined,
+    [doctorPractitionerId],
+  );
+  // Keep the membership link and its historical reports, but hide the live
+  // doctor workspace as soon as the linked practitioner is stopped.
+  const activeDoctorPractitionerId = linkedDoctor?.is_active ? doctorPractitionerId : null;
+  const isDoctorViewShown = selectedView === "doctor" && activeDoctorPractitionerId !== null;
+  const isVisitViewShown = selectedView === "visit" && activeDoctorPractitionerId !== null && clinical;
   const isMessagesViewShown = selectedView === "messages" && viewingMembership !== undefined && hasPermission(access, "messages.send", true);
   const isPatientsViewShown = selectedView === "patients" && viewingMembership !== undefined;
   // The reports page ("التقارير"): the owner, or a membership tied to a doctor (canSeeReports).
@@ -254,6 +269,12 @@ export default function App() {
     return bootStatus === "needs_registration" ? (
       <RegistrationScreen onRegistered={() => setBootStatus("ready")} />
     ) : null;
+  }
+
+  // The demo day screen seeds the tokenless clinic on first render.
+  if (!identityState && !isDemoModeRequested()) return null;
+  if (identityState?.initialOwnerPin && identityDevice) {
+    return <InitialOwnerPin device={identityDevice} owner={identityState.initialOwnerPin} />;
   }
 
   // The day screen stays mounted while locked so an open sheet with typed
@@ -282,7 +303,8 @@ export default function App() {
       )}
       <AppShell
         role={actingMembership?.role ?? Role.Assistant}
-        hasPractitioner={Boolean(actingMembership?.practitioner_id)}
+        hasPractitioner={Boolean(actingMembership && doctorPractitionerId)}
+        hasActivePractitioner={Boolean(actingMembership && activeDoctorPractitionerId)}
         activeItem={
           isDoctorViewShown
             ? "doctor"
@@ -343,16 +365,16 @@ export default function App() {
             onTodayChange={setDayScreenToday}
           />
         </div>
-        {isDoctorViewShown && (
+        {isDoctorViewShown && activeDoctorPractitionerId && (
           <DoctorDayScreen
-            practitionerId={doctorPractitionerId}
+            practitionerId={activeDoctorPractitionerId}
             today={dayScreenToday}
             onPractitionerName={handlePractitionerName}
           />
         )}
-        {isVisitViewShown && (
+        {isVisitViewShown && activeDoctorPractitionerId && (
           <CurrentVisitScreen
-            practitionerId={doctorPractitionerId}
+            practitionerId={activeDoctorPractitionerId}
             today={dayScreenToday}
             onOpenDoctorDay={() => setSelectedView("doctor")}
           />

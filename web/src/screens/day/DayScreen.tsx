@@ -210,6 +210,7 @@ export default function DayScreen({
   const [selectedPractitionerId, setSelectedPractitionerIdState] = useState<string | null>(readStoredPractitionerId);
   const [toastState, setToastState] = useState<ToastState | null>(null);
   const [bookingSheetMode, setBookingSheetMode] = useState<BookingSheetMode | null>(null);
+  const [bookingOrigin, setBookingOrigin] = useState<{ id: string; rev: number } | null>(null);
   const [presetBookingTime, setPresetBookingTime] = useState<ClockTime | null>(null);
   const [openMenuVisitId, setOpenMenuVisitId] = useState<string | null>(null);
   const [rowActionSheet, setRowActionSheet] = useState<RowActionSheetState>(null);
@@ -262,6 +263,11 @@ export default function DayScreen({
   );
   const currentPractitioner =
     staticData?.practitioners.find((practitioner) => practitioner.id === currentPractitionerId) ?? null;
+  // A stopped doctor vanishes from the active list. Keep a stale booking
+  // sheet hidden even if the selection falls back to another doctor or the
+  // original doctor is restarted with a new revision.
+  const visibleBookingSheetMode = currentPractitioner && bookingOrigin?.id === currentPractitioner.id
+    && bookingOrigin.rev === currentPractitioner.rev ? bookingSheetMode : null;
   const currentPractitionerSchedule = currentPractitionerId
     ? scheduleOnDate(schedulesForSelectedLocation, scheduleExceptions, currentPractitionerId, today)
     : undefined;
@@ -344,6 +350,8 @@ export default function DayScreen({
 
   function handleSelectPractitioner(practitionerId: string) {
     setSelectedPractitionerIdState(practitionerId);
+    setBookingSheetMode(null);
+    setBookingOrigin(null);
     if (typeof localStorage !== "undefined") {
       localStorage.setItem(SELECTED_PRACTITIONER_STORAGE_KEY, practitionerId);
     }
@@ -661,17 +669,23 @@ export default function DayScreen({
   }
 
   function handleTapEmptySlot(time: ClockTime) {
+    if (!currentPractitioner) return;
     setPresetBookingTime(time);
+    setBookingOrigin({ id: currentPractitioner.id, rev: currentPractitioner.rev });
     setBookingSheetMode("booking");
   }
 
   function handleOpenBooking() {
+    if (!currentPractitioner) return;
     setPresetBookingTime(null);
+    setBookingOrigin({ id: currentPractitioner.id, rev: currentPractitioner.rev });
     setBookingSheetMode("booking");
   }
 
   function handleWalkIn() {
+    if (!currentPractitioner) return;
     setPresetBookingTime(null);
+    setBookingOrigin({ id: currentPractitioner.id, rev: currentPractitioner.rev });
     setBookingSheetMode("walk_in");
   }
 
@@ -847,7 +861,7 @@ export default function DayScreen({
   // Booking (and walk-in) do not require today's schedule to exist: they
   // must stay reachable on a day off and even before any schedule is
   // configured (BookingSheet itself explains that case and offers no slots).
-  const canBook = Boolean(currentPractitioner && selectedLocationId && defaultService && !bookingSheetMode);
+  const canBook = Boolean(currentPractitioner && selectedLocationId && defaultService && !visibleBookingSheetMode);
 
   // The slab's own numbers, computed once per mode and reused across the
   // hero/cells/split/actions JSX below rather than recomputed per section.
@@ -1122,7 +1136,7 @@ export default function DayScreen({
       </div>
       </div>
 
-      {bookingSheetMode && currentPractitioner && selectedLocationId && defaultService && (
+      {visibleBookingSheetMode && currentPractitioner && selectedLocationId && defaultService && (
         <BookingSheet
           practitioner={currentPractitioner}
           scheduleState={currentPractitionerScheduleState}
@@ -1131,11 +1145,12 @@ export default function DayScreen({
           orgId={currentPractitioner.org_id}
           services={activeServices}
           visitDate={today}
-          mode={bookingSheetMode}
+          mode={visibleBookingSheetMode}
           showPractitionerName={showPractitionerLabel}
           presetTime={presetBookingTime ?? undefined}
           onDismiss={() => {
             setBookingSheetMode(null);
+            setBookingOrigin(null);
             setPresetBookingTime(null);
           }}
           onBooked={handleBooked}
