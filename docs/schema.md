@@ -1421,3 +1421,13 @@ their visit's date (stage 11). `api/docs/rls.md`'s "Clinical corrections".
 
 Local: database version 28, a new store `visit_form_revisions: "id, visit_id,
 visit_form_data_id"`; nothing to backfill. Versions 1-27 are unchanged.
+
+## Clinic specialty and owner PIN bootstrap
+
+`organizations.specialty` is informational text, NOT NULL with default
+`general`, checked against general, dental, physiotherapy, dermatology,
+pediatrics, obgyn, ophthalmology, ent, orthopedics, internal, cardiology and
+other. Existing organizations read `general`. A panel-provisioned owner's
+`memberships.pin_hash` and `pin_salt` are both null until the first device
+sets them; two CHECKs enforce both-or-neither and owner-only null PINs. The
+one-time server function updates both and emits a membership sync event.

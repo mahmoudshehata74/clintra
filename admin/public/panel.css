@@ -463,6 +463,12 @@ pre {
 .device-row span,.approval-row span { overflow-wrap:anywhere }
 .device-row small { display:block; color:var(--muted) }
 .code-actions { display:flex; gap:12px; flex-wrap:wrap }
+.new-clinic-link { align-self:start; text-decoration:none }
+.new-clinic-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; max-width:760px }
+.new-clinic-form h3 { grid-column:1/-1; margin:10px 0 0; border-top:1px solid var(--hair); padding-top:14px; font-size:16px }
+.new-clinic-form .field { min-width:0 }
+.new-clinic-form .run { justify-self:start }
+@media(max-width:640px) { .new-clinic-form { grid-template-columns:1fr } }
 .code-actions form { flex:1 1 220px; display:flex; flex-direction:column; gap:12px }
 .support-main { max-width:640px; margin-inline:auto; width:100% }
 .support-form { display:flex; flex-direction:column; gap:14px; align-items:start }
@@ -488,6 +494,6 @@ pre {
   .mobile-account summary::-webkit-details-marker { display:none }
   .account-items { position:absolute; inset-inline-end:0; top:calc(100% + 8px); z-index:10; background:var(--ink-2); border:1px solid var(--rule); border-radius:12px; padding:8px; min-width:180px; display:flex; flex-direction:column; gap:8px; box-shadow:0 8px 20px var(--shadow-mid) }
   .account-items .quiet,.account-items form { width:100% }
-  .appbar .panel-nav { grid-column:1 / -1; grid-row:2; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; padding:3px; border:1px solid var(--on-dark-dim); border-radius:10px }
+  .appbar .panel-nav { grid-column:1 / -1; grid-row:2; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; padding:3px; border:1px solid var(--on-dark-dim); border-radius:10px }
   .panel-nav .quiet { text-align:center; border-color:transparent; border-radius:7px }
 }

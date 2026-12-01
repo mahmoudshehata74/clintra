@@ -6,7 +6,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Calls one auth_* function in its own savepoint (a refusal leaves the
+ * Calls an auth function in its own savepoint (a refusal leaves the
  * request's transaction usable). A QueryException's message carries the SQL
  * and its bindings — here a payload holding a password hash — so it never
  * leaves this class: a failure is rethrown as AuthCallFailed with only the
@@ -23,7 +23,7 @@ final class AuthCall
      */
     public static function run(string $function, array $payload): ?array
     {
-        if (preg_match('/^auth_[a-z_]+$/', $function) !== 1) {
+        if ($function !== 'set_initial_owner_pin' && preg_match('/^auth_[a-z_]+$/', $function) !== 1) {
             throw new AuthCallFailed($function, '42883');
         }
 

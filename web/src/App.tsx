@@ -1,6 +1,7 @@
 import { ensureContractReferenceData } from "./db/contractReferenceData";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import LockScreen from "./auth/LockScreen";
+import InitialOwnerPin from "./auth/InitialOwnerPin";
 import OrganizationSuspensionNotice from "./components/OrganizationSuspensionNotice";
 import CodeNoticeBanner from "./components/CodeNoticeBanner";
 import SupportSessionBanner from "./components/SupportSessionBanner";
@@ -223,13 +224,25 @@ export default function App() {
   const viewingMembership = useGuardedActingMembership();
   const identityDevice = useLiveQuery(async () => bootStatus === "ready" && !supportError
     ? (await db.device.toArray()).find((row) => row.token) : undefined, [bootStatus, supportError]);
+  const initialOwnerPin = useLiveQuery(async () => {
+    if (!identityDevice?.membership_id || identityDevice.series !== 1 || identityDevice.support) return null;
+    const owner = await db.memberships.get(identityDevice.membership_id);
+    return owner?.role === "owner" && owner.pin_hash === null && owner.pin_salt === null ? owner : null;
+  }, [identityDevice?.id]);
   useEffect(() => { setCodeNoticeDevice(identityDevice?.id ?? null); }, [identityDevice?.id]);
   const enforced = Boolean(identityDevice?.identity_enforced_at);
   const access = { enforced, member: viewingMembership };
   const clinical = hasPermission(access, "clinical.view", true);
   const doctorPractitionerId = viewingMembership?.practitioner_id ?? null;
-  const isDoctorViewShown = selectedView === "doctor" && doctorPractitionerId !== null;
-  const isVisitViewShown = selectedView === "visit" && doctorPractitionerId !== null && clinical;
+  const linkedDoctor = useLiveQuery(
+    async () => doctorPractitionerId ? await db.practitioners.get(doctorPractitionerId) : undefined,
+    [doctorPractitionerId],
+  );
+  // Keep the membership link and its historical reports, but hide the live
+  // doctor workspace as soon as the linked practitioner is stopped.
+  const activeDoctorPractitionerId = linkedDoctor?.is_active ? doctorPractitionerId : null;
+  const isDoctorViewShown = selectedView === "doctor" && activeDoctorPractitionerId !== null;
+  const isVisitViewShown = selectedView === "visit" && activeDoctorPractitionerId !== null && clinical;
   const isMessagesViewShown = selectedView === "messages" && viewingMembership !== undefined && hasPermission(access, "messages.send", true);
   const isPatientsViewShown = selectedView === "patients" && viewingMembership !== undefined;
   // The reports page ("التقارير"): the owner, or a membership tied to a doctor (canSeeReports).
@@ -255,6 +268,9 @@ export default function App() {
       <RegistrationScreen onRegistered={() => setBootStatus("ready")} />
     ) : null;
   }
+
+  if (identityDevice?.series === 1 && initialOwnerPin === undefined) return null;
+  if (initialOwnerPin && identityDevice) return <InitialOwnerPin device={identityDevice} owner={initialOwnerPin} />;
 
   // The day screen stays mounted while locked so an open sheet with typed
   // values is preserved and restored on unlock; the overlay covers it fully.
@@ -282,7 +298,7 @@ export default function App() {
       )}
       <AppShell
         role={actingMembership?.role ?? Role.Assistant}
-        hasPractitioner={Boolean(actingMembership?.practitioner_id)}
+        hasPractitioner={Boolean(actingMembership && activeDoctorPractitionerId)}
         activeItem={
           isDoctorViewShown
             ? "doctor"
@@ -343,16 +359,16 @@ export default function App() {
             onTodayChange={setDayScreenToday}
           />
         </div>
-        {isDoctorViewShown && (
+        {isDoctorViewShown && activeDoctorPractitionerId && (
           <DoctorDayScreen
-            practitionerId={doctorPractitionerId}
+            practitionerId={activeDoctorPractitionerId}
             today={dayScreenToday}
             onPractitionerName={handlePractitionerName}
           />
         )}
-        {isVisitViewShown && (
+        {isVisitViewShown && activeDoctorPractitionerId && (
           <CurrentVisitScreen
-            practitionerId={doctorPractitionerId}
+            practitionerId={activeDoctorPractitionerId}
             today={dayScreenToday}
             onOpenDoctorDay={() => setSelectedView("doctor")}
           />

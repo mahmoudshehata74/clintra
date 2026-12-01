@@ -97,7 +97,7 @@ export default function StaffPanel({ orgId }: { orgId: string }) {
         memberships,
         usersById: new Map(users.filter((u): u is User => u != null).map((u) => [u.id, u])),
         locations: locations.filter((l) => l.is_active),
-        practitioners: practitioners.filter((p) => p.org_id === orgId),
+        practitioners: practitioners.filter((p) => p.org_id === orgId && p.is_active),
       };
     }, [orgId]) ?? EMPTY;
 
@@ -195,6 +195,7 @@ function StaffRow({
   const [confirmation, setConfirmation] = useState<string | null>(null);
   const [linkEditing, setLinkEditing] = useState(false);
   const [linkedDoctor, setLinkedDoctor] = useState(membership.practitioner_id ?? "");
+  const selectedActiveDoctor = practitioners.some((doctor) => doctor.id === linkedDoctor) ? linkedDoctor : "";
   const [linkError, setLinkError] = useState<string | null>(null);
   const [linkSaving, setLinkSaving] = useState(false);
   const isOnline = useOnlineStatus();
@@ -204,7 +205,7 @@ function StaffRow({
     setLinkSaving(true);
     try {
       const result = await linkMemberPractitioner(db, await resolveStaffServer(db, membership.org_id),
-        membership.id, linkedDoctor || null, isOnline);
+        membership.id, selectedActiveDoctor || null, isOnline);
       if (!result.ok) {
         setLinkError({ offline: "لازم تكون متصل بالإنترنت لربط الطبيب",
           not_owner: "صاحب العيادة بس يقدر يربط طبيب بموظف",
@@ -312,10 +313,10 @@ function StaffRow({
   const linkEditor = linkOwner && (editing || linkEditing) ? (
     <div className="mt-3 flex flex-col gap-2" data-member-practitioner-editor>
       <label className="text-[11px] font-bold text-muted" htmlFor={`staff-${membership.id}-doctor`}>الطبيب المرتبط</label>
-      <select id={`staff-${membership.id}-doctor`} className="in" value={linkedDoctor}
+      <select id={`staff-${membership.id}-doctor`} className="in" value={selectedActiveDoctor}
         onChange={(event) => { setLinkedDoctor(event.target.value); setLinkError(null); }}>
         <option value="">بدون طبيب</option>
-        {practitioners.map((doctor) => <option key={doctor.id} value={doctor.id} disabled={!doctor.is_active}>{doctor.full_name}</option>)}
+        {practitioners.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.full_name}</option>)}
       </select>
       {!isOnline && <p className="text-[12.5px] text-muted">لازم تكون متصل بالإنترنت لربط الطبيب</p>}
       {linkError && <p role="alert" className="text-[12.5px] text-danger">{linkError}</p>}

@@ -12,6 +12,8 @@ Route::middleware(ResolvePlatformSession::class)->group(function (): void {
     Route::post('/change-password', [AuthController::class, 'password'])->name('panel.password');
     Route::post('/clinics/{org}/state', [ClinicController::class, 'state'])->name('panel.clinic-state');
     Route::post('/clinics/{org}/practitioners', [ClinicController::class, 'addPractitioner'])->name('panel.practitioner-add');
+    Route::post('/clinics/{org}/practitioners/{practitioner}/state', [ClinicController::class, 'setPractitionerActive'])->name('panel.practitioner-state');
+    Route::post('/clinics', [ClinicController::class, 'provision'])->name('panel.clinic-provision');
     Route::post('/clinics/{org}/devices/{device}/revoke', [ClinicController::class, 'revoke'])->name('panel.device-revoke');
     Route::post('/clinics/{org}/codes/request', [ClinicController::class, 'requestCode'])->name('panel.code-request');
     Route::post('/clinics/{org}/codes/{approval}/approve', [ClinicController::class, 'approveCode'])->name('panel.code-approve');

@@ -87,7 +87,9 @@ export default function ServicesPanel({ orgId }: { orgId: string }) {
       return {
         services: sortServicesByName(services),
         overrides,
-        practitioners: practitioners.filter((p) => p.is_active),
+        // Keep inactive names for existing overrides, but do not offer them
+        // as new price targets below.
+        practitioners: practitioners.filter((p) => p.org_id === orgId),
         locations: locations.filter((l) => l.is_active),
       };
     }, [orgId]) ?? EMPTY;
@@ -394,7 +396,7 @@ function OverridesEditor({
               className={SELECT_CLASSES}
             >
               <option value="">—</option>
-              {(targetType === "practitioner" ? practitioners : locations).map((option) => (
+              {(targetType === "practitioner" ? practitioners.filter((doctor) => doctor.is_active) : locations).map((option) => (
                 <option key={option.id} value={option.id}>
                   {targetType === "practitioner" ? (option as Practitioner).full_name : (option as Location).name}
                 </option>

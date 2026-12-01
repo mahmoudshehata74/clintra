@@ -62,6 +62,21 @@ describe("createService / updateService", () => {
 });
 
 describe("service price overrides", () => {
+  it("refuses a new price target for an inactive doctor", async () => {
+    await seedDatabase(db);
+    const [service] = await db.services.toArray();
+    const [doctor] = await db.practitioners.toArray();
+    await db.practitioners.update(doctor.id, { is_active: false });
+
+    expect(await addServicePriceOverride(db, {
+      serviceId: service.id,
+      practitionerId: doctor.id,
+      locationId: null,
+      price: 100_00 as Piastres,
+    })).toEqual({ ok: false, reason: "target_inactive" });
+    expect(await db.service_price_overrides.count()).toBe(0);
+  });
+
   it("requires exactly one of practitioner or location", async () => {
     await seedDatabase(db);
     const [service] = await db.services.toArray();

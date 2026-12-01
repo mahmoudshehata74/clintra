@@ -156,6 +156,7 @@ function apiRouteInventory(): array
         // person proof of the caller's own device, so another organization's
         // token cannot even reach them; their cross-organization refusals with
         // a real proof are in tests/Feature/Identity.
+        'POST api/auth/initial-pin' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => null],
         'POST api/auth/login' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => null],
         'POST api/auth/password' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => null],
         'POST api/auth/owner-recovery' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => null],

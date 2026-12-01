@@ -49,7 +49,7 @@ export interface Membership {
   practitioner_scope: PractitionerScope;
   /** Required only when practitioner_scope is "self". */
   practitioner_id: string | null;
-  pin_hash: string;
+  pin_hash: string | null;
   /**
    * Per-membership salt for pin_hash (Argon2id). Nullable for rows written
    * before database version 9, and for any membership whose PIN has not been

@@ -899,10 +899,12 @@ on the identity design for "owner only" to be proven rather than claimed
 10. **Do the CLI commands write the admin log?** Recommended: yes, through
     `platform.admin_log_cli`, with `admin_user_id` null and the host user in
     `detail`.
-11. **Provisioning from the panel before the identity design?** Recommended:
-    no. Today `provision_organization` requires the owner's PIN hash, which
-    an admin should never type; until the owner sets their own password and
-    PIN at first sign-in, provisioning stays on the CLI.
+11. **Provisioning from the panel?** The identity design is implemented.
+    The panel provisions an active owner membership with both PIN columns
+    null. The owner sets a four-digit PIN online on the first activated device,
+    then creates their account where identity enforcement applies. Panel
+    admins never handle the owner's PIN or password. The CLI remains a
+    break-glass path that asks for a PIN.
 12. **What business data may the panel show besides the figures?**
     Recommended: the clinic's and its locations' names, and its doctors'
     names, titles and syndicate numbers. The owner's contact details stay in
@@ -917,7 +919,7 @@ on the identity design for "owner only" to be proven rather than claimed
 | B2 | Organization disable/enable per 4.3, built from PR #68: the function is platform.admin_set_org_disabled owned by clintra_admin_org (the CLI path goes through admin_log_cli, never a clinic audit row attributed to the owner); the design's exact Arabic texts; ApplyMembership, register_device, current_org(), the device banner and sync pause; PR #68 is then closed in favour of it. |
 | B3 | The panel app in admin/ (Laravel 13 + Filament 4, Arabic, RTL, Latin digits): sign-in with TOTP or a recovery code, sessions, the fresh-TOTP step-up on every destructive action, the admin log screen, the optional IP allowlist (off by default). |
 | B4 | Cross-clinic figures: platform.admin_org_figures with the column grants of 6.4, the "العيادات" screen and the "موقوفة" chip. |
-| B5 | Devices and codes: admin_revoke_device, admin_request_code, admin_approve_code (a second admin's approval only while two or more active admins exist), the notice on the clinic's devices. Provisioning a new clinic stays on the CLI (decision 11). |
+| B5 | Devices and codes: admin_revoke_device, admin_request_code, admin_approve_code (a second admin's approval only while two or more active admins exist), the notice on the clinic's devices. |
 | B6 | Support access per 4.5: mint_support_code, support_exchange, admin_open_support_session, the read-only transaction, pull filters, support_sessions, the clinic-side settings, banners and support mode. |
 
 Each phase: its own commits, full SQL with down() for every migration, Pest for every function incl. cross-org and
@@ -949,8 +951,9 @@ questions 3 and 9:
    two-factor sign-in stays mandatory for every admin.
 10. The CLI commands write the admin log through `platform.admin_log_cli`,
     with `admin_user_id` null and the host user in `detail`.
-11. No provisioning from the panel before the identity design; it stays on
-    the CLI until then.
+11. The panel provisions new clinics after the identity design. The owner
+    sets their own PIN on the first device and their account in the identity
+    flow; the CLI remains available for break-glass provisioning.
 12. The panel shows the figures, the clinic's and its locations' names, and
     its doctors' names, titles and syndicate numbers. It shows no owner contact
     details and nothing patient-related.
@@ -1204,3 +1207,25 @@ inserting; membership sync create and reactivation refuse the same conflict
 as `doctor_taken`. Each write takes the same per-doctor advisory lock. The
 device sync writer also refuses queued edits to `practitioner_id`, so linking
 cannot bypass the server owner check.
+
+## Panel clinic provisioning and doctor state
+
+`platform.admin_provision_organization` verifies the admin session and fresh
+TOTP before payload checks, delegates to `provision_organization`, and records
+one `org.provision` row with session IP and user agent on success or refusal.
+The panel collects clinic specialty, branch and first doctor details, and owner
+name and E.164 phone. It generates and displays the first device activation
+code once. The owner PIN columns start null; the panel never accepts or returns
+PIN material. On the first device the owner must set a four-digit PIN online
+before entering the app, then creates their account where identity is enforced.
+Another device shows the pending-owner-PIN message until it pulls the new PIN.
+The CLI still asks for a PIN as a break-glass path.
+
+`platform.admin_set_practitioner_active` verifies the same step-up and delegates
+to `set_practitioner_active`. Deactivation refuses the last active doctor and a
+doctor with upcoming booked, confirmed, arrived or in-room visits. It writes
+one admin log row on every outcome. Success writes a clinic audit row and a
+practitioner ledger row. Inactive doctors disappear from new booking, day
+filters, hours editing, price overrides and staff doctor pickers. A linked
+member loses doctor screens while inactive; historical clinical records retain
+the doctor's name and remain readable under their normal permissions.

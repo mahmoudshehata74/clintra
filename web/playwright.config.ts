@@ -6,7 +6,7 @@ const artifacts = browserArtifacts("web");
 // The preview server (vite preview) serves the built app from dist/. It runs
 // on a dedicated, fixed port so the baseURL and webServer agree, and so a
 // developer can leave one running between runs (reuseExistingServer locally).
-const PORT = 4173;
+const PORT = Number(process.env.CLINTRA_E2E_PORT ?? 4173);
 const BASE_URL = `http://localhost:${PORT}`;
 
 /**
@@ -84,7 +84,7 @@ export default defineConfig({
     // Serves the already-built dist/. The test:e2e script runs `pnpm build`
     // before invoking Playwright, so dist/ is always fresh for a local run;
     // CI builds in its own step before this server starts.
-    command: `pnpm run preview -- --port ${PORT} --strictPort`,
+    command: `pnpm exec vite preview --port ${PORT} --strictPort`,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

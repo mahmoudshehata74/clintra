@@ -642,3 +642,16 @@ Panel Pest and desktop/mobile Playwright use clintra_test and its panel role onl
 the separate API fixture process is test-only. Screenshots and generated assets
 are never committed. CI provisions the existing roles via the shared test setup
 script and runs build → e2e → API → admin sequentially.
+
+## Provisioning a clinic from the panel
+
+Use **عيادة جديدة** in the admin panel, enter clinic, specialty, branch, first
+doctor and owner details, and confirm with a fresh TOTP. Deliver the displayed
+activation code to the owner at once; it is shown only on that response. The
+owner activates the first device, sets their four-digit PIN online, then
+creates their account when prompted by identity enforcement. A second device
+cannot unlock that owner before the PIN is set and pulled. `clintra:provision`
+remains the break-glass CLI route and continues to ask for the owner's PIN;
+`--specialty` defaults to `general`. To stop a doctor, clear or move upcoming
+visits first and keep another active doctor, then use the clinic page's
+step-up **إيقاف الطبيب** action.

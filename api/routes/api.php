@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DeviceAuditController;
 use App\Http\Controllers\DeviceRegistrationController;
 use App\Http\Controllers\IdentityRolloutController;
+use App\Http\Controllers\InitialOwnerPinController;
 use App\Http\Controllers\StaffController;
 use App\Http\Controllers\StaffIdentityController;
 use App\Http\Controllers\SupportController;
@@ -68,6 +69,10 @@ Route::middleware(['membership', 'throttle:auth', 'device.proof'])->group(functi
     Route::post('/staff/{membership}', [StaffIdentityController::class, 'setPermissions'])->middleware('person:required');
     Route::put('/staff/{membership}/username', [StaffIdentityController::class, 'setUsername'])->middleware('person:required');
 });
+
+// First activation: the owner has no person credential yet. The function
+// checks the device token's active owner membership and writes the PIN once.
+Route::middleware(['membership', 'throttle:auth'])->post('/auth/initial-pin', [InitialOwnerPinController::class, 'store']);
 
 // Device audit rows up and down — see App\Http\Controllers\DeviceAuditController
 // and docs/audit-sync.md. Same middleware as sync.

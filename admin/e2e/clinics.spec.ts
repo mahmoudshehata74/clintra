@@ -140,6 +140,44 @@ test('clinic doctors section adds through step up and changes the list count', a
   await screens(page, 'practitioners-after');
   await page.getByRole('link', { name: 'العيادات', exact: true }).click();
   await expect(page.locator(`tr[data-org-id="${fixture.org}"] [data-figure="active_practitioners"]`)).toHaveText('2');
+  await page.locator(`tr[data-org-id="${fixture.org}"]`).getByRole('link').click();
+  const newDoctor = page.locator('[data-practitioner-id]').filter({ hasText: 'د. منى' });
+  await newDoctor.getByRole('button', { name: 'إيقاف الطبيب', exact: true }).click();
+  await page.locator('.step-up[open] [name="otp"]').fill(command('otp', fixture.id, '1').otp);
+  await page.locator('.step-up[open] [data-confirm-step-up]').click();
+  await expect(page.locator('[data-practitioner-id]').filter({ hasText: 'د. منى' })).toContainText('غير نشط');
+  await expect(page.locator('[data-practitioner-id]').filter({ hasText: 'د. منى' }).getByRole('button', { name: 'تشغيل الطبيب' })).toBeVisible();
+  await screens(page, 'practitioners-stopped');
+});
+
+test('Arabic clinic provisioning shows its activation code only once', async ({ page }) => {
+  const clinicName = 'عيادة الأمل – المنصورة';
+  const doctorName = 'د. ليلى عبد الرازق';
+  await signIn(page);
+  await page.getByRole('link', { name: 'عيادة جديدة', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'عيادة جديدة', exact: true })).toBeVisible();
+  await page.getByLabel('اسم العيادة', { exact: true }).fill(clinicName);
+  await page.getByLabel('التخصص', { exact: true }).selectOption('dental');
+  await page.getByLabel('اسم الفرع', { exact: true }).fill('الفرع الرئيسي');
+  await page.getByLabel('عنوان الفرع', { exact: true }).fill('شارع الجامعة، المنصورة');
+  await page.getByLabel('رقم تليفون الفرع', { exact: true }).fill('+201112345678');
+  await page.getByLabel('اسم الطبيب', { exact: true }).fill(doctorName);
+  await page.getByLabel('لقب الطبيب', { exact: true }).fill('طبيبة أسنان');
+  await page.getByLabel('رقم النقابة', { exact: true }).fill('9876');
+  await page.getByLabel('اسم المالك', { exact: true }).fill('أمينة عبد الرؤوف');
+  await page.getByLabel('رقم موبايل المالك', { exact: true }).fill('+201012345678');
+  await screens(page, 'new-clinic-form');
+  await page.getByRole('button', { name: 'إنشاء العيادة', exact: true }).click();
+  await page.locator('.step-up[open] [name="otp"]').fill(command('otp', fixture.id).otp);
+  await page.locator('.step-up[open] [data-confirm-step-up]').click();
+  const code = await page.locator('[data-minted-code]').innerText();
+  expect(code).toMatch(/^CLT-[A-Z0-9]{4}(?:-[A-Z0-9]{4}){3}$/);
+  await page.getByRole('link', { name: 'الرجوع للعيادة', exact: true }).click();
+  await expect(page.locator('[data-clinic-name]')).toHaveText(clinicName);
+  await expect(page.locator('[data-clinic-specialty]')).toHaveText('أسنان');
+  await expect(page.locator('[data-practitioner-id]').first()).toContainText(doctorName);
+  await expect(page.locator('[data-screen="clinic"]')).not.toContainText(code);
+  await screens(page, 'new-clinic-detail');
 });
 
 test('invalid-period-and-unknown-clinic-refusals', async ({ page }) => {

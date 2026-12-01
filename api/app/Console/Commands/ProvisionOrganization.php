@@ -22,7 +22,7 @@ use InvalidArgumentException;
  */
 class ProvisionOrganization extends Command
 {
-    protected $signature = 'clintra:provision';
+    protected $signature = 'clintra:provision {--specialty=general : Clinic specialty key}';
 
     protected $description = 'Provisions the first organization, location, owner user, practitioner, and owner membership';
 
@@ -37,6 +37,16 @@ class ProvisionOrganization extends Command
 
     private function provision(): int
     {
+        $specialty = (string) $this->option('specialty');
+        if (! in_array($specialty, [
+            'general', 'dental', 'physiotherapy', 'dermatology', 'pediatrics', 'obgyn',
+            'ophthalmology', 'ent', 'orthopedics', 'internal', 'cardiology', 'other',
+        ], true)) {
+            $this->error('Unknown clinic specialty.');
+
+            return self::FAILURE;
+        }
+
         $orgName = $this->ask('Organization name');
         $locationName = $this->ask('Location name');
         $locationAddress = $this->ask('Location address');
@@ -61,6 +71,7 @@ class ProvisionOrganization extends Command
         $payload = [
             'org_id' => $orgId,
             'org_name' => $orgName,
+            'org_specialty' => $specialty,
             'plan_tier' => 'small',
             'location_id' => (string) Str::uuid(),
             'location_name' => $locationName,
