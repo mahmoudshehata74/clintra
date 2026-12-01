@@ -13,6 +13,10 @@ const REPORTS = { key: "reports", label: sidebarStrings.navReports };
 const SETTINGS = { key: "settings", label: sidebarStrings.navSettings };
 
 describe("navItemsFor", () => {
+  it("keeps reports for a linked member when the doctor is inactive", () => {
+    expect(navItemsFor(Role.Practitioner, true, { enforced: false }, false))
+      .toEqual([DAY, PATIENTS, MESSAGES, AUDIT, REPORTS]);
+  });
   it("shows day, patients, messages, then the audit log to an assistant", () => {
     expect(navItemsFor(Role.Assistant, false)).toEqual([DAY, PATIENTS, MESSAGES, AUDIT]);
   });

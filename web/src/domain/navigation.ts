@@ -23,12 +23,13 @@ export interface NavItem {
  * docs/design-audit.md). AppShell.tsx renders whatever this returns, given
  * an icon for each key.
  */
-export function navItemsFor(role: Role, hasPractitioner: boolean, access: IdentityAccess = { enforced: false }): NavItem[] {
+export function navItemsFor(role: Role, hasPractitioner: boolean, access: IdentityAccess = { enforced: false },
+  hasActivePractitioner = hasPractitioner): NavItem[] {
   const items: NavItem[] = [
     { key: "day", label: sidebarStrings.navDay },
     { key: "patients", label: sidebarStrings.navPatients },
   ];
-  if (hasPractitioner) {
+  if (hasActivePractitioner) {
     items.push({ key: "doctor", label: sidebarStrings.navDoctor });
     if (hasPermission(access, "clinical.view", true)) items.push({ key: "visit", label: sidebarStrings.navVisit });
   }

@@ -71,6 +71,7 @@ export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
 
   const picked = pickedId ? eligibleStaff.find((option) => option.membership.id === pickedId) : undefined;
   const credential = identity?.credentials.find((row) => row.membership_id === picked?.membership.id);
+  const pickedOwnerPinPending = picked?.membership.role === "owner" && picked.membership.pin_hash === null && !credential?.pin_hash;
   const lockRemainingMs = pickedId ? getLockRemainingMs(pickedId) : 0;
   const isLockedOut = lockRemainingMs > 0;
 
@@ -84,7 +85,7 @@ export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
   // committed, and keeping it out of an effect avoids cascading-render lint and
   // any dependency on the event-loop clock (which matters under test control).
   function verify(candidate: string): void {
-    if (!pickedId || !picked || identityMode) {
+    if (!pickedId || !picked || identityMode || pickedOwnerPinPending) {
       return;
     }
     const pin = credential?.pin_salt && credential.pin_hash ? credential : picked.membership;
@@ -137,7 +138,7 @@ export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
 
   // Hardware number keys also drive the pad (accessibility and speed).
   useEffect(() => {
-    if (!pickedId || identityMode) {
+    if (!pickedId || identityMode || pickedOwnerPinPending) {
       return;
     }
     function onKeyDown(event: KeyboardEvent) {
@@ -150,7 +151,7 @@ export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- handler reads live refs/state; only pickedId and isLockedOut gate registration.
-  }, [pickedId, isLockedOut, identityMode, picked, credential]);
+  }, [pickedId, isLockedOut, identityMode, picked, credential, pickedOwnerPinPending]);
 
   // Wrong-PIN and lockout are both states the prototype's own #s1 never
   // draws (it shows one static mid-entry frame). Both read as an alert on
@@ -220,8 +221,7 @@ export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
               </button>
             ))}
           </div>
-        ) : picked.membership.role === "owner" && picked.membership.pin_hash === null
-          && !credential?.pin_hash ? (
+        ) : pickedOwnerPinPending ? (
           <p role="status" className="mt-8 max-w-sm text-sm text-on-dark">
             المالك لسه ماعملش رقمه السري — فعّل أول جهاز الأول
           </p>

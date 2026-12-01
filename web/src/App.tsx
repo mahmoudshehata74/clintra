@@ -222,13 +222,15 @@ export default function App() {
   // the patient profile — does the same, for every role.
   const [selectedView, setSelectedView] = useState<"day" | "patients" | "doctor" | "visit" | "messages" | "reports">("day");
   const viewingMembership = useGuardedActingMembership();
-  const identityDevice = useLiveQuery(async () => bootStatus === "ready" && !supportError
-    ? (await db.device.toArray()).find((row) => row.token) : undefined, [bootStatus, supportError]);
-  const initialOwnerPin = useLiveQuery(async () => {
-    if (!identityDevice?.membership_id || identityDevice.series !== 1 || identityDevice.support) return null;
-    const owner = await db.memberships.get(identityDevice.membership_id);
-    return owner?.role === "owner" && owner.pin_hash === null && owner.pin_salt === null ? owner : null;
-  }, [identityDevice?.id]);
+  const identityState = useLiveQuery(async () => {
+    if (bootStatus !== "ready" || supportError) return undefined;
+    const device = (await db.device.toArray()).find((row) => row.token);
+    const owner = device?.membership_id && device.series === 1 && !device.support
+      ? await db.memberships.get(device.membership_id) : undefined;
+    const initialOwnerPin = owner?.role === "owner" && owner.pin_hash === null && owner.pin_salt === null ? owner : undefined;
+    return { device, initialOwnerPin };
+  }, [bootStatus, supportError]);
+  const identityDevice = identityState?.device;
   useEffect(() => { setCodeNoticeDevice(identityDevice?.id ?? null); }, [identityDevice?.id]);
   const enforced = Boolean(identityDevice?.identity_enforced_at);
   const access = { enforced, member: viewingMembership };
@@ -269,8 +271,11 @@ export default function App() {
     ) : null;
   }
 
-  if (identityDevice?.series === 1 && initialOwnerPin === undefined) return null;
-  if (initialOwnerPin && identityDevice) return <InitialOwnerPin device={identityDevice} owner={initialOwnerPin} />;
+  // The demo day screen seeds the tokenless clinic on first render.
+  if (!identityState && !isDemoModeRequested()) return null;
+  if (identityState?.initialOwnerPin && identityDevice) {
+    return <InitialOwnerPin device={identityDevice} owner={identityState.initialOwnerPin} />;
+  }
 
   // The day screen stays mounted while locked so an open sheet with typed
   // values is preserved and restored on unlock; the overlay covers it fully.
@@ -298,7 +303,8 @@ export default function App() {
       )}
       <AppShell
         role={actingMembership?.role ?? Role.Assistant}
-        hasPractitioner={Boolean(actingMembership && activeDoctorPractitionerId)}
+        hasPractitioner={Boolean(actingMembership && doctorPractitionerId)}
+        hasActivePractitioner={Boolean(actingMembership && activeDoctorPractitionerId)}
         activeItem={
           isDoctorViewShown
             ? "doctor"
