@@ -3,7 +3,7 @@ import { Role } from "./role";
 import { hasPermission, type IdentityAccess } from "../auth/permissions";
 
 export interface NavItem {
-  key: "day" | "patients" | "doctor" | "visit" | "messages" | "audit" | "reports" | "settings";
+  key: "dashboard" | "day" | "patients" | "doctor" | "visit" | "messages" | "audit" | "reports" | "settings";
   label: string;
 }
 
@@ -26,6 +26,7 @@ export interface NavItem {
 export function navItemsFor(role: Role, hasPractitioner: boolean, access: IdentityAccess = { enforced: false },
   hasActivePractitioner = hasPractitioner): NavItem[] {
   const items: NavItem[] = [
+    ...(role === Role.Owner ? [{ key: "dashboard" as const, label: sidebarStrings.navDashboard }] : []),
     { key: "day", label: sidebarStrings.navDay },
     { key: "patients", label: sidebarStrings.navPatients },
   ];

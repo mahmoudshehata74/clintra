@@ -40,6 +40,7 @@ import MessagesScreen from "./screens/messages/MessagesScreen";
 import { messagesStrings } from "./screens/messages/strings";
 import PatientsScreen from "./screens/patient/PatientsScreen";
 import ReportsScreen from "./screens/reports/ReportsScreen";
+import DashboardScreen from "./screens/reports/DashboardScreen";
 import { canSeeReports } from "./screens/reports/reportsModel";
 import { reportsStrings } from "./screens/reports/strings";
 import { patientProfileStrings } from "./screens/patient/strings";
@@ -220,8 +221,16 @@ export default function App() {
   // role, on the same guarded membership — an owner's half-edited template
   // survives an idle lock too. The patients page ("المرضى") — search and
   // the patient profile — does the same, for every role.
-  const [selectedView, setSelectedView] = useState<"day" | "patients" | "doctor" | "visit" | "messages" | "reports">("day");
+  type ViewKey = "dashboard" | "day" | "patients" | "doctor" | "visit" | "messages" | "reports";
+  const [selectedView, setSelectedView] = useState<ViewKey | null>(() => {
+    const saved = window.sessionStorage.getItem("clintra:selected-view");
+    return saved && ["dashboard", "day", "patients", "doctor", "visit", "messages", "reports"].includes(saved) ? saved as ViewKey : null;
+  });
+  useEffect(() => {
+    if (selectedView) window.sessionStorage.setItem("clintra:selected-view", selectedView);
+  }, [selectedView]);
   const viewingMembership = useGuardedActingMembership();
+  const currentView: ViewKey = selectedView ?? (viewingMembership?.role === Role.Owner && !isSupportMode() ? "dashboard" : "day");
   const identityState = useLiveQuery(async () => {
     if (bootStatus !== "ready" || supportError) return undefined;
     const device = (await db.device.toArray()).find((row) => row.token);
@@ -243,12 +252,13 @@ export default function App() {
   // Keep the membership link and its historical reports, but hide the live
   // doctor workspace as soon as the linked practitioner is stopped.
   const activeDoctorPractitionerId = linkedDoctor?.is_active ? doctorPractitionerId : null;
-  const isDoctorViewShown = selectedView === "doctor" && activeDoctorPractitionerId !== null;
-  const isVisitViewShown = selectedView === "visit" && activeDoctorPractitionerId !== null && clinical;
-  const isMessagesViewShown = selectedView === "messages" && viewingMembership !== undefined && hasPermission(access, "messages.send", true);
-  const isPatientsViewShown = selectedView === "patients" && viewingMembership !== undefined;
+  const isDoctorViewShown = currentView === "doctor" && activeDoctorPractitionerId !== null;
+  const isVisitViewShown = currentView === "visit" && activeDoctorPractitionerId !== null && clinical;
+  const isMessagesViewShown = currentView === "messages" && viewingMembership !== undefined && hasPermission(access, "messages.send", true);
+  const isPatientsViewShown = currentView === "patients" && viewingMembership !== undefined;
   // The reports page ("التقارير"): the owner, or a membership tied to a doctor (canSeeReports).
-  const isReportsViewShown = selectedView === "reports" && viewingMembership !== undefined && hasPermission(access, "reports.view", canSeeReports(viewingMembership));
+  const isReportsViewShown = currentView === "reports" && viewingMembership !== undefined && hasPermission(access, "reports.view", canSeeReports(viewingMembership));
+  const isDashboardViewShown = currentView === "dashboard" && viewingMembership?.role === Role.Owner && !isSupportMode();
   const [doctorPractitionerName, setDoctorPractitionerName] = useState<string | undefined>(undefined);
   const handlePractitionerName = useCallback((name: string) => setDoctorPractitionerName(name), []);
   // Reported up by DayScreen (its own subtitle, e.g. "يوم العيادة" or the
@@ -306,7 +316,9 @@ export default function App() {
         hasPractitioner={Boolean(actingMembership && doctorPractitionerId)}
         hasActivePractitioner={Boolean(actingMembership && activeDoctorPractitionerId)}
         activeItem={
-          isDoctorViewShown
+          isDashboardViewShown
+            ? "dashboard"
+            : isDoctorViewShown
             ? "doctor"
             : isVisitViewShown
               ? "visit"
@@ -322,11 +334,13 @@ export default function App() {
           // The audit and settings sheets open over the day screen, so
           // picking either (or "اليوم") leaves the doctor's day, the visit,
           // the messages page and the patients page.
-          setSelectedView(key === "doctor" || key === "visit" || key === "messages" || key === "patients" || key === "reports" ? key : "day");
+          setSelectedView(key === "dashboard" || key === "doctor" || key === "visit" || key === "messages" || key === "patients" || key === "reports" ? key : "day");
           setOpenSection(key === "audit" || key === "settings" ? key : null);
         }}
         title={
-          isDoctorViewShown
+          isDashboardViewShown
+            ? "لوحة المعلومات"
+            : isDoctorViewShown
             ? doctorDayStrings.appBarTitle
             : isVisitViewShown
               ? visitWorkspaceStrings.currentVisitTitle
@@ -355,7 +369,7 @@ export default function App() {
             the current visit: it owns the seed/boot load, the day actually
             on screen (onTodayChange, which both read) and any sheet left
             open, none of which should restart on switching views. */}
-        <div className={isDoctorViewShown || isVisitViewShown || isMessagesViewShown || isPatientsViewShown || isReportsViewShown ? "hidden" : undefined}>
+        <div className={isDashboardViewShown || isDoctorViewShown || isVisitViewShown || isMessagesViewShown || isPatientsViewShown || isReportsViewShown ? "hidden" : undefined}>
           <DayScreen
             isSettingsOpen={isSettingsOpen}
             onCloseSettings={() => setOpenSection(null)}
@@ -382,6 +396,7 @@ export default function App() {
         {isMessagesViewShown && <MessagesScreen membership={viewingMembership} />}
         {isPatientsViewShown && <PatientsScreen />}
         {isReportsViewShown && <ReportsScreen membership={viewingMembership} />}
+        {isDashboardViewShown && <DashboardScreen orgId={viewingMembership.org_id} today={todayInCairo()} />}
       </AppShell>
       {isLocked && <LockScreen defaultMembershipId={lastMembershipId} />}
     </IdentityAccessContext.Provider>

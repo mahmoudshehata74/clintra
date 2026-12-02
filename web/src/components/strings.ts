@@ -10,6 +10,7 @@ export const installBannerStrings = {
 // domain/navigation.ts's navItemsFor; this module only holds their copy.
 export const sidebarStrings = {
   navAriaLabel: "التنقل الرئيسي",
+  navDashboard: "لوحة المعلومات",
   navDay: "اليوم",
   navPatients: "المرضى",
   navDoctor: "شاشة الطبيب",

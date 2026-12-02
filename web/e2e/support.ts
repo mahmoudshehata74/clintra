@@ -81,6 +81,7 @@ export async function gotoSeededDay(
   // is interactive, then wait for the practitioner switcher (proves the seed
   // finished and static data loaded).
   await login(page, loginOptions);
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navDay, exact: true }).click();
   await expect(page.getByRole("button", { name: SLOTS_DR })).toBeVisible();
 }
 
@@ -142,6 +143,7 @@ export async function gotoRealDay(
   await page.goto("/?demo=1");
   await page.evaluate(() => localStorage.clear());
   await login(page, loginOptions);
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navDay, exact: true }).click();
   await expect(page.getByRole("button", { name: SLOTS_DR })).toBeVisible();
 }
 
@@ -434,6 +436,7 @@ export const openedUrls = (page: Page) => page.evaluate(() => (window as unknown
 export async function reloadAs(page: Page, as: { name: string; pin: string }): Promise<void> {
   await page.reload();
   await login(page, as);
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navDay, exact: true }).click();
   await selectPractitioner(page, SLOTS_DR);
 }
 
