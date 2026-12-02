@@ -3,6 +3,7 @@ import type { VisitFormRevision } from "../../db/types";
 import { formatSlashDate } from "../../domain/slashDate";
 import { clockTimeInCairo, todayInCairo } from "../../domain/time";
 import { visitCorrectionStrings as T } from "./strings";
+import { VITAL_CONFIG, VITAL_FIELDS } from "../../domain/vitals";
 
 // Pure derivations behind corrections after completion
 // (docs/design-clinical-corrections.md section 3.3): the history sheet's
@@ -32,12 +33,13 @@ export interface CorrectionHistoryEntry {
 const FIELDS = [
   { key: "complaint", label: T.fieldComplaint },
   { key: "diagnosis", label: T.fieldDiagnosis },
+  ...VITAL_FIELDS.map((key) => ({ key, label: VITAL_CONFIG[key].label })),
 ] as const;
 
 /** A stored form's field as text: missing or null (the server's pushed "") reads as "". */
 function fieldText(data: unknown, key: string): string {
   const value = ((data ?? {}) as Record<string, unknown>)[key];
-  return typeof value === "string" ? value.trim() : "";
+  return typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "";
 }
 
 /**

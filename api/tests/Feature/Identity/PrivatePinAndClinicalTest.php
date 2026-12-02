@@ -64,3 +64,35 @@ test('a proven clinical form write requires the visits own practitioner', functi
         $this->fx()->table('visit_form_data')->where('id', $form)->delete();
     }
 });
+
+test('reception may sync vitals after arrival but cannot change clinical text', function (string $role) {
+    $org = IdentityHarness::org(enforced: true);
+    $specialty = $this->makeSpecialtyTemplate(null);
+    $practitioner = $this->makePractitioner($org['orgId'], $specialty);
+    $definition = $this->makeFormDefinition($specialty);
+    $patient = $this->makePatient($org['orgId']);
+    $visit = $this->makeVisit($org['orgId'], $org['locationId'], $practitioner, $patient, $org['ownerId'], ['status' => 'arrived']);
+    $form = (string) Str::uuid();
+    $credential = IdentityHarness::credential($org, IdentityHarness::member($org, $role, []));
+    $push = function (string $action, array $data, ?int $rev = null) use ($org, $credential, $form, $visit, $definition) {
+        $op = ['op_id' => (string) Str::uuid(), 'entity' => 'visit_form_data', 'entity_id' => $form,
+            'action' => $action, 'payload' => ['id' => $form, 'visit_id' => $visit,
+                'form_definition_id' => $definition, 'data' => $data], 'created_at' => now()->toIso8601String()];
+        if ($rev !== null) $op['base_rev'] = $rev;
+        return IdentityHarness::send($org, 'POST', '/api/sync/push',
+            ['ops' => [IdentityHarness::signOp($org, $op, $credential)]])->assertOk();
+    };
+    try {
+        $push('create', ['pulse' => 221])->assertJsonPath('results.0.reason', 'invalid_vitals');
+        $push('create', ['temperature' => 37.05])->assertJsonPath('results.0.reason', 'invalid_vitals');
+        $push('create', ['complaint' => '', 'diagnosis' => '', 'pulse' => 78])
+            ->assertJsonPath('results.0.status', 'accepted');
+        $push('update', ['complaint' => '', 'diagnosis' => '', 'pulse' => 80], 1)
+            ->assertJsonPath('results.0.status', 'accepted');
+        $push('update', ['complaint' => '', 'diagnosis' => 'hidden', 'pulse' => 80], 2)
+            ->assertJsonPath('results.0.reason', 'permission_denied');
+        expect(json_decode($this->fx()->table('visit_form_data')->where('id', $form)->value('data'), true)['pulse'])->toBe(80);
+    } finally {
+        $this->fx()->table('visit_form_data')->where('id', $form)->delete();
+    }
+})->with(['assistant', 'manager']);

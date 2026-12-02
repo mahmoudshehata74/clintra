@@ -129,7 +129,8 @@ test("an assistant sees neither تعديل nor the chip, in the workspace or on 
 
   await switchUser(page, { name: ASSISTANT_NAME, pin: DEV_SEED_PINS.assistant });
   const asAssistant = await openVisitSheet(page);
-  await expect(diagnosisField(asAssistant)).toHaveAttribute("readonly", "");
+  await expect(diagnosisField(asAssistant)).toHaveCount(0);
+  await expect(asAssistant.getByRole("region", { name: "العلامات الحيوية" })).toBeVisible();
   await expect(asAssistant.getByRole("button", { name: CORRECTION.correctAction, exact: true })).toHaveCount(0);
   await expect(asAssistant.getByText(CORRECTION.correctedChip, { exact: true })).toHaveCount(0);
   await expect(asAssistant.getByRole("button", { name: new RegExp(CORRECTION.historyAction) })).toHaveCount(0);

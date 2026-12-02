@@ -330,7 +330,7 @@ export const rxSection = (scope: Locator) => scope.getByRole("region", { name: V
 export async function openVisitSheet(page: Page): Promise<Locator> {
   await rowFor(page, PATIENTS.karim).getByRole("button", { name: S.visitFormPillLabel, exact: true }).click();
   const sheet = visitSheet(page);
-  await expect(sheet.getByPlaceholder(S.visitFormComplaintPlaceholder)).toBeVisible();
+  await expect(sheet).toBeVisible();
   return sheet;
 }
 

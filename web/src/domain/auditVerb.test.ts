@@ -190,6 +190,14 @@ describe("describeAuditVerb", () => {
   });
 
   describe("visit_form_data", () => {
+    it("names a vital field change without exposing its measurement", () => {
+      const row = {
+        entity: "visit_form_data", action: AuditAction.Update,
+        before: { data: { complaint: "", diagnosis: "", pulse: 78 } },
+        after: { data: { complaint: "", diagnosis: "", pulse: 82 } },
+      };
+      expect(describeVisitFormChange(row)).toEqual({ verb: "عدّل النبض", excerpt: "" });
+    });
     it("registers a complaint on its first save (a create)", () => {
       const verb = describeAuditVerb({
         entity: "visit_form_data",

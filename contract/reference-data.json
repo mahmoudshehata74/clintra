@@ -23,6 +23,12 @@
       "is_current": true,
       "schema": {
         "fields": [
+          { "key": "systolic", "label": "الضغط الانقباضي" },
+          { "key": "diastolic", "label": "الضغط الانبساطي" },
+          { "key": "pulse", "label": "النبض" },
+          { "key": "temperature", "label": "الحرارة" },
+          { "key": "weight", "label": "الوزن" },
+          { "key": "height", "label": "الطول" },
           { "key": "complaint", "label": "الشكوى الرئيسية" },
           { "key": "diagnosis", "label": "التشخيص" }
         ]

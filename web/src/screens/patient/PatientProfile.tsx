@@ -12,6 +12,7 @@ import { archivePatient, restorePatient } from "../../db/patientArchive";
 import { markVisitCompleted } from "../../db/visitAttendance";
 import { findGeneralFormDefinition, readVisitFormValues, type VisitFormFieldValues } from "../../db/visitForm";
 import { readsClinicalText } from "../../domain/clinicalAccess";
+import { readVitals, type VisitVitals } from "../../domain/vitals";
 import { isArchived } from "../../domain/patientArchive";
 import { todayInCairo } from "../../domain/time";
 import CarePlanSheet from "../carePlan/CarePlanSheet";
@@ -84,9 +85,11 @@ async function loadProfile(patientId: string): Promise<PatientProfileSource | nu
   }
 
   const formValuesByVisitId = new Map<string, VisitFormFieldValues>();
+  const vitalsByVisitId = new Map<string, VisitVitals>();
   for (const row of formRows) {
     if (row.form_definition_id === formDefinition.id) {
       formValuesByVisitId.set(row.visit_id, readVisitFormValues(row));
+      vitalsByVisitId.set(row.visit_id, readVitals(row.data));
     }
   }
   const usersById = new Map(users.map((user) => [user.id, user]));
@@ -101,6 +104,7 @@ async function loadProfile(patientId: string): Promise<PatientProfileSource | nu
     patient,
     visits,
     formValuesByVisitId,
+    vitalsByVisitId,
     practitioners,
     services,
     plans,

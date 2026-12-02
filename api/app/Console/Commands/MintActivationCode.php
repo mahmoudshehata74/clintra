@@ -58,13 +58,19 @@ class MintActivationCode extends Command
         $ownerRecovery = $purpose === 'owner-recovery';
         $lifetimeHours = $ownerRecovery ? self::OWNER_RECOVERY_LIFETIME_HOURS : ActivationCode::LIFETIME_HOURS;
         $code = ActivationCode::generate();
+        // The database enforces the maximum lifetime against its own clock.
+        // Use that same clock so host clock skew cannot put the expiry past it.
+        $expiresAt = DB::connection('pgsql_owner')->selectOne(
+            'SELECT (now() + make_interval(hours => ?))::text AS expires_at',
+            [$lifetimeHours],
+        )->expires_at;
 
         $payload = [
             'id' => (string) Str::uuid(),
             'org_id' => $orgId,
             'location_id' => $locationId,
             'code_hash' => ActivationCode::hash($code),
-            'expires_at' => now()->addHours($lifetimeHours)->toIso8601String(),
+            'expires_at' => $expiresAt,
             'audit_id' => (string) Str::uuid(),
         ];
 

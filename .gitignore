@@ -39,6 +39,7 @@ web/e2e/rx-shots/
 web/e2e/identity-shots/
 web/e2e/copy-shots/
 web/e2e/admin-shots/
+web/e2e/vitals-shots/
 
 # local working files
 /local/
