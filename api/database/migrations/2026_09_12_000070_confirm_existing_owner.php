@@ -46,6 +46,12 @@ return new class extends Migration
         // Databases that applied an earlier 000067 already check existing users,
         // but do not yet have its race-safe insert conflict branch.
         $hasInsertConflictBranch = str_contains($definition, 'ON CONFLICT (phone) DO NOTHING;');
+        if ($signature === 'platform.admin_provision_organization(uuid,text,jsonb,uuid)'
+            && ($enable ? ! str_contains($definition, "EXCEPTION WHEN SQLSTATE 'CL409'")
+                : str_contains($definition, '-- owner confirmation legacy conflict handler'))) {
+            unset($changes["EXCEPTION WHEN SQLSTATE 'CL409' THEN\n v_reason := 'unchanged';"]);
+            $changes['v_result := provision_organization(v_payload);'] = "BEGIN\n -- owner confirmation legacy conflict handler\n v_result := provision_organization(v_payload);\n v_reason := v_result->>'reason';\n EXCEPTION WHEN SQLSTATE 'CL409' THEN\n GET STACKED DIAGNOSTICS v_conflict_message = MESSAGE_TEXT, v_existing_owner_name = PG_EXCEPTION_DETAIL;\n v_reason := CASE WHEN v_conflict_message='owner_phone_exists' THEN 'owner_phone_exists' ELSE 'unchanged' END;\n END;\n IF v_reason IS NOT NULL THEN v_org := NULL; END IF;";
+        }
         foreach ($changes as $before => $after) {
             if (! $hasInsertConflictBranch && str_starts_with($before, 'SELECT id INTO STRICT v_user_id FROM users')) {
                 continue;
