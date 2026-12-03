@@ -3,14 +3,27 @@ import { shotDirectory } from "./browserArtifacts";
 import { seedRichDashboard } from "./dashboardRichSeed";
 import { AUTH, enterPin, lockOverlay, login, OWNER_NAME, OWNER_PIN, QUEUE_DR, sidebar, SIDEBAR } from "./support";
 
+async function expectActiveMobileNavVisible(page: Page) {
+  if (page.viewportSize()!.width >= 640) return;
+  await expect.poll(() => sidebar(page).evaluate((nav) => {
+    const active = nav.querySelector('[aria-current="page"]');
+    if (!active) return false;
+    const rail = nav.getBoundingClientRect();
+    const item = active.getBoundingClientRect();
+    return item.left >= rail.left - 1 && item.right <= rail.right + 1;
+  })).toBe(true);
+}
+
 async function openOwnerDashboard(page: Page) {
   await page.goto("/?seedDay=1");
   await login(page, { name: OWNER_NAME, pin: OWNER_PIN });
   await expect(sidebar(page).getByRole("button", { name: SIDEBAR.navDay, exact: true })).toHaveAttribute("aria-current", "page");
+  await expectActiveMobileNavVisible(page);
   const labels = (await sidebar(page).getByRole("button").allTextContents()).map((label) => label.trim());
   expect(labels.indexOf(SIDEBAR.navDashboard)).toBe(labels.indexOf(SIDEBAR.navReports) + 1);
-  await sidebar(page).getByRole("button", { name: SIDEBAR.navDashboard, exact: true }).click();
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navDashboard, exact: true }).evaluate((button) => (button as HTMLButtonElement).click());
   await expect(sidebar(page).getByRole("button", { name: SIDEBAR.navDashboard, exact: true })).toHaveAttribute("aria-current", "page");
+  await expectActiveMobileNavVisible(page);
   await expect(page.getByRole("region", { name: SIDEBAR.navDashboard })).toBeVisible();
 }
 
@@ -18,7 +31,8 @@ async function reloadRichDashboard(page: Page) {
   await seedRichDashboard(page);
   await page.reload();
   await login(page, { name: OWNER_NAME, pin: OWNER_PIN });
-  await sidebar(page).getByRole("button", { name: SIDEBAR.navDashboard, exact: true }).click();
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navDashboard, exact: true }).evaluate((button) => (button as HTMLButtonElement).click());
+  await expectActiveMobileNavVisible(page);
   await expect(page.getByRole("region", { name: SIDEBAR.navDashboard }).getByText("مفيش بيانات في الفترة دي")).toHaveCount(0);
 }
 
@@ -53,25 +67,44 @@ for (const colorScheme of ["light", "dark"] as const) {
       await login(page);
       await expect(sidebar(page).getByRole("button", { name: SIDEBAR.navDashboard, exact: true })).toHaveCount(0);
     });
-    test("keeps mobile chart labels inside the chart at 375px", async ({ page }, info) => {
-      test.skip(info.project.name !== "mobile");
-      await page.setViewportSize({ width: 375, height: 844 });
+    test("keeps chart labels clear and switches daily bars to a monthly line", async ({ page }, info) => {
+      if (info.project.name === "mobile") await page.setViewportSize({ width: 375, height: 844 });
       await openOwnerDashboard(page);
       await reloadRichDashboard(page);
-      const chart = page.getByRole("img", { name: "التحصيل", exact: true }).first();
-      await expect(chart).toBeVisible();
-      const positions = await chart.evaluate((svg) => {
-        const bounds = svg.getBoundingClientRect();
-        return [...svg.querySelectorAll('text[y="190"]')].map((label) => {
-          const box = label.getBoundingClientRect();
-          return { left: box.left, right: box.right, chartLeft: bounds.left, chartRight: bounds.right };
-        });
+      const checkGutters = async () => {
+        const charts = page.getByRole("region", { name: SIDEBAR.navDashboard }).locator('svg[role="img"]:visible');
+        await expect(charts).toHaveCount(3);
+        const positions = await charts.evaluateAll((svgs) => svgs.map((svg) => {
+          const bounds = svg.getBoundingClientRect();
+          const axes = [...svg.querySelectorAll('text[text-anchor="end"]')].map((element) => element.getBoundingClientRect());
+          const plots = [...svg.querySelectorAll("rect, path")].map((element) => element.getBoundingClientRect());
+          const labels = [...svg.querySelectorAll('text[y="190"]')].map((element) => element.getBoundingClientRect());
+          return { axisRight: Math.max(...axes.map((box) => box.right)), plotLeft: Math.min(...plots.map((box) => box.left)),
+            labelsInside: labels.every((box) => box.left >= bounds.left - 1 && box.right <= bounds.right + 1) };
+        }));
+        for (const position of positions) {
+          expect(position.axisRight + 4).toBeLessThan(position.plotLeft);
+          expect(position.labelsInside).toBe(true);
+        }
+      };
+      const collection = page.getByRole("img", { name: "التحصيل", exact: true });
+      await expect(collection.locator("rect").first()).toBeVisible();
+      await expect(collection.locator("path")).toHaveCount(0);
+      await checkGutters();
+      await page.getByRole("group", { name: "الفترة" }).getByRole("button", { name: "آخر 6 شهور" }).click();
+      await expect(collection.locator("path")).toHaveCount(1);
+      await expect(collection.locator("rect")).toHaveCount(0);
+      await checkGutters();
+      const november = await page.getByRole("img", { name: "مرضى جداد ومتابعة" }).evaluate((svg) => {
+        const groups = [...svg.querySelectorAll("g")].filter((group) => group.querySelectorAll("rect").length === 2);
+        const [returning, newcomer] = groups.at(-1)!.querySelectorAll("rect");
+        const left = returning.getBoundingClientRect();
+        const right = newcomer.getBoundingClientRect();
+        return { returningHeight: left.height, newHeight: right.height, grouped: left.right < right.left };
       });
-      expect(positions).toHaveLength(3);
-      for (const position of positions) {
-        expect(position.left).toBeGreaterThanOrEqual(position.chartLeft);
-        expect(position.right).toBeLessThanOrEqual(position.chartRight);
-      }
+      expect(november.returningHeight).toBeGreaterThan(0);
+      expect(november.newHeight).toBeGreaterThan(0);
+      expect(november.grouped).toBe(true);
     });
     test("new dashboard states @screenshot", async ({ page }, info) => {
       await openOwnerDashboard(page);
@@ -79,9 +112,9 @@ for (const colorScheme of ["light", "dark"] as const) {
       if (info.project.name === "mobile") await page.setViewportSize({ width: 375, height: 844 });
       const folder = shotDirectory("e2e/screenshots");
       const capture = async (state: string) => page.screenshot({ path: `${folder}/owner-dashboard-${state}-${info.project.name}-${colorScheme}.png`, fullPage: true, animations: "disabled" });
-      await capture("rich-this-month");
+      await capture("rich-daily-bars");
       await page.getByRole("group", { name: "الفترة" }).getByRole("button", { name: "آخر 6 شهور" }).click();
-      await capture("rich-6-months");
+      await capture("rich-monthly-grouped");
     });
   });
 }

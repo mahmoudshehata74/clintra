@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { isSupportMode } from "../auth/supportMode";
 import { identityChipName } from "../auth/supportIdentity";
 import { authStrings } from "../auth/authStrings";
@@ -276,6 +276,12 @@ export default function AppShell({
 }: AppShellProps) {
   const items = navItemsFor(role, hasPractitioner, useIdentityAccess(), hasActivePractitioner)
     .filter((item) => !isSupportMode() || item.key !== "dashboard");
+  const activeNavItem = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (window.matchMedia("(max-width: 639px)").matches) {
+      activeNavItem.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [activeItem]);
 
   return (
     <div className="flex min-h-screen flex-col-reverse sm:flex-row">
@@ -295,6 +301,7 @@ export default function AppShell({
           return (
             <button
               key={item.key}
+              ref={isActive ? activeNavItem : undefined}
               data-support-nav
               type="button"
               onClick={() => onSelect(item.key)}
