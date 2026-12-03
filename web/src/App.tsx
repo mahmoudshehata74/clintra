@@ -222,15 +222,9 @@ export default function App() {
   // survives an idle lock too. The patients page ("المرضى") — search and
   // the patient profile — does the same, for every role.
   type ViewKey = "dashboard" | "day" | "patients" | "doctor" | "visit" | "messages" | "reports";
-  const [selectedView, setSelectedView] = useState<ViewKey | null>(() => {
-    const saved = window.sessionStorage.getItem("clintra:selected-view");
-    return saved && ["dashboard", "day", "patients", "doctor", "visit", "messages", "reports"].includes(saved) ? saved as ViewKey : null;
-  });
-  useEffect(() => {
-    if (selectedView) window.sessionStorage.setItem("clintra:selected-view", selectedView);
-  }, [selectedView]);
+  const [selectedView, setSelectedView] = useState<ViewKey>("day");
   const viewingMembership = useGuardedActingMembership();
-  const currentView: ViewKey = selectedView ?? (viewingMembership?.role === Role.Owner && !isSupportMode() ? "dashboard" : "day");
+  const currentView: ViewKey = selectedView;
   const identityState = useLiveQuery(async () => {
     if (bootStatus !== "ready" || supportError) return undefined;
     const device = (await db.device.toArray()).find((row) => row.token);
@@ -396,7 +390,7 @@ export default function App() {
         {isMessagesViewShown && <MessagesScreen membership={viewingMembership} />}
         {isPatientsViewShown && <PatientsScreen />}
         {isReportsViewShown && <ReportsScreen membership={viewingMembership} />}
-        {isDashboardViewShown && <DashboardScreen orgId={viewingMembership.org_id} today={todayInCairo()} />}
+        {isDashboardViewShown && <DashboardScreen orgId={viewingMembership.org_id} today={dayScreenToday} />}
       </AppShell>
       {isLocked && <LockScreen defaultMembershipId={lastMembershipId} />}
     </IdentityAccessContext.Provider>

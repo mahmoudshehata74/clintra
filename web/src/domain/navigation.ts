@@ -19,14 +19,14 @@ export interface NavItem {
  * always open to whoever is signed in, from the day card's head before it
  * moved here), then "reports" — the reports page — for the owner and any
  * membership tied to a practitioner (screens/reports/reportsModel.ts's
- * canSeeReports: that doctor's own login, whatever its role), then "settings" (owner only — v1's owner==practitioner, see
+ * canSeeReports: that doctor's own login, whatever its role), then "dashboard" (owner only),
+ * then "settings" (owner only — v1's owner==practitioner, see
  * docs/design-audit.md). AppShell.tsx renders whatever this returns, given
  * an icon for each key.
  */
 export function navItemsFor(role: Role, hasPractitioner: boolean, access: IdentityAccess = { enforced: false },
   hasActivePractitioner = hasPractitioner): NavItem[] {
   const items: NavItem[] = [
-    ...(role === Role.Owner ? [{ key: "dashboard" as const, label: sidebarStrings.navDashboard }] : []),
     { key: "day", label: sidebarStrings.navDay },
     { key: "patients", label: sidebarStrings.navPatients },
   ];
@@ -39,6 +39,7 @@ export function navItemsFor(role: Role, hasPractitioner: boolean, access: Identi
   if (hasPermission(access, "reports.view", role === Role.Owner || hasPractitioner)) {
     items.push({ key: "reports", label: sidebarStrings.navReports });
   }
+  if (role === Role.Owner) items.push({ key: "dashboard", label: sidebarStrings.navDashboard });
   if (hasPermission(access, "staff.manage", role === Role.Owner)
     || hasPermission(access, "services.manage", false) || hasPermission(access, "schedules.manage", false)) {
     items.push({ key: "settings", label: sidebarStrings.navSettings });

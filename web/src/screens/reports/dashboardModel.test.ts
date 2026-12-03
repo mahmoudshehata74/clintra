@@ -22,6 +22,18 @@ const services = [{ id: "s1", org_id: "org", name: "كشف" }, { id: "s2", org_i
 const empty = (): DashboardData => ({ patients: [], visits: [], invoices: [], invoiceItems: [], payments: [], practitioners: doctors, services });
 
 describe("owner dashboard", () => {
+  it("uses the displayed Cairo day for current month visits and the 30-day axis", () => {
+    const data = empty();
+    data.visits = [visit("today", "d1", "2026-11-30"), visit("future", "d1", "2026-12-01")];
+    const current = buildDashboard(data, "org", "2026-11-30");
+    expect(current.completedVisits).toBe(1);
+    expect(current.to).toBe("2026-11-30");
+    const thirtyDays = buildDashboard(data, "org", "2026-11-30", "last_30_days");
+    expect(thirtyDays.completedVisits).toBe(1);
+    expect(thirtyDays.buckets.at(-1)?.label).toBe("30 / 11");
+    expect(thirtyDays.to).toBe("2026-11-30");
+    expect(buildDashboard(data, "org", "2026-11-30", "last_6_months").to).toBe("2026-11-30");
+  });
   it("covers Cairo period edges, labels, and daily versus monthly points", () => {
     const data = empty();
     data.payments = [payment("i1", 200, "2026-11-30T22:30:00Z"), payment("i1", 300, "2026-11-30T21:30:00Z")];

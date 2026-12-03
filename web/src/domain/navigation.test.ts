@@ -31,13 +31,13 @@ describe("navItemsFor", () => {
   });
 
   it("shows day, patients, messages, the audit log, reports, then settings to an owner", () => {
-    expect(navItemsFor(Role.Owner, false)).toEqual([DASHBOARD, DAY, PATIENTS, MESSAGES, AUDIT, REPORTS, SETTINGS]);
+    expect(navItemsFor(Role.Owner, false)).toEqual([DAY, PATIENTS, MESSAGES, AUDIT, REPORTS, DASHBOARD, SETTINGS]);
   });
 
   it("adds the doctor's day, then the current visit, right after patients for any role tied to a practitioner, with messages after them, and reports after the audit log", () => {
     expect(navItemsFor(Role.Assistant, true)).toEqual([DAY, PATIENTS, DOCTOR, VISIT, MESSAGES, AUDIT, REPORTS]);
     expect(navItemsFor(Role.Practitioner, true)).toEqual([DAY, PATIENTS, DOCTOR, VISIT, MESSAGES, AUDIT, REPORTS]);
     expect(navItemsFor(Role.Manager, true)).toEqual([DAY, PATIENTS, DOCTOR, VISIT, MESSAGES, AUDIT, REPORTS]);
-    expect(navItemsFor(Role.Owner, true)).toEqual([DASHBOARD, DAY, PATIENTS, DOCTOR, VISIT, MESSAGES, AUDIT, REPORTS, SETTINGS]);
+    expect(navItemsFor(Role.Owner, true)).toEqual([DAY, PATIENTS, DOCTOR, VISIT, MESSAGES, AUDIT, REPORTS, DASHBOARD, SETTINGS]);
   });
 });

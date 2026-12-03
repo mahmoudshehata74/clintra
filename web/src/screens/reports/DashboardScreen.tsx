@@ -3,7 +3,7 @@ import PageMain from "../../components/PageMain";
 import ToggleGroup from "../../components/ui/ToggleGroup";
 import { db } from "../../db/database";
 import { useLiveQuery } from "../../db/useLiveQuery";
-import { todayInCairo, type ClinicDay } from "../../domain/time";
+import type { ClinicDay } from "../../domain/time";
 import DashboardSummary from "./DashboardSummary";
 import { buildDashboard, type DashboardData, type DashboardPeriod } from "./dashboardModel";
 import { reportsStrings } from "./strings";
@@ -15,7 +15,7 @@ const periods: { value: DashboardPeriod; label: string }[] = [
   { value: "last_6_months", label: "آخر 6 شهور" },
 ];
 
-export default function DashboardScreen({ orgId, today = todayInCairo() }: { orgId: string; today?: ClinicDay }) {
+export default function DashboardScreen({ orgId, today }: { orgId: string; today: ClinicDay }) {
   const [period, setPeriod] = useState<DashboardPeriod>("this_month");
   const [practitionerId, setPractitionerId] = useState("");
   const source = useLiveQuery(async () => {

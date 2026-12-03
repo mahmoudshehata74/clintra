@@ -23,32 +23,37 @@ function Metric({ label, value, money, caption }: { label: string; value: string
 function EmptyChart() {
   return <p className="flex min-h-32 items-center justify-center text-sm text-muted">مفيش بيانات في الفترة دي</p>;
 }
-function TimeChart({ buckets, field, bars = false }: { buckets: readonly DashboardBucket[]; field: "collected" | "invoiced"; bars?: boolean }) {
+function TimeChart({ buckets, field, bars = false, money = true }: { buckets: readonly DashboardBucket[]; field: "collected" | "invoiced"; bars?: boolean; money?: boolean }) {
   const values = buckets.map((bucket) => bucket[field]);
   const other = bars ? buckets.map((bucket) => bucket.collected) : [];
   if (!hasValues([...values, ...other])) return <EmptyChart />;
   const max = ceiling(Math.max(...values, ...other));
-  const step = buckets.length > 1 ? 500 / (buckets.length - 1) : 0;
-  const x = (index: number) => 65 + index * step;
   const y = (value: number) => 160 - value / max * 120;
-  const every = Math.max(1, Math.ceil(buckets.length / 6));
-  return <div className="overflow-x-auto">
-    <svg viewBox="0 0 610 205" className="min-w-[560px] w-full" role="img" aria-label={bars ? "الفواتير والتحصيل" : "التحصيل"}>
+  const plot = (compact: boolean) => {
+    const left = compact ? 80 : 65;
+    const right = compact ? 325 : 565;
+    const x = (index: number) => left + index * (right - left) / Math.max(1, buckets.length - 1);
+    const every = Math.max(1, Math.ceil(buckets.length / 6));
+    const labels = compact
+      ? new Set([0, Math.floor((buckets.length - 1) / 2), buckets.length - 1])
+      : new Set(buckets.map((_, index) => index).filter((index) => index % every === 0 || index === buckets.length - 1));
+    return <svg viewBox={`0 0 ${compact ? 375 : 610} 205`} className={compact ? "block w-full sm:hidden" : "hidden w-full sm:block"} role="img" aria-label={bars ? "الفواتير والتحصيل" : "التحصيل"}>
       {[0, 0.5, 1].map((fraction) => <g key={fraction}>
-        <line x1="65" x2="585" y1={y(max * fraction)} y2={y(max * fraction)} stroke="var(--color-rule)" strokeDasharray="4 4" />
-        <text x="58" y={y(max * fraction) + 4} textAnchor="end" direction="ltr" fill="var(--color-muted)" fontSize="11">{compactAmount(max * fraction)}</text>
+        <line x1={left} x2={right} y1={y(max * fraction)} y2={y(max * fraction)} stroke="var(--color-rule)" strokeDasharray="4 4" />
+        <text x={left - 7} y={y(max * fraction) + 4} textAnchor="end" direction="ltr" fill="var(--color-muted)" fontSize="11">{money ? compactAmount(max * fraction) : max * fraction}</text>
       </g>)}
       {bars ? buckets.map((bucket, index) => {
         const width = Math.min(16, 210 / buckets.length);
         return <g key={index}>
-          <rect x={x(index) - width - 1} y={y(bucket.invoiced)} width={width} height={160 - y(bucket.invoiced)} fill="var(--color-copper)" rx="2"><title>{`${bucket.label}: ${amount(bucket.invoiced)} ج.م`}</title></rect>
-          <rect x={x(index) + 1} y={y(bucket.collected)} width={width} height={160 - y(bucket.collected)} fill="var(--color-green)" rx="2"><title>{`${bucket.label}: ${amount(bucket.collected)} ج.م`}</title></rect>
+          <rect x={x(index) - width - 1} y={y(bucket.invoiced)} width={width} height={160 - y(bucket.invoiced)} fill="var(--color-copper)" rx="2"><title>{`${bucket.label}: ${money ? `${amount(bucket.invoiced)} ج.م` : bucket.invoiced}`}</title></rect>
+          <rect x={x(index) + 1} y={y(bucket.collected)} width={width} height={160 - y(bucket.collected)} fill="var(--color-green)" rx="2"><title>{`${bucket.label}: ${money ? `${amount(bucket.collected)} ج.م` : bucket.collected}`}</title></rect>
         </g>;
       }) : <path d={buckets.map((bucket, index) => `${index ? "L" : "M"}${x(index)} ${y(bucket.collected)}`).join(" ")} fill="none" stroke="var(--color-green)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />}
-      {buckets.map((bucket, index) => index % every === 0 || index === buckets.length - 1
+      {buckets.map((bucket, index) => labels.has(index)
         ? <text key={index} x={x(index)} y="190" textAnchor="middle" direction="ltr" fill="var(--color-muted)" fontSize="11">{bucket.label}</text> : null)}
-    </svg>
-  </div>;
+    </svg>;
+  };
+  return <div>{plot(true)}{plot(false)}</div>;
 }
 function HorizontalBars({ points, money = false }: { points: readonly DashboardPoint[]; money?: boolean }) {
   if (!hasValues(points.map((point) => point.value))) return <EmptyChart />;
@@ -60,8 +65,8 @@ function HorizontalBars({ points, money = false }: { points: readonly DashboardP
     </div>)}
   </div>;
 }
-function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
-  return <Card><CardHead title={title} /><div className="px-2 py-3">{children}</div></Card>;
+function ChartCard({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
+  return <Card className={className}><CardHead title={title} /><div className="px-2 py-3">{children}</div></Card>;
 }
 export default function DashboardSummary({ summary, practitionerId, incomplete }: { summary: Summary; practitionerId: string | null; incomplete: boolean }) {
   return <section aria-label="لوحة المعلومات" className="space-y-4">
@@ -78,7 +83,7 @@ export default function DashboardSummary({ summary, practitionerId, incomplete }
       <ChartCard title="الفواتير والتحصيل"><div className="flex gap-4 px-3 text-xs text-muted"><span><i className="me-1 inline-block size-2 rounded-sm bg-copper" />الفواتير</span><span><i className="me-1 inline-block size-2 rounded-sm bg-green" />التحصيل</span></div><TimeChart buckets={summary.buckets} field="invoiced" bars /></ChartCard>
       <ChartCard title="أكتر الخدمات دخلاً"><HorizontalBars points={summary.services} money /></ChartCard>
       <ChartCard title="التحصيل حسب طريقة الدفع"><HorizontalBars points={summary.methods} money /></ChartCard>
-      <ChartCard title="مرضى جداد ومتابعة"><div className="flex gap-4 px-3 text-xs text-muted"><span><i className="me-1 inline-block size-2 rounded-sm bg-copper" />متابعة</span><span><i className="me-1 inline-block size-2 rounded-sm bg-green" />جداد</span></div><TimeChart buckets={summary.buckets.map((bucket) => ({ ...bucket, collected: bucket.newPatients, invoiced: bucket.returningPatients }))} field="invoiced" bars /></ChartCard>
+      <ChartCard title="مرضى جداد ومتابعة" className={practitionerId !== null ? "lg:col-span-2" : undefined}><div className="flex gap-4 px-3 text-xs text-muted"><span><i className="me-1 inline-block size-2 rounded-sm bg-copper" />متابعة</span><span><i className="me-1 inline-block size-2 rounded-sm bg-green" />جداد</span></div><TimeChart buckets={summary.buckets.map((bucket) => ({ ...bucket, collected: bucket.newPatients, invoiced: bucket.returningPatients }))} field="invoiced" bars money={false} /></ChartCard>
       {practitionerId === null && <ChartCard title="زيارات مكتملة حسب الطبيب"><HorizontalBars points={summary.doctorVisits} /></ChartCard>}
     </div>
   </section>;
