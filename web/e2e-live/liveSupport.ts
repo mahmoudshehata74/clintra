@@ -27,7 +27,8 @@ export async function openDevice(browser: Browser, org: LiveOrg, name: string): 
   await expect(page.getByText(`${registrationStrings.confirmationPrefix} ${org.clinicName}`)).toBeVisible();
   await page.getByRole("button", { name: registrationStrings.startLabel, exact: true }).click();
   await login(page, { name: org.ownerName, pin: org.ownerPin });
-  await expect(page.getByRole("button", { name: org.ownerName, exact: true }).or(page.getByText(org.ownerName).first())).toBeVisible();
+  await expect(page.getByRole("banner").getByText(org.ownerName, { exact: true })).toBeVisible();
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navDay, exact: true }).click();
   return { name, context, page, errors };
 }
 

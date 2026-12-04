@@ -40,6 +40,7 @@ async function doctorsListed(page: Page, title: string): Promise<string[]> {
 test("the owner reads all ten reports over every doctor, and downloads one as CSV", async ({ page }) => {
   await gotoSeededDay(page, { name: OWNER_NAME, pin: OWNER_PIN });
   await openReports(page);
+  await expect(page.getByRole("region", { name: "لوحة المعلومات" })).toHaveCount(0);
   const day = SEEDED_DAY;
   await setRange(page, day, day);
 
@@ -109,6 +110,8 @@ test("a login tied to one doctor reads that doctor's rows only, with no doctor f
   await expect(overlay).toBeHidden();
 
   await openReports(page);
+  await expect(sidebar(page).getByRole("button", { name: SIDEBAR.navDashboard, exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "لوحة المعلومات" })).toHaveCount(0);
   const day = SEEDED_DAY;
   await setRange(page, day, day);
   await expect(page.getByRole("group", { name: R.doctorLabel, exact: true })).toHaveCount(0);
@@ -120,4 +123,5 @@ test("the front desk has no reports entry", async ({ page }) => {
   await gotoSeededDay(page); // the seeded assistant, tied to no doctor
   await expect(sidebar(page).getByRole("button", { name: SIDEBAR.navAudit, exact: true })).toBeVisible();
   await expect(sidebar(page).getByRole("button", { name: SIDEBAR.navReports, exact: true })).toHaveCount(0);
+  await expect(sidebar(page).getByRole("button", { name: SIDEBAR.navDashboard, exact: true })).toHaveCount(0);
 });

@@ -525,6 +525,7 @@ export async function runPullCycle(db: ClintraDatabase, transport: SyncTransport
     hasMore = result.hasMore;
     await db.device.update(deviceId, {
       pull_cursor: cursor,
+      pull_has_more: hasMore,
       ...(result.identityEnforcedAt === undefined ? {} : { identity_enforced_at: result.identityEnforcedAt }),
       ...(result.identityRolloutAutoAt === undefined ? {} : { identity_rollout_auto_at: result.identityRolloutAutoAt }),
     });

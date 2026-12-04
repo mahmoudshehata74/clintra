@@ -613,6 +613,8 @@ export interface DeviceRegistration {
    * shares fate with the data it governs.
    */
   pull_cursor: string | null;
+  /** The last pull page still had more history to fetch. */
+  pull_has_more?: boolean;
   /**
    * The membership POST /api/devices/register resolved from the
    * activation code's owner phone — null for a device bound the old way
