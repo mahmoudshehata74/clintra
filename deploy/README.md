@@ -81,9 +81,12 @@ passphrase makes the backups unrecoverable.
 
 ### Recover onto a fresh Ubuntu 24.04 server
 
-Set DNS and prepare `/etc/clintra/clintra.conf` exactly as for first setup.
-Use a `main` checkout of the same release family. On a new server, run
-`bash deploy/bootstrap.sh --recover` as root. It prompts without echo for
+Power off the old server before starting real recovery. Set DNS and prepare
+`/etc/clintra/clintra.conf` exactly as for first setup. Use a `main` checkout
+of the same release family. On the new server, run
+`bash deploy/bootstrap.sh --recover` as root. Before it stops PostgreSQL and
+restores, type exactly `the old server is powered off` at its prompt. Any
+other response stops recovery. The script also prompts without echo for
 the three original database role passwords, both original `APP_KEY` values,
 the pgBackRest cipher passphrase, and the B2 application key ID and secret.
 Have every value in the offline password manager before starting. For a
@@ -96,6 +99,40 @@ directory, restores the main cluster, starts it, runs `pgbackrest check`,
 and completes PHP-FPM, nginx, TLS and timers. Leave the preserved empty
 cluster alone until the recovered service is verified. Then deploy from
 `main` and run `sudo /srv/clintra/current/deploy/selftest.sh`.
+
+### Drill recovery while production stays live
+
+1. Create a separate, throwaway Ubuntu 24.04 VPS. Keep production DNS pointed
+   at the production server. Create a **separate read-only B2 application key**
+   restricted to the backup bucket and keep its ID and secret for this drill.
+   The drill never uses the production write-capable B2 key.
+2. Clone the same `main` release, create `/etc/clintra`, copy
+   `deploy/config.example` to `/etc/clintra/clintra.conf`, and edit the
+   hostnames, repository URL and B2 bucket settings to match production.
+   Have the original database passwords, both `APP_KEY` values and the
+   pgBackRest passphrase offline. Run `bash deploy/bootstrap.sh --recover --drill`
+   as root. Enter the separate read-only B2 key when prompted.
+3. Bootstrap restores the backup with archiving off, verifies `SHOW
+   archive_mode` is `off`, creates self-signed TLS certificates, and marks
+   `/etc/clintra/.drill`. It does not install the Clintra scheduler or backup
+   timers, run `pgbackrest check`, or contact Let's Encrypt. The marker also
+   makes `deploy.sh` skip both incremental backups and use local HTTPS smoke
+   checks, even if someone supplied a write-capable B2 key by mistake.
+4. In a second SSH session as `clintra`, deploy the same `main` release with
+   `/opt/clintra/deploy/deploy.sh main`. Run
+   `sudo /srv/clintra/current/deploy/selftest.sh`. It must print
+   `DRILL server — backups disabled` and PASS for disabled timers and
+   `archive_mode off`. Compare read-only row counts against the recorded
+   production counts from the backup window:
+
+   ```sh
+   for table in organizations patients visits payments; do
+       sudo -u postgres psql -XAt -d clintra -c "SELECT '$table', count(*) FROM $table"
+   done
+   ```
+
+5. Record the restore result and delete the throwaway VPS after inspection.
+   Never redirect production DNS to the drill server.
 
 Normal bootstrap refuses an existing readable B2 backup when this server
 has no bootstrap marker, including a backup from another PostgreSQL system

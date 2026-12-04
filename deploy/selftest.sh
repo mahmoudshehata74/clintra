@@ -5,6 +5,11 @@ source "$(dirname "$(realpath "$0")")/lib.sh"
 [[ $EUID == 0 ]] || { echo 'Run as root' >&2; exit 1; }
 load_config
 failed=0
+drill=0
+if [[ -e /etc/clintra/.drill ]]; then
+    drill=1
+    echo 'DRILL server — backups disabled'
+fi
 check() {
     local label=$1
     shift
@@ -13,9 +18,22 @@ check() {
 for service in postgresql php8.3-fpm nginx fail2ban; do
     check "service $service active" systemctl is-active --quiet "$service"
 done
-for timer in clintra-scheduler pgbackrest-full pgbackrest-diff pgbackrest-check clintra-restore-rehearsal certbot apt-daily-upgrade; do
-    check "timer $timer active" systemctl is-active --quiet "$timer.timer"
-done
+if [[ $drill == 1 ]]; then
+    for timer in clintra-scheduler pgbackrest-full pgbackrest-diff pgbackrest-check clintra-restore-rehearsal; do
+        if systemctl is-enabled --quiet "$timer.timer" || systemctl is-active --quiet "$timer.timer"; then
+            echo "FAIL DRILL timer $timer is enabled or active"; failed=1
+        else
+            echo "PASS DRILL timer $timer disabled"
+        fi
+    done
+    # shellcheck disable=SC2016
+    check 'DRILL PostgreSQL archive_mode off' bash -c '[[ $(sudo -u postgres psql -XAtqc "SHOW archive_mode") == off ]]'
+else
+    for timer in clintra-scheduler pgbackrest-full pgbackrest-diff pgbackrest-check clintra-restore-rehearsal certbot; do
+        check "timer $timer active" systemctl is-active --quiet "$timer.timer"
+    done
+fi
+check 'timer apt-daily-upgrade active' systemctl is-active --quiet apt-daily-upgrade.timer
 # shellcheck disable=SC2016
 check 'PostgreSQL listens on localhost only' bash -c '
     addresses=$(ss -ltn "( sport = :5432 )" | awk "NR>1 {print \$4}")
@@ -69,12 +87,15 @@ for app in api admin; do
         fi
     done
 done
+if [[ $drill == 1 ]]; then cert_root=/etc/clintra/drill-tls; else cert_root=/etc/letsencrypt/live; fi
 for host in "$APP_HOST" "$API_HOST" "$ADMIN_HOST"; do
-    check "certificate $host valid over 14 days" openssl x509 -checkend 1209600 -noout -in "/etc/letsencrypt/live/$host/fullchain.pem"
+    check "certificate $host valid over 14 days" openssl x509 -checkend 1209600 -noout -in "$cert_root/$host/fullchain.pem"
 done
-backup_age=$(latest_backup_age_hours 2>/dev/null || echo 999999)
-check 'last backup under 26 hours' test "$backup_age" -lt 26
-check 'pgBackRest check' sudo -u postgres pgbackrest --stanza=clintra check
+if [[ $drill == 0 ]]; then
+    backup_age=$(latest_backup_age_hours 2>/dev/null || echo 999999)
+    check 'last backup under 26 hours' test "$backup_age" -lt 26
+    check 'pgBackRest check' sudo -u postgres pgbackrest --stanza=clintra check
+fi
 # shellcheck disable=SC2016
 check 'root disk use under 80 percent' bash -c '[[ $(df --output=pcent / | tail -1 | tr -dc 0-9) -lt 80 ]]'
 check 'API preflight' api_cli "$BASE/current" clintra:preflight

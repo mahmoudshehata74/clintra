@@ -67,7 +67,7 @@ sudo /srv/clintra/current/deploy/selftest.sh
 
 ### استعادة خادم جديد
 
-جهّز خادم Ubuntu 24.04 جديدًا وأسماء DNS وملف الإعداد كما في الخطوات الأولى،
+أطفئ الخادم القديم أولًا. جهّز خادم Ubuntu 24.04 جديدًا وأسماء DNS وملف الإعداد كما في الخطوات الأولى،
 واستخدم نسخة `main` المتوافقة من المستودع. استخرج من مدير كلمات المرور خارج
 الخادم كلمات مرور الأدوار `clintra_owner` و`clintra_app` و`clintra_admin_app`،
 ومفتاحي `APP_KEY` الأصليين، وعبارة pgBackRest، ومعرّف مفتاح B2 والمفتاح نفسه.
@@ -78,6 +78,9 @@ sudo /srv/clintra/current/deploy/selftest.sh
 cd /root/clintra
 bash deploy/bootstrap.sh --recover
 ```
+
+قبل إيقاف PostgreSQL والاستعادة، اكتب العبارة التالية حرفيًا عند الطلب:
+`the old server is powered off`. يرفض السكربت أي نص آخر.
 
 للاستعادة حتى وقت محدد بتوقيت UTC استخدم مثلًا:
 
@@ -92,6 +95,44 @@ PHP-FPM وnginx وTLS والمؤقتات. بعد ذلك افتح جلسة `clint
 `main` وشغّل `sudo /srv/clintra/current/deploy/selftest.sh` وتحقق من كل
 النتائج. لا تشغّل bootstrap العادي على خادم جديد مع مستودع B2 قديم؛ سيوجهك
 إلى `--recover`.
+
+### تجربة الاستعادة والإنتاج ما زال يعمل
+
+1. أنشئ خادم Ubuntu 24.04 مؤقتًا منفصلًا. اترك DNS موجّهًا إلى خادم الإنتاج.
+   أنشئ مفتاح تطبيق B2 **منفصلًا للقراءة فقط** ومقيّدًا بحاوية النسخ، ولا
+   تستخدم مفتاح الإنتاج القادر على الكتابة.
+2. انسخ نسخة `main` المتوافقة على الخادم المؤقت. نفّذ أوامر `mkdir -p
+   /etc/clintra` و`cp deploy/config.example /etc/clintra/clintra.conf`،
+   ثم عدّل الملف باستخدام `nano` بالقيم الصحيحة. جهّز كلمات مرور قاعدة
+   البيانات الأصلية ومفتاحي `APP_KEY` وعبارة pgBackRest من مدير كلمات المرور.
+   شغّل بحساب `root`:
+
+   ```sh
+   cd /root/clintra
+   bash deploy/bootstrap.sh --recover --drill
+   ```
+
+   أدخل معرّف مفتاح B2 المنفصل للقراءة فقط والمفتاح عند الطلب. لا تحتاج
+   إلى إطفاء خادم الإنتاج للتجربة.
+3. يعيد السكربت البيانات مع `archive_mode=off` ويتحقق منه، ويستخدم شهادات
+   TLS ذاتية التوقيع. لا يثبت أو يفعّل مؤقتات النسخ أو المجدول، ولا يشغّل
+   Certbot. يحفظ علامة `/etc/clintra/.drill` لكي يتجاوز `deploy.sh` أوامر
+   النسخ ويختبر HTTPS محليًا فقط.
+4. افتح جلسة ثانية بحساب `clintra`، ثم شغّل:
+
+   ```sh
+   /opt/clintra/deploy/deploy.sh main
+   sudo /srv/clintra/current/deploy/selftest.sh
+   for table in organizations patients visits payments; do
+       sudo -u postgres psql -XAt -d clintra -c "SELECT '$table', count(*) FROM $table"
+   done
+   ```
+
+   يجب أن يظهر `DRILL server — backups disabled` وأن تنجح فحوص المؤقتات
+   المعطّلة و`archive_mode off`. قارن أعداد الصفوف بأعداد الإنتاج المسجلة
+   وقت النسخة؛ قد تختلف عن الإنتاج الحي لأن البيانات تغيرت بعد النسخ.
+5. سجّل نتيجة التجربة، ثم احذف الخادم المؤقت بعد الفحص. لا توجّه DNS
+   الخاص بالإنتاج إلى خادم التجربة.
 
 ## عند وجود مشكلة
 

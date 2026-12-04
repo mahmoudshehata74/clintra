@@ -64,7 +64,7 @@ archive_mode = off
 archive_command = ''
 password_encryption = 'scram-sha-256'
 EOF
-printf 'host all all 127.0.0.1/32 scram-sha-256\n' >"$scratch/pg_hba.conf"
+printf 'local all postgres peer\nhost all all 127.0.0.1/32 scram-sha-256\n' >"$scratch/pg_hba.conf"
 : >"$scratch/pg_ident.conf"
 chown postgres:postgres "$scratch/postgresql.conf" "$scratch/pg_hba.conf" "$scratch/pg_ident.conf"
 chmod 600 "$scratch/postgresql.conf" "$scratch/pg_hba.conf" "$scratch/pg_ident.conf"
@@ -85,9 +85,7 @@ sudo -u clintra bash -c '
 '
 for table in organizations patients visits payments; do
     live_count=$(sudo -u postgres psql -XAt -d clintra -c "SELECT count(*) FROM $table")
-    restored_count=$(PGPASSWORD="$owner_password" psql -XAtq -h 127.0.0.1 -p 5499 -U clintra_owner -d clintra \
-        -c "GRANT SELECT ON $table TO clintra_rls" \
-        -c "SET ROLE clintra_rls; SELECT count(*) FROM $table")
+    restored_count=$(sudo -u postgres psql -XAt -h "$scratch" -p 5499 -d clintra -c "SELECT count(*) FROM $table")
     [[ $restored_count =~ ^[0-9]+$ && $live_count =~ ^[0-9]+$ ]] || exit 1
     (( restored_count <= live_count )) || { echo "$table count exceeds live" >&2; exit 1; }
     if (( live_count > 0 )); then (( restored_count > 0 )) || { echo "$table missing restored rows" >&2; exit 1; }; fi

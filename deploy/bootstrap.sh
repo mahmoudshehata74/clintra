@@ -7,15 +7,19 @@ source "$(dirname "$(realpath "$0")")/lib.sh"
 source /etc/os-release
 [[ $ID == ubuntu && $VERSION_ID == 24.04 ]] || { echo 'Ubuntu 24.04 required' >&2; exit 1; }
 recover=0
+drill=0
 target_time=
 while (( $# )); do
     case $1 in
         --recover) recover=1; shift ;;
+        --drill) drill=1; shift ;;
         --target) [[ $# -ge 2 ]] || { echo '--target needs a UTC time' >&2; exit 1; }; target_time=$2; shift 2 ;;
         *) echo "Unknown option: $1" >&2; exit 1 ;;
     esac
 done
 [[ -z $target_time || $recover == 1 ]] || { echo '--target requires --recover' >&2; exit 1; }
+[[ $drill == 0 || $recover == 1 ]] || { echo '--drill requires --recover' >&2; exit 1; }
+[[ $drill == 1 || ! -e /etc/clintra/.drill ]] || { echo 'Drill marker present; refusing normal bootstrap or real recovery' >&2; exit 1; }
 if [[ -n $target_time ]]; then
     [[ $target_time =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || {
         echo '--target must be UTC YYYY-MM-DDTHH:MM:SSZ' >&2; exit 1;
@@ -67,11 +71,12 @@ chown clintra:clintra /home/clintra/.ssh/authorized_keys
 chmod 600 /home/clintra/.ssh/authorized_keys
 
 apt-get update
-apt-get install -y ca-certificates curl gnupg lsb-release openssl gettext-base python3 \
+packages=(ca-certificates curl gnupg lsb-release openssl gettext-base python3 \
     postgresql-16 postgresql-client-16 php8.3-fpm php8.3-cli php8.3-pgsql \
     php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-intl php8.3-bcmath \
-    php8.3-gd php8.3-readline nginx certbot python3-certbot-nginx pgbackrest \
-    composer git sudo ufw unattended-upgrades fail2ban
+    php8.3-gd php8.3-readline nginx pgbackrest composer git sudo ufw unattended-upgrades fail2ban)
+if [[ $drill == 0 ]]; then packages+=(certbot python3-certbot-nginx); fi
+apt-get install -y "${packages[@]}"
 if ! command -v node >/dev/null || [[ $(node --version) != v22.* ]]; then
     curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key |
         gpg --dearmor -o /usr/share/keyrings/nodesource.gpg
@@ -97,6 +102,7 @@ done
 chown clintra:clintra "$BASE" "$BASE/releases"
 install -d -m 755 -o root -g root /etc/clintra
 install -d -m 751 -o root -g root "$SECRETS"
+if [[ $drill == 1 ]]; then install -m 600 /dev/null /etc/clintra/.drill; fi
 install -d -m 750 -o postgres -g postgres /var/log/pgbackrest
 install -d -m 750 -o root -g root /var/log/clintra
 
@@ -129,14 +135,21 @@ recover_secret() {
     unset value
 }
 if [[ $recover == 1 ]]; then
+    if [[ $drill == 1 ]]; then
+        b2_id_label='READ-ONLY Backblaze B2 application key ID'
+        b2_key_label='READ-ONLY Backblaze B2 application key'
+    else
+        b2_id_label='Backblaze B2 application key ID'
+        b2_key_label='Backblaze B2 application key'
+    fi
     recover_secret "$SECRETS/db-owner" root clintra 640 'Offline clintra_owner password' '^[a-fA-F0-9]{64}$'
     recover_secret "$SECRETS/db-app" root clintra 640 'Offline clintra_app password' '^[a-fA-F0-9]{64}$'
     recover_secret "$SECRETS/db-admin" root clintra 640 'Offline clintra_admin_app password' '^[a-fA-F0-9]{64}$'
     recover_secret "$SECRETS/api-key" root clintra 640 'Offline API APP_KEY' '^base64:[A-Za-z0-9+/]{43}=$'
     recover_secret "$SECRETS/admin-key" root clintra 640 'Offline panel APP_KEY' '^base64:[A-Za-z0-9+/]{43}=$'
     recover_secret "$SECRETS/pgbackrest-pass" root postgres 640 'Offline pgBackRest passphrase' '^[A-Za-z0-9+/=]+$'
-    recover_secret "$SECRETS/b2-key-id" root postgres 640 'Backblaze B2 application key ID' '^[A-Za-z0-9]+$'
-    recover_secret "$SECRETS/b2-app-key" root postgres 640 'Backblaze B2 application key' '^[A-Za-z0-9]+$'
+    recover_secret "$SECRETS/b2-key-id" root postgres 640 "$b2_id_label" '^[A-Za-z0-9]+$'
+    recover_secret "$SECRETS/b2-app-key" root postgres 640 "$b2_key_label" '^[A-Za-z0-9]+$'
 else
     secret_once "$SECRETS/db-owner" root clintra 640 "$(openssl rand -hex 32)"
     secret_once "$SECRETS/db-app" root clintra 640 "$(openssl rand -hex 32)"
@@ -277,6 +290,10 @@ repo_state=$(repo_backup_state) || {
 }
 if [[ $recover == 1 ]]; then
     [[ $repo_state == backups ]] || { echo 'Recovery requires an existing readable B2 backup' >&2; exit 1; }
+    if [[ $drill == 0 ]]; then
+        read -r -p 'Type exactly "the old server is powered off" to continue: ' confirmation </dev/tty
+        [[ $confirmation == 'the old server is powered off' ]] || { echo 'Power-off confirmation did not match; refusing recovery' >&2; exit 1; }
+    fi
     data_dir=/var/lib/postgresql/16/main
     [[ $(realpath "$data_dir") == "$data_dir" && -d $data_dir ]] || { echo 'Unexpected PostgreSQL data path' >&2; exit 1; }
     if systemctl is-active --quiet postgresql; then
@@ -291,10 +308,24 @@ if [[ $recover == 1 ]]; then
     mv -- "$data_dir" "$saved_dir"
     install -d -m 700 -o postgres -g postgres "$data_dir"
     restore_args=(--stanza=clintra --pg1-path="$data_dir")
+    if [[ $drill == 1 ]]; then restore_args+=(--archive-mode=off); fi
     if [[ -n $target_time ]]; then restore_args+=(--type=time --target="$target_time" --target-action=promote); fi
     sudo -u postgres pgbackrest "${restore_args[@]}" restore
+    if [[ $drill == 1 ]]; then
+        effective_archive_mode=$(sudo -u postgres /usr/lib/postgresql/16/bin/postgres \
+            -D "$data_dir" -c config_file=/etc/postgresql/16/main/postgresql.conf -C archive_mode)
+        [[ $effective_archive_mode == off ]] || {
+            echo 'DRILL restored configuration would enable archiving; refusing to start PostgreSQL' >&2; exit 1;
+        }
+    fi
     systemctl start postgresql
-    sudo -u postgres pgbackrest --stanza=clintra check
+    if [[ $drill == 1 ]]; then
+        [[ $(sudo -u postgres psql -XAtqc 'SHOW archive_mode') == off ]] || {
+            echo 'DRILL archive_mode is not off; refusing to continue' >&2; exit 1;
+        }
+    else
+        sudo -u postgres pgbackrest --stanza=clintra check
+    fi
     for role in owner app admin; do
         case $role in
             owner) db_role=clintra_owner; db_password=$OWNER_PASSWORD ;;
@@ -332,13 +363,27 @@ if [[ ! -e /etc/nginx/sites-available/clintra-bootstrap ]]; then
 fi
 nginx -t
 systemctl reload nginx
-for host in "$APP_HOST" "$API_HOST" "$ADMIN_HOST"; do
-    if [[ ! -s /etc/letsencrypt/live/$host/fullchain.pem ]]; then
-        certbot certonly --nginx --non-interactive --agree-tos -m "$LETSENCRYPT_EMAIL" -d "$host"
-    fi
-done
+if [[ $drill == 1 ]]; then
+    CERT_ROOT=/etc/clintra/drill-tls
+    for host in "$APP_HOST" "$API_HOST" "$ADMIN_HOST"; do
+        install -d -m 700 "$CERT_ROOT/$host"
+        openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
+            -subj "/CN=$host" -addext "subjectAltName=DNS:$host" \
+            -keyout "$CERT_ROOT/$host/privkey.pem" -out "$CERT_ROOT/$host/fullchain.pem" >/dev/null 2>&1
+        chmod 600 "$CERT_ROOT/$host/privkey.pem"
+        chmod 644 "$CERT_ROOT/$host/fullchain.pem"
+    done
+else
+    CERT_ROOT=/etc/letsencrypt/live
+    for host in "$APP_HOST" "$API_HOST" "$ADMIN_HOST"; do
+        if [[ ! -s $CERT_ROOT/$host/fullchain.pem ]]; then
+            certbot certonly --nginx --non-interactive --agree-tos -m "$LETSENCRYPT_EMAIL" -d "$host"
+        fi
+    done
+fi
+export CERT_ROOT
 for host in app api admin; do
-    envsubst "\$APP_HOST \$API_HOST \$ADMIN_HOST" <"$kit/nginx/$host.conf.template" \
+    envsubst "\$APP_HOST \$API_HOST \$ADMIN_HOST \$CERT_ROOT" <"$kit/nginx/$host.conf.template" \
         >"/etc/nginx/sites-available/clintra-$host"
     ln -sfn "/etc/nginx/sites-available/clintra-$host" "/etc/nginx/sites-enabled/clintra-$host"
 done
@@ -346,8 +391,10 @@ if [[ -L /etc/nginx/sites-enabled/clintra-bootstrap ]]; then unlink /etc/nginx/s
 if [[ -L /etc/nginx/sites-enabled/default ]]; then unlink /etc/nginx/sites-enabled/default; fi
 nginx -t
 systemctl reload nginx
-install -m 755 "$kit/renew-hook.sh" /etc/letsencrypt/renewal-hooks/deploy/clintra-nginx
-systemctl enable --now certbot.timer
+if [[ $drill == 0 ]]; then
+    install -m 755 "$kit/renew-hook.sh" /etc/letsencrypt/renewal-hooks/deploy/clintra-nginx
+    systemctl enable --now certbot.timer
+fi
 
 install -m 644 "$kit/fail2ban/sshd.local" /etc/fail2ban/jail.d/clintra-sshd.local
 systemctl enable --now fail2ban
@@ -375,13 +422,22 @@ done
 echo 'WARNING: test a second SSH session as clintra before closing this one.'
 
 for unit in "$kit"/systemd/*; do
+    if [[ $drill == 1 && $(basename "$unit") =~ ^(clintra-scheduler|pgbackrest-full|pgbackrest-diff|pgbackrest-check|clintra-restore-rehearsal)\. ]]; then
+        continue
+    fi
     target="/etc/systemd/system/$(basename "$unit")"
     if [[ ! -e $target ]] || ! cmp -s "$unit" "$target"; then install -m 644 "$unit" "$target"; fi
 done
 systemctl daemon-reload
-for timer in clintra-scheduler pgbackrest-full pgbackrest-diff pgbackrest-check clintra-restore-rehearsal; do
-    systemctl enable --now "$timer.timer"
-done
+if [[ $drill == 0 ]]; then
+    for timer in clintra-scheduler pgbackrest-full pgbackrest-diff pgbackrest-check clintra-restore-rehearsal; do
+        systemctl enable --now "$timer.timer"
+    done
+fi
 printf '%s\n' "$config_hash" >/etc/clintra/.bootstrapped
 chmod 600 /etc/clintra/.bootstrapped
-echo 'Bootstrap complete. Deploy the first release, then run deploy/selftest.sh.'
+if [[ $drill == 1 ]]; then
+    echo 'DRILL server — backups disabled. Deploy the release, then run deploy/selftest.sh.'
+else
+    echo 'Bootstrap complete. Deploy the first release, then run deploy/selftest.sh.'
+fi

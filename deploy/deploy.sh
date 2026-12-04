@@ -5,6 +5,14 @@ source "$(dirname "$(realpath "$0")")/lib.sh"
 [[ $(id -un) == clintra ]] || { echo 'Run as clintra' >&2; exit 1; }
 load_config
 echo "Deployment kit: $(dirname "$(realpath "$0")")"
+drill=0
+if [[ -e /etc/clintra/.drill ]]; then
+    drill=1
+    [[ $(sudo -u postgres psql -XAtqc 'SHOW archive_mode') == off ]] || {
+        echo 'DRILL PostgreSQL archiving is enabled; refusing deploy' >&2; exit 1;
+    }
+    echo 'DRILL server — backup commands disabled'
+fi
 
 if [[ ${1:-} == --rollback ]]; then
     [[ $# == 1 ]] || { echo 'Usage: deploy.sh --rollback' >&2; exit 1; }
@@ -85,7 +93,7 @@ for app in api admin; do
     chmod 2770 "$release/$app/bootstrap/cache/views-http"
 done
 
-sudo -u postgres pgbackrest --stanza=clintra --type=incr backup
+if [[ $drill == 0 ]]; then sudo -u postgres pgbackrest --stanza=clintra --type=incr backup; fi
 api_cli "$release" migrate --database=pgsql_owner --force
 api_cli "$release" config:cache
 chmod 600 "$release/api/bootstrap/cache/cli.php"
@@ -114,7 +122,7 @@ for app in api admin; do
         php "$release/$app/artisan" view:cache
 done
 admin_cli "$release" filament:assets
-sudo -u postgres pgbackrest --stanza=clintra --type=incr backup
+if [[ $drill == 0 ]]; then sudo -u postgres pgbackrest --stanza=clintra --type=incr backup; fi
 
 old=$(readlink -f "$BASE/current" 2>/dev/null || true)
 ln -s "$release" "$BASE/.current-next"
@@ -123,9 +131,15 @@ switched=1
 if [[ -n $old ]]; then ln -sfn "$old" "$BASE/previous"; fi
 sudo systemctl reload php8.3-fpm
 api_cli "$release" clintra:preflight
-curl --fail --silent --show-error "https://$APP_HOST/" >/dev/null
-curl --fail --silent --show-error "https://$API_HOST/api/health" >/dev/null
-curl --fail --silent --show-error "https://$ADMIN_HOST/up" >/dev/null
+if [[ $drill == 1 ]]; then
+    curl --fail --silent --show-error --insecure --noproxy '*' --resolve "$APP_HOST:443:127.0.0.1" "https://$APP_HOST/" >/dev/null
+    curl --fail --silent --show-error --insecure --noproxy '*' --resolve "$API_HOST:443:127.0.0.1" "https://$API_HOST/api/health" >/dev/null
+    curl --fail --silent --show-error --insecure --noproxy '*' --resolve "$ADMIN_HOST:443:127.0.0.1" "https://$ADMIN_HOST/up" >/dev/null
+else
+    curl --fail --silent --show-error "https://$APP_HOST/" >/dev/null
+    curl --fail --silent --show-error "https://$API_HOST/api/health" >/dev/null
+    curl --fail --silent --show-error "https://$ADMIN_HOST/up" >/dev/null
+fi
 mapfile -t stale < <(find "$BASE/releases" -mindepth 1 -maxdepth 1 -type d ! -name '.pending.*' -printf '%T@ %p\n' | sort -nr | tail -n +6 | cut -d' ' -f2-)
 for directory in "${stale[@]}"; do
     [[ $directory != "$release" && $directory != "$old" ]] && rm -rf -- "$directory"

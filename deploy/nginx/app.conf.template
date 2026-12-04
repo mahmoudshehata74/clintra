@@ -8,8 +8,8 @@ server {
     listen 443 ssl;
     listen [::]:443 ssl;
     server_name ${APP_HOST};
-    ssl_certificate /etc/letsencrypt/live/${APP_HOST}/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/${APP_HOST}/privkey.pem;
+    ssl_certificate ${CERT_ROOT}/${APP_HOST}/fullchain.pem;
+    ssl_certificate_key ${CERT_ROOT}/${APP_HOST}/privkey.pem;
     root /srv/clintra/current/web/dist;
     index index.html;
     gzip on;
