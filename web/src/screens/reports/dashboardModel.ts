@@ -72,7 +72,7 @@ export function buildDashboard(data: DashboardData, orgId: string, today: Clinic
 
   const firstCompleted = new Map<string, ClinicDay>();
   const patientsInPeriod = new Map<string, ClinicDay>();
-  const patientsByDay = new Map<ClinicDay, Set<string>>();
+  const patientsByBucket = new Map<string, Set<string>>();
   const doctorCounts = new Map<string, number>();
   let completedVisits = 0;
   let noShows = 0;
@@ -89,8 +89,9 @@ export function buildDashboard(data: DashboardData, orgId: string, today: Clinic
       add(doctorCounts, visit.practitioner_id, 1);
       const firstInPeriod = patientsInPeriod.get(visit.patient_id);
       if (!firstInPeriod || visit.visit_date < firstInPeriod) patientsInPeriod.set(visit.patient_id, visit.visit_date);
-      let patients = patientsByDay.get(visit.visit_date);
-      if (!patients) { patients = new Set<string>(); patientsByDay.set(visit.visit_date, patients); }
+      const key = bucketKey(visit.visit_date);
+      let patients = patientsByBucket.get(key);
+      if (!patients) { patients = new Set<string>(); patientsByBucket.set(key, patients); }
       patients.add(visit.patient_id);
     } else if (visit.status === VisitStatus.NoShow) noShows++;
   }
@@ -141,10 +142,9 @@ export function buildDashboard(data: DashboardData, orgId: string, today: Clinic
   const returningByBucket = new Map<string, number>();
   let newPatients = 0;
   for (const [patientId, day] of patientsInPeriod) if (firstCompleted.get(patientId) === day) newPatients++;
-  for (const [day, patients] of patientsByDay) {
-    const key = bucketKey(day);
+  for (const [key, patients] of patientsByBucket) {
     for (const patientId of patients) {
-      if (firstCompleted.get(patientId) === day) add(newByBucket, key, 1);
+      if (bucketKey(firstCompleted.get(patientId)!) === key) add(newByBucket, key, 1);
       else add(returningByBucket, key, 1);
     }
   }

@@ -22,24 +22,26 @@ const services = [{ id: "s1", org_id: "org", name: "كشف" }, { id: "s2", org_i
 const empty = (): DashboardData => ({ patients: [], visits: [], invoices: [], invoiceItems: [], payments: [], practitioners: doctors, services });
 
 describe("owner dashboard", () => {
-  it("counts November returning patients in the monthly bucket as in the daily buckets", () => {
+  it("counts each patient once per month and keeps new patients out of that month's returning count", () => {
     const data = empty();
     data.visits = [
-      visit("june", "d1", "2026-06-05"),
-      visit("october", "d2", "2026-10-12"),
-      visit("june", "d1", "2026-11-02"),
-      visit("new", "d1", "2026-11-03"),
+      visit("returner", "d1", "2026-10-12"),
+      visit("returner", "d1", "2026-11-02"),
+      visit("new", "d2", "2026-11-03"),
       visit("missed", "d1", "2026-11-04", VisitStatus.NoShow),
-      visit("october", "d2", "2026-11-10"),
-      visit("new", "d1", "2026-11-18"),
-      visit("june", "d1", "2026-11-20"),
+      visit("new", "d2", "2026-11-18"),
+      visit("returner", "d1", "2026-11-20"),
+      visit("returner", "d1", "2026-11-20"),
     ];
     const daily = buildDashboard(data, "org", "2026-11-30", "this_month");
     const monthly = buildDashboard(data, "org", "2026-11-30", "last_6_months");
     const november = monthly.buckets.find((bucket) => bucket.label === "نوفمبر");
-    expect(november?.returningPatients).toBe(daily.buckets.reduce((sum, bucket) => sum + bucket.returningPatients, 0));
-    expect(november).toMatchObject({ newPatients: 1, returningPatients: 4 });
-    expect(monthly.newPatients).toBe(3);
+    expect(daily.buckets.reduce((sum, bucket) => sum + bucket.returningPatients, 0)).toBe(3);
+    expect(daily.buckets.find((bucket) => bucket.label === "3 / 11")).toMatchObject({ newPatients: 1, returningPatients: 0 });
+    expect(daily.buckets.find((bucket) => bucket.label === "20 / 11")).toMatchObject({ newPatients: 0, returningPatients: 1 });
+    expect(november).toMatchObject({ newPatients: 1, returningPatients: 1 });
+    expect(monthly.buckets.reduce((sum, bucket) => sum + bucket.newPatients, 0)).toBe(monthly.newPatients);
+    expect(monthly.newPatients).toBe(2);
   });
   it("uses the displayed Cairo day for current month visits and the 30-day axis", () => {
     const data = empty();
