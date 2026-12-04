@@ -4,8 +4,9 @@ use App\Support\TrustedProxyGuard;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
-test('warns only for the exact combination: production environment and a literal wildcard', function () {
+test('warns only for production with a wildcard, including the configured array form', function () {
     expect(TrustedProxyGuard::shouldWarn('production', '*'))->toBeTrue();
+    expect(TrustedProxyGuard::shouldWarn('production', ['192.0.2.8', '*']))->toBeTrue();
 
     expect(TrustedProxyGuard::shouldWarn('local', '*'))->toBeFalse();
     expect(TrustedProxyGuard::shouldWarn('testing', '*'))->toBeFalse();
@@ -29,11 +30,11 @@ test('warnIfNeeded() stays quiet in the real test environment (APP_ENV=testing, 
     Log::shouldNotHaveReceived('warning');
 });
 
-test('warnIfNeeded() actually logs when forced into the true-condition path (production + wildcard)', function () {
+test('warnIfNeeded() logs for the configured production wildcard array', function () {
     Cache::forget('trusted-proxy-guard:wildcard-warning-logged');
     Log::spy();
 
-    TrustedProxyGuard::warnIfNeeded('production', '*');
+    TrustedProxyGuard::warnIfNeeded('production', ['*']);
 
     Log::shouldHaveReceived('warning')->once();
 });

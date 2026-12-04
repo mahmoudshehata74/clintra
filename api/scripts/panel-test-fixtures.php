@@ -23,7 +23,7 @@ try {
     }
     $command = $argv[1] ?? '';
     $id = $argv[2] ?? '';
-    $commands = ['create', 'clinic', 'b5', 'support-code', 'solo', 'restore', 'expire-approval', 'log-row', 'otp', 'wrong-otp', 'idle', 'expired', 'inactive', 'retire', 'sessions', 'org-state', 'inspect-registration'];
+    $commands = ['create', 'clinic', 'b5', 'support-code', 'solo', 'restore', 'expire-approval', 'log-row', 'otp', 'otp-at', 'wrong-otp', 'idle', 'expired', 'inactive', 'retire', 'sessions', 'org-state', 'inspect-registration'];
     if (! in_array($command, $commands, true)) {
         throw new RuntimeException('Unknown fixture command.');
     }
@@ -154,9 +154,16 @@ try {
                 'org_id' => $org, 'action' => $payload['action'], 'succeeded' => $payload['succeeded'] ?? false, 'reason' => $payload['reason'] ?? null,
                 'user_agent' => $payload['user_agent'] ?? null, 'detail' => json_encode((object) ($payload['detail'] ?? []), JSON_THROW_ON_ERROR)]);
             $result = ['id' => $logId];
-        } elseif ($command === 'otp' || $command === 'wrong-otp') {
+        } elseif ($command === 'otp' || $command === 'otp-at' || $command === 'wrong-otp') {
             $secret = hex2bin($db->selectOne("SELECT encode(totp_secret,'hex') AS secret FROM platform.admin_users WHERE id=?", [$id])->secret);
-            $step = (int) $db->selectOne('SELECT floor(extract(epoch FROM now())/30) AS step')->step + (int) ($argv[3] ?? 0);
+            if ($command === 'otp-at') {
+                $step = filter_var($argv[3] ?? null, FILTER_VALIDATE_INT);
+                if ($step === false || $step < 1) {
+                    throw new RuntimeException('otp-at requires a positive step.');
+                }
+            } else {
+                $step = (int) $db->selectOne('SELECT floor(extract(epoch FROM now())/30) AS step')->step + (int) ($argv[3] ?? 0);
+            }
             $otp = static function (int $counter) use ($secret): string {
                 $digest = hash_hmac('sha1', pack('N2', intdiv($counter, 4294967296), $counter & 0xFFFFFFFF), $secret, true);
                 $offset = ord($digest[19]) & 15;

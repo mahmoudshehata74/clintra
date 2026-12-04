@@ -11,24 +11,28 @@ pools. PostgreSQL 16 binds to localhost. The server clock stays in UTC.
    bucket's S3 endpoint and region in the config.
 2. Copy `deploy/config.example` to `/etc/clintra/clintra.conf` as root,
    set its values, and use mode `0644`. Keep all actual secrets out of git.
-3. Run `bash deploy/bootstrap.sh` as root from a checkout. The script checks
+3. Run `bash deploy/bootstrap.sh` as root from a checkout of `main`. The script checks
    Ubuntu and root, creates accounts, installs packages, provisions the
    production roles, configures pgBackRest, makes the first full backup,
    obtains TLS certificates, and enables timers. It prompts without echo for
    the B2 credentials. Record the one-time printed backup passphrase offline.
 4. Open a second SSH session as `clintra` and verify its sudo access before
-   closing the root session. Run `sudo -iu clintra` and then
-   `/opt/clintra/deploy/deploy.sh feat/deploy-kit` (or an immutable SHA).
+   closing the root session. In that second session run
+   `/opt/clintra/deploy/deploy.sh main` (or an immutable SHA from `main`).
 5. Run `sudo /srv/clintra/current/deploy/selftest.sh`. Resolve every FAIL
    before onboarding a clinic. Create the first panel account using the
    API CLI environment and `php artisan clintra:admin:create`.
 
-The bootstrap is safe to repeat; it keeps existing keys and passwords.
+Completed bootstrap is safe to repeat; it keeps existing keys and passwords.
+An incomplete run that already made a B2 backup stops for recovery review.
 Review changes to `/etc/clintra/clintra.conf` and generated environment
 files manually; rerunning bootstrap never rotates secrets. Any deployment
 failure before the symlink switch leaves the current release active. A
 post-switch preflight or smoke failure is visible as a nonzero exit and
 requires immediate rollback or correction.
+After the first deploy, use `/srv/clintra/current/deploy/` for `deploy.sh`,
+`selftest.sh`, and `restore-rehearsal.sh`. The initial `/opt/clintra/deploy/`
+copy is not updated by releases; `deploy.sh` prints the kit path it runs.
 
 ## Release operations
 
@@ -42,12 +46,19 @@ migrations. Migrations must therefore stay backward-compatible with the
 previous release. Do not use `migrate:fresh`, `db:wipe`, DROP, or TRUNCATE
 against the production `clintra` database.
 
+The API nginx host and PHP-FPM pool accept request bodies up to 16 MiB.
+Client push batching is tracked separately; this server limit does not
+change the sync client's batch size.
+
 The API CLI environment is `/etc/clintra/secrets/api-cli.env`, readable
 only by root and `clintra`. The two HTTP environments hold only their
 respective app credentials and keys. FPM workers cannot read the owner
 password, B2 keys, or pgBackRest passphrase. Each process uses its own
 configuration, route, and view cache paths; the CLI configuration cache is
 mode `0600`.
+Both apps use 14-day daily logs in their shared storage: FPM writes
+`storage/logs/http-YYYY-MM-DD.log`, while CLI commands and the scheduler
+write `storage/logs/cli-YYYY-MM-DD.log` under their respective app paths.
 
 ## Backups and recovery
 
@@ -63,9 +74,33 @@ scratch cluster on port 5499 and logs PASS/FAIL in
 The backup encrypts on the client using AES-256-CBC. The B2 key and
 passphrase are separate secrets. Keep the passphrase, B2 application key,
 database passwords, and both APP_KEY values in an offline password manager.
-PostgreSQL roles are cluster objects: keep their provisioning scripts and
-credentials with the recovery bundle. Losing the cipher passphrase makes
-the backups unrecoverable.
+Physical pgBackRest backups include PostgreSQL roles, but a new host still
+needs the original role passwords in the API and panel environment files.
+Keep the provisioning scripts with the recovery bundle. Losing the cipher
+passphrase makes the backups unrecoverable.
+
+### Recover onto a fresh Ubuntu 24.04 server
+
+Set DNS and prepare `/etc/clintra/clintra.conf` exactly as for first setup.
+Use a `main` checkout of the same release family. On a new server, run
+`bash deploy/bootstrap.sh --recover` as root. It prompts without echo for
+the three original database role passwords, both original `APP_KEY` values,
+the pgBackRest cipher passphrase, and the B2 application key ID and secret.
+Have every value in the offline password manager before starting. For a
+point-in-time restore, use
+`bash deploy/bootstrap.sh --recover --target '2026-12-04T08:00:00Z'`
+with the required UTC time. Without `--target`, recovery replays through
+the latest archived WAL. The script checks the B2 backup before stopping
+PostgreSQL, preserves the fresh empty cluster as a `main.pre-recovery-*`
+directory, restores the main cluster, starts it, runs `pgbackrest check`,
+and completes PHP-FPM, nginx, TLS and timers. Leave the preserved empty
+cluster alone until the recovered service is verified. Then deploy from
+`main` and run `sudo /srv/clintra/current/deploy/selftest.sh`.
+
+Normal bootstrap refuses an existing readable B2 backup when this server
+has no bootstrap marker, including a backup from another PostgreSQL system
+identifier. Use `--recover` with the original offline secrets. A failed
+B2 inspection also stops bootstrap rather than creating a new stanza.
 
 Backblaze documents the endpoint as `s3.<region>.backblazeb2.com` and the
 path form as `/bucket`. pgBackRest documents `repo-s3-uri-style=path`,

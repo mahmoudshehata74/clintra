@@ -4,6 +4,7 @@ set -Eeuo pipefail
 source "$(dirname "$(realpath "$0")")/lib.sh"
 [[ $(id -un) == clintra ]] || { echo 'Run as clintra' >&2; exit 1; }
 load_config
+echo "Deployment kit: $(dirname "$(realpath "$0")")"
 
 if [[ ${1:-} == --rollback ]]; then
     [[ $# == 1 ]] || { echo 'Usage: deploy.sh --rollback' >&2; exit 1; }
@@ -76,6 +77,8 @@ chgrp clintra-admin "$release/admin/bootstrap/cache"
 chmod 2770 "$release/api/bootstrap/cache" "$release/admin/bootstrap/cache"
 mkdir -p "$release/api/bootstrap/cache/views-cli"
 chmod 700 "$release/api/bootstrap/cache/views-cli"
+mkdir -p "$release/admin/bootstrap/cache/views-cli"
+chmod 700 "$release/admin/bootstrap/cache/views-cli"
 for app in api admin; do
     mkdir -p "$release/$app/bootstrap/cache/views-http"
     chgrp "clintra-$app" "$release/$app/bootstrap/cache/views-http"
@@ -88,6 +91,10 @@ api_cli "$release" config:cache
 chmod 600 "$release/api/bootstrap/cache/cli.php"
 api_cli "$release" route:cache
 api_cli "$release" view:cache
+admin_cli "$release" config:cache
+chmod 600 "$release/admin/bootstrap/cache/cli.php"
+admin_cli "$release" route:cache
+admin_cli "$release" view:cache
 for app in api admin; do
     user="clintra-$app"
     # shellcheck disable=SC2016
@@ -106,7 +113,7 @@ for app in api admin; do
         VIEW_COMPILED_PATH="$release/$app/bootstrap/cache/views-http" \
         php "$release/$app/artisan" view:cache
 done
-(cd "$release/admin" && APP_CONFIG_CACHE="$release/admin/bootstrap/cache/http.php" php artisan filament:assets)
+admin_cli "$release" filament:assets
 sudo -u postgres pgbackrest --stanza=clintra --type=incr backup
 
 old=$(readlink -f "$BASE/current" 2>/dev/null || true)

@@ -168,11 +168,16 @@ with daily differential and pre-deploy incremental backups. The archive command
 ships WAL continuously. The monthly restore rehearsal proves backup readability,
 API preflight, row-count bounds, and tenant isolation on a scratch cluster.
 
-Keep the B2 application key, pgBackRest cipher passphrase, all database role
-passwords, and both Laravel APP_KEY values in an offline password manager.
-PostgreSQL roles are cluster objects; include the existing provisioning scripts
-with the recovery bundle. Losing the cipher passphrase makes the backups
-unrecoverable. Run `sudo /srv/clintra/current/deploy/restore-rehearsal.sh`
+Keep the B2 application key ID and secret, pgBackRest cipher passphrase,
+the original `clintra_owner`, `clintra_app`, and `clintra_admin_app` passwords,
+and both Laravel `APP_KEY` values outside the server in an offline password
+manager. The physical backup includes PostgreSQL roles and their password
+hashes, but it does not recreate the application environment files on a new
+host. Those files must use the original role passwords and keys after restore.
+Keep the checked-in provisioning scripts and the server configuration values
+with the recovery instructions. Losing the cipher passphrase makes the backups
+unrecoverable. Follow [the fresh-server recovery procedure](../deploy/README.md#recover-onto-a-fresh-ubuntu-2404-server).
+Run `sudo /srv/clintra/current/deploy/restore-rehearsal.sh`
 after any major schema change and inspect its PASS/FAIL log.
 ## Migrations: a separate step, with credentials the running app never sees
 

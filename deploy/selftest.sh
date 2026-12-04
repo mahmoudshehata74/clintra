@@ -33,10 +33,11 @@ check 'ufw permits only SSH and HTTPS/HTTP' bash -c '
 check 'SSH disables passwords and root login' bash -c '
     settings=$(sshd -T)
     grep -qx "passwordauthentication no" <<<"$settings"
+    grep -qx "kbdinteractiveauthentication no" <<<"$settings"
     grep -qx "permitrootlogin no" <<<"$settings"
 '
 for user in clintra-api clintra-admin; do
-    for secret in db-owner b2-key-id b2-app-key pgbackrest-pass api-cli.env; do
+    for secret in db-owner b2-key-id b2-app-key pgbackrest-pass api-cli.env admin-cli.env; do
         # shellcheck disable=SC2016
         check "$user cannot read $secret" bash -c \
             'test -s "$2" && ! sudo -u "$1" head -c 1 "$2" >/dev/null 2>&1' bash "$user" "$SECRETS/$secret"
@@ -47,6 +48,26 @@ for user in clintra-api clintra-admin; do
     # shellcheck disable=SC2016
     check "$user cannot read API CLI cache" bash -c \
         'test -s "$2" && ! sudo -u "$1" head -c 1 "$2" >/dev/null 2>&1' bash "$user" "$BASE/current/api/bootstrap/cache/cli.php"
+done
+for app in api admin; do
+    for process in http cli; do
+        if [[ $process == cli ]]; then user=clintra; else user="clintra-$app"; fi
+        env_file="$SECRETS/$app-$process.env"
+        log_base="$BASE/shared/$app/storage/logs/$process"
+        if grep -qxF "LOG_CHANNEL=daily" "$env_file" &&
+           grep -qxF "LOG_DAILY_DAYS=14" "$env_file" &&
+           grep -qxF "LOG_PATH=$log_base.log" "$env_file"; then
+            # shellcheck disable=SC2016
+            if sudo -u "$user" bash -c 'umask 077; printf "selftest %s\n" "$(date -u +%FT%TZ)" >> "$1"' bash \
+                "$log_base-$(date -u +%F).log"; then
+                echo "PASS $app $process log writable"
+            else
+                echo "FAIL $app $process log writable"; failed=1
+            fi
+        else
+            echo "FAIL $app $process log configuration"; failed=1
+        fi
+    done
 done
 for host in "$APP_HOST" "$API_HOST" "$ADMIN_HOST"; do
     check "certificate $host valid over 14 days" openssl x509 -checkend 1209600 -noout -in "/etc/letsencrypt/live/$host/fullchain.pem"

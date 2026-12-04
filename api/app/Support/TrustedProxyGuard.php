@@ -18,8 +18,7 @@ use Throwable;
  * limits repeated guesses at the *same* code, which a real attacker
  * never repeats).
  *
- * The middleware rejects wildcards. This warning remains defense in depth
- * if the configured value is ever changed back to a literal wildcard.
+ * The middleware rejects wildcards. This warning remains defense in depth.
  */
 class TrustedProxyGuard
 {
@@ -31,7 +30,9 @@ class TrustedProxyGuard
      */
     public static function shouldWarn(string $environment, array|string|null $configuredProxies): bool
     {
-        return $environment === 'production' && $configuredProxies === '*';
+        return $environment === 'production' && (
+            $configuredProxies === '*' || (is_array($configuredProxies) && in_array('*', $configuredProxies, true))
+        );
     }
 
     /**

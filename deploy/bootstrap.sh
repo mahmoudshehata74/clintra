@@ -6,10 +6,27 @@ source "$(dirname "$(realpath "$0")")/lib.sh"
 # shellcheck source=/dev/null
 source /etc/os-release
 [[ $ID == ubuntu && $VERSION_ID == 24.04 ]] || { echo 'Ubuntu 24.04 required' >&2; exit 1; }
+recover=0
+target_time=
+while (( $# )); do
+    case $1 in
+        --recover) recover=1; shift ;;
+        --target) [[ $# -ge 2 ]] || { echo '--target needs a UTC time' >&2; exit 1; }; target_time=$2; shift 2 ;;
+        *) echo "Unknown option: $1" >&2; exit 1 ;;
+    esac
+done
+[[ -z $target_time || $recover == 1 ]] || { echo '--target requires --recover' >&2; exit 1; }
+if [[ -n $target_time ]]; then
+    [[ $target_time =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || {
+        echo '--target must be UTC YYYY-MM-DDTHH:MM:SSZ' >&2; exit 1;
+    }
+    target_time=$(date -u -d "$target_time" '+%Y-%m-%d %H:%M:%S+00') || exit 1
+fi
 load_config
 kit=$(dirname "$(realpath "$0")")
 config_hash=$(sha256sum "$CONFIG" | cut -d' ' -f1)
 if [[ -e /etc/clintra/.bootstrapped ]]; then
+    [[ $recover == 0 ]] || { echo 'Recovery requires a new server without a bootstrap marker' >&2; exit 1; }
     [[ $(cat /etc/clintra/.bootstrapped) == "$config_hash" ]] || {
         echo 'Configuration changed after bootstrap; review and apply it manually' >&2; exit 1;
     }
@@ -99,16 +116,39 @@ secret_once() {
         chmod "$mode" "$path"
     fi
 }
-secret_once "$SECRETS/db-owner" root clintra 640 "$(openssl rand -hex 32)"
-secret_once "$SECRETS/db-app" root clintra 640 "$(openssl rand -hex 32)"
-secret_once "$SECRETS/db-admin" root clintra 640 "$(openssl rand -hex 32)"
-secret_once "$SECRETS/api-key" root clintra 640 "base64:$(openssl rand -base64 32)"
-secret_once "$SECRETS/admin-key" root clintra 640 "base64:$(openssl rand -base64 32)"
-if [[ ! -e $SECRETS/pgbackrest-pass ]]; then
-    passphrase=$(openssl rand -base64 48)
-    secret_once "$SECRETS/pgbackrest-pass" root postgres 640 "$passphrase"
-    printf 'Store this pgBackRest passphrase OFFLINE now; losing it makes backups unrecoverable: %s\n' "$passphrase"
-    unset passphrase
+recover_secret() {
+    local path=$1 owner=$2 group=$3 mode=$4 label=$5 pattern=$6 value
+    read -r -s -p "$label: " value </dev/tty
+    echo
+    [[ -n $value && $value =~ $pattern ]] || { echo "Missing or invalid $label" >&2; exit 1; }
+    if [[ -e $path ]]; then
+        [[ $(cat "$path") == "$value" ]] || { echo "Existing $label differs; refusing recovery" >&2; exit 1; }
+    else
+        secret_once "$path" "$owner" "$group" "$mode" "$value"
+    fi
+    unset value
+}
+if [[ $recover == 1 ]]; then
+    recover_secret "$SECRETS/db-owner" root clintra 640 'Offline clintra_owner password' '^[a-fA-F0-9]{64}$'
+    recover_secret "$SECRETS/db-app" root clintra 640 'Offline clintra_app password' '^[a-fA-F0-9]{64}$'
+    recover_secret "$SECRETS/db-admin" root clintra 640 'Offline clintra_admin_app password' '^[a-fA-F0-9]{64}$'
+    recover_secret "$SECRETS/api-key" root clintra 640 'Offline API APP_KEY' '^base64:[A-Za-z0-9+/]{43}=$'
+    recover_secret "$SECRETS/admin-key" root clintra 640 'Offline panel APP_KEY' '^base64:[A-Za-z0-9+/]{43}=$'
+    recover_secret "$SECRETS/pgbackrest-pass" root postgres 640 'Offline pgBackRest passphrase' '^[A-Za-z0-9+/=]+$'
+    recover_secret "$SECRETS/b2-key-id" root postgres 640 'Backblaze B2 application key ID' '^[A-Za-z0-9]+$'
+    recover_secret "$SECRETS/b2-app-key" root postgres 640 'Backblaze B2 application key' '^[A-Za-z0-9]+$'
+else
+    secret_once "$SECRETS/db-owner" root clintra 640 "$(openssl rand -hex 32)"
+    secret_once "$SECRETS/db-app" root clintra 640 "$(openssl rand -hex 32)"
+    secret_once "$SECRETS/db-admin" root clintra 640 "$(openssl rand -hex 32)"
+    secret_once "$SECRETS/api-key" root clintra 640 "base64:$(openssl rand -base64 32)"
+    secret_once "$SECRETS/admin-key" root clintra 640 "base64:$(openssl rand -base64 32)"
+    if [[ ! -e $SECRETS/pgbackrest-pass ]]; then
+        passphrase=$(openssl rand -base64 48)
+        secret_once "$SECRETS/pgbackrest-pass" root postgres 640 "$passphrase"
+        printf 'Store this pgBackRest passphrase OFFLINE now; losing it makes backups unrecoverable: %s\n' "$passphrase"
+        unset passphrase
+    fi
 fi
 if [[ ! -e $SECRETS/b2-key-id ]]; then
     read -r -s -p 'Backblaze B2 application key ID: ' value </dev/tty
@@ -150,6 +190,8 @@ APP_URL=https://$API_HOST
 APP_LOCALE=ar
 APP_FALLBACK_LOCALE=en
 APP_FAKER_LOCALE=en_US
+LOG_CHANNEL=daily
+LOG_DAILY_DAYS=14
 DB_CONNECTION=pgsql
 DB_HOST=127.0.0.1
 DB_PORT=5432
@@ -159,11 +201,13 @@ DB_PASSWORD=$APP_PASSWORD
 CORS_ALLOWED_ORIGINS=https://$APP_HOST
 TRUSTED_PROXIES=
 SCHEDULER_CONFIGURED=true"
-write_env_once "$SECRETS/api-http.env" clintra-api "$api_common"
+write_env_once "$SECRETS/api-http.env" clintra-api "$api_common
+LOG_PATH=$BASE/shared/api/storage/logs/http.log"
 write_env_once "$SECRETS/api-cli.env" clintra "$api_common
+LOG_PATH=$BASE/shared/api/storage/logs/cli.log
 DB_OWNER_USERNAME=clintra_owner
 DB_OWNER_PASSWORD=$OWNER_PASSWORD"
-write_env_once "$SECRETS/admin-http.env" clintra-admin "APP_ENV=production
+admin_common="APP_ENV=production
 APP_DEBUG=false
 APP_KEY=$ADMIN_KEY
 APP_URL=https://$ADMIN_HOST
@@ -176,7 +220,13 @@ DB_SSLMODE=prefer
 ADMIN_IP_ALLOWLIST=${ADMIN_IP_ALLOWLIST:-}
 ADMIN_TRUSTED_PROXIES=
 SESSION_DRIVER=file
-CACHE_STORE=file"
+CACHE_STORE=file
+LOG_CHANNEL=daily
+LOG_DAILY_DAYS=14"
+write_env_once "$SECRETS/admin-http.env" clintra-admin "$admin_common
+LOG_PATH=$BASE/shared/admin/storage/logs/http.log"
+write_env_once "$SECRETS/admin-cli.env" clintra "$admin_common
+LOG_PATH=$BASE/shared/admin/storage/logs/cli.log"
 
 ram_kb=$(awk '/MemTotal:/ {print $2}' /proc/meminfo)
 shared_mb=$((ram_kb / 1024 / 4))
@@ -184,6 +234,7 @@ effective_mb=$((ram_kb * 3 / 4096))
 work_mb=$((ram_kb / 1024 / 64))
 (( shared_mb >= 128 )) || shared_mb=128
 (( work_mb >= 4 )) || work_mb=4
+if [[ $recover == 0 ]]; then
 sudo -u postgres psql -XAtqc "ALTER SYSTEM SET listen_addresses = 'localhost'"
 sudo -u postgres psql -XAtqc "ALTER SYSTEM SET password_encryption = 'scram-sha-256'"
 sudo -u postgres psql -XAtqc "ALTER SYSTEM SET shared_buffers = '${shared_mb}MB'"
@@ -211,6 +262,7 @@ fi
 [[ $(sudo -u postgres psql -XAtqc "SELECT count(*) FROM pg_roles WHERE rolname = 'clintra_fixtures'") == 0 ]] || {
     echo 'clintra_fixtures exists; refusing production setup' >&2; exit 1;
 }
+fi
 envsubst <"$kit/backup/pgbackrest.conf.template" >/etc/pgbackrest.conf.tmp
 chown root:postgres /etc/pgbackrest.conf.tmp
 chmod 640 /etc/pgbackrest.conf.tmp
@@ -219,11 +271,48 @@ if [[ ! -e /etc/pgbackrest.conf ]] || ! cmp -s /etc/pgbackrest.conf.tmp /etc/pgb
 else
     rm /etc/pgbackrest.conf.tmp
 fi
-if ! sudo -u postgres pgbackrest --stanza=clintra info --output=json |
-    python3 -c 'import json,sys; x=json.load(sys.stdin); sys.exit(not bool(x and x[0].get("status",{}).get("code") == 0))'; then
-    sudo -u postgres pgbackrest --stanza=clintra stanza-create
-fi
-if ! sudo -u postgres pgbackrest --stanza=clintra info --output=json | python3 -c 'import json,sys; sys.exit(not bool(json.load(sys.stdin)[0].get("backup")))'; then
+repo_state=$(repo_backup_state) || {
+    echo 'Cannot inspect B2 repository; refusing bootstrap. For an existing backup use --recover with the original offline secrets.' >&2
+    exit 1
+}
+if [[ $recover == 1 ]]; then
+    [[ $repo_state == backups ]] || { echo 'Recovery requires an existing readable B2 backup' >&2; exit 1; }
+    data_dir=/var/lib/postgresql/16/main
+    [[ $(realpath "$data_dir") == "$data_dir" && -d $data_dir ]] || { echo 'Unexpected PostgreSQL data path' >&2; exit 1; }
+    if systemctl is-active --quiet postgresql; then
+        [[ $(sudo -u postgres psql -XAtqc "SELECT count(*) FROM pg_database WHERE datname = 'clintra'") == 0 ]] || {
+            echo 'Existing clintra database; recovery requires a fresh server' >&2; exit 1;
+        }
+    fi
+    systemctl stop postgresql
+    [[ ! -e $data_dir/postmaster.pid ]] || { echo 'PostgreSQL still has a pid file; refusing restore' >&2; exit 1; }
+    saved_dir="${data_dir}.pre-recovery-$(date -u +%Y%m%dT%H%M%SZ)"
+    [[ ! -e $saved_dir ]] || { echo 'Saved cluster path exists' >&2; exit 1; }
+    mv -- "$data_dir" "$saved_dir"
+    install -d -m 700 -o postgres -g postgres "$data_dir"
+    restore_args=(--stanza=clintra --pg1-path="$data_dir")
+    if [[ -n $target_time ]]; then restore_args+=(--type=time --target="$target_time" --target-action=promote); fi
+    sudo -u postgres pgbackrest "${restore_args[@]}" restore
+    systemctl start postgresql
+    sudo -u postgres pgbackrest --stanza=clintra check
+    for role in owner app admin; do
+        case $role in
+            owner) db_role=clintra_owner; db_password=$OWNER_PASSWORD ;;
+            app) db_role=clintra_app; db_password=$APP_PASSWORD ;;
+            admin) db_role=clintra_admin_app; db_password=$ADMIN_PASSWORD ;;
+        esac
+        PGPASSWORD="$db_password" psql -XAt -h 127.0.0.1 -p 5432 -U "$db_role" -d clintra -c 'SELECT 1' >/dev/null || {
+            echo "Offline password for $db_role does not match restored cluster" >&2; exit 1;
+        }
+    done
+    [[ $(sudo -u postgres psql -XAtqc "SELECT count(*) FROM pg_roles WHERE rolname = 'clintra_fixtures'") == 0 ]] || {
+        echo 'Restored cluster contains clintra_fixtures' >&2; exit 1;
+    }
+else
+    [[ $repo_state != backups ]] || {
+        echo 'B2 already contains backups. Normal bootstrap refuses an existing repository; use --recover with the offline secrets.' >&2; exit 1;
+    }
+    if [[ $repo_state == missing ]]; then sudo -u postgres pgbackrest --stanza=clintra stanza-create; fi
     sudo -u postgres pgbackrest --stanza=clintra --type=full backup
 fi
 
@@ -274,9 +363,15 @@ if [[ $(swapon --show --noheadings | wc -l) == 0 ]]; then
     swapon /swapfile
     grep -q '^/swapfile ' /etc/fstab || printf '/swapfile none swap sw 0 0\n' >>/etc/fstab
 fi
-install -m 644 "$kit/ssh/clintra.conf" /etc/ssh/sshd_config.d/99-clintra.conf
+install -m 644 "$kit/ssh/clintra.conf" /etc/ssh/sshd_config.d/00-clintra.conf
 sshd -t
 systemctl reload ssh
+sshd_settings=$(sshd -T)
+for setting in passwordauthentication kbdinteractiveauthentication permitrootlogin; do
+    grep -qx "$setting no" <<<"$sshd_settings" || {
+        echo "SSH hardening failed: $setting is not disabled" >&2; exit 1;
+    }
+done
 echo 'WARNING: test a second SSH session as clintra before closing this one.'
 
 for unit in "$kit"/systemd/*; do
