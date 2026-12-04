@@ -81,6 +81,17 @@ class Preflight extends Command
         ) === []);
         $this->check('APP_DEBUG false', fn (): bool => config('app.debug') === false);
         $this->check('HTTPS application URL', fn (): bool => $this->httpsOrigin(config('app.url', '')));
+        $this->check('trusted proxies are explicit', function (): bool {
+            foreach (config('deployment.trusted_proxies', []) as $proxy) {
+                $parts = explode('/', $proxy, 2);
+                $maximum = str_contains($parts[0], ':') ? 128 : 32;
+                if (! filter_var($parts[0], FILTER_VALIDATE_IP) || (isset($parts[1]) && (! ctype_digit($parts[1]) || (int) $parts[1] > $maximum))) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
 
         return $this->failed ? self::FAILURE : self::SUCCESS;
     }

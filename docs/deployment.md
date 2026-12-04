@@ -1,5 +1,8 @@
 # Deployment runbook
 
+The chosen production path is the [single Ubuntu 24.04 VPS kit](../deploy/README.md).
+The notes below explain the application contracts behind that kit.
+
 ## 1. Prepare the server
 
 Install PHP 8.3+ with PostgreSQL and required Composer extensions,
@@ -60,11 +63,8 @@ environment so HTTP workers do not inherit the CLI credentials.
 
 ## 5. Configure and verify the scheduler
 
-Install an every-minute host job in the API directory
-
-```cron
-* * * * * cd /srv/clintra/api && php artisan schedule:run >> /var/log/clintra-scheduler.log 2>&1
-```
+Enable `clintra-scheduler.timer`, which runs `schedule:run` every minute as
+`clintra` with the API CLI environment.
 
 Run it under the CLI environment. Laravel invokes
 `clintra:enforce-ready-identity` every minute using `pgsql_owner`.
@@ -84,8 +84,8 @@ scheduler configuration, HTTPS, debug mode, CORS origins, and proof headers.
 
 ## 7. Back up and rehearse a restore
 
-Take a custom-format `pg_dump` before each release and enable the host's
-automated backups. Store the role passwords and `APP_KEY` separately.
+Take a pgBackRest incremental backup before each release and enable the host's
+automated full and differential backups. Store the role passwords and `APP_KEY` separately.
 Restore into an isolated scratch cluster with the production roles, run
 `clintra:preflight` against it, and verify a real scoped read and clinic
 provisioning. Record the restore date, backup ID, and results. The detailed
@@ -95,10 +95,8 @@ backup and retention procedure below applies.
 
 In `web`, install with `pnpm install --frozen-lockfile`. Set
 `VITE_API_BASE_URL=https://api.example.com/api` to the production API
-base URL and run `pnpm run build`. On Vercel set the root directory to
-`web`, the build command to `pnpm run build`, and the output directory
-to `dist`. Set that variable in the Vercel production environment before
-building. Configure the API's CORS origin to the resulting web origin.
+base URL and run `pnpm run build`. The VPS nginx app host serves `web/dist`
+with SPA fallback. Configure the API's CORS origin to that exact HTTPS origin.
 
 ## 9. Provision the first organization and device
 
@@ -123,12 +121,9 @@ sync round trip before reopening traffic.
 
 ## Platform requirements and operational details
 
-Provider-neutral: this describes what any host must provide and which env
-vars to set, not a specific platform's config file. No provider has been
-chosen yet — nothing here is Heroku/Render/Railway/Fly-specific, though
-the "trust every proxy" default in `bootstrap/app.php` (see "HTTPS and
-reverse proxies" below) is written with that class of platform in mind and
-may need narrowing once one is picked.
+The single Ubuntu 24.04 VPS kit is the deployment path. Its nginx instance
+terminates TLS and connects directly to the PHP-FPM pools. PostgreSQL listens
+on localhost only.
 
 ## What the host must provide
 
@@ -348,73 +343,16 @@ never by this API. Setting it here does nothing.
 
 ## HTTPS and reverse proxies
 
-This API is expected to sit behind a TLS-terminating proxy or load
-balancer on every realistic host — it does not terminate TLS itself.
-`bootstrap/app.php` sets `trustProxies(at: '*')`, so `$request->ip()`,
-`$request->isSecure()`, and URL generation all correctly reflect the
-original client via `X-Forwarded-*` headers rather than the proxy's own.
+The VPS nginx instance terminates TLS and talks directly to PHP-FPM. Set
+`TRUSTED_PROXIES` to a comma-separated list of explicit proxy IPs/CIDRs only
+when a separate trusted proxy is introduced. Empty trusts none. `*` is
+rejected. nginx must overwrite or discard client-supplied forwarded headers
+before passing trusted headers to PHP. This protects request IP identity,
+rate limits, scheme detection, and generated URLs.
 
-**Why this matters concretely, not just in principle:** without it,
-`$request->ip()` returns the proxy's address for *every* request. The
-`register` (unauthenticated) rate limiter is IP-keyed
-(`App\Http\Controllers\DeviceRegistrationController`) and the `sync`
-limiter falls back to IP when no bearer token is present
-(`App\Providers\AppServiceProvider`) — both would silently collapse into
-one shared bucket for all traffic through that proxy, rather than one per
-real client, if the proxy weren't trusted.
-
-**`'*'` (trust every hop) is a starting point, not a finished decision —
-narrowing it is a required step before this deployment is complete, not
-a suggestion to consider later.** It's Laravel's own documented default
-for platforms whose edge IPs aren't fixed or published (Heroku, Render,
-Railway, Fly), correct only on the specific assumption that the app
-process is never reachable except through that platform's own front
-door. **The deployment is not done until one of the following is true:**
-either the chosen host publishes a stable proxy IP range and
-`bootstrap/app.php`'s `trustProxies(at: '*')` has been narrowed to it, or
-you have positively confirmed the app process cannot be reached by any
-route that bypasses the platform's proxy (no public IP/port exposed
-directly, no direct internal URL that skips the load balancer). Do not
-ship on the assumption that it's probably fine.
-
-**Why this is worth being this insistent about, concretely, not
-abstractly:** if the app is ever directly reachable, a caller can send
-any `X-Forwarded-For` value it likes on every request. `$request->ip()`
-would then return whatever the caller claims, not their real address —
-and the `register` endpoint's activation-code rate limiter
-(`App\Http\Controllers\DeviceRegistrationController`) originally leaned
-on IP for exactly the half of its protection that mattered against a
-real attacker: its code-keyed half only ever limits repeated guesses at
-the *same* activation code, which nobody actually brute-forcing distinct
-codes would ever do — the IP-keyed half was what actually bounded "try
-many different codes," and forged headers defeated it completely,
-turning every guess into a fresh, unthrottled attempt.
-
-**This is why activation-code protection no longer rests entirely on IP
-identity.** A third layer — org-keyed, resolved from the phone or the
-code itself, never from anything the caller merely claims — now bounds
-"try many different codes against one org" independently of source IP
-(see "Rate limiting" below). Narrowing `trustProxies` is still a
-required step, not optional: a directly-reachable deployment still loses
-the *fast*, IP-keyed defense (5 failures/15 minutes) and falls back to
-the *coarser*, slower org-keyed one (30 failures/24 hours) — real
-degradation, just no longer a total loss of protection.
-`App\Providers\AppServiceProvider`'s `sync` limiter is keyed by bearer
-token, not IP, so it was never affected by this specific attack —
-confirm that stays true if that limiter is ever changed.
-
-**Not silent, but not a hard failure either.**
-`App\Support\TrustedProxyGuard`, called from `AppServiceProvider::boot()`,
-logs a warning (at most once a day, never blocking a request or boot
-itself) whenever `APP_ENV=production` and the trusted-proxy setting is
-still the literal `'*'` — a deliberate diagnostic, not a gate, since this
-must never be the reason a running clinic goes down. Seeing that warning
-in production logs means this step was never completed; **its absence is
-not proof it was** — the guard only fires when the setting is exactly
-`'*'`, not when it's narrowed to a wrong-but-specific range, so an
-operator's own confirmation is still what actually closes this out, not
-the log staying quiet.
-
+The preflight check rejects wildcard and malformed proxy entries. A future
+external load balancer requires an explicit range and an operator review of
+its forwarding behavior.
 ## Rate limiting
 
 - **`POST /api/devices/register`** (no auth — the phone + activation code

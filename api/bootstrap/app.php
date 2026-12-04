@@ -3,11 +3,13 @@
 use App\Http\Middleware\ApplyMembership;
 use App\Http\Middleware\RequireDeviceProofWhenBound;
 use App\Http\Middleware\RequirePersonProof;
+use App\Http\Middleware\TrustApiProxies;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -28,24 +30,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'person' => RequirePersonProof::class,
         ]);
 
-        // Every deployment target this app is likely to run behind (a
-        // PaaS load balancer, a CDN/edge proxy) terminates TLS and forwards
-        // the original client's IP/scheme via X-Forwarded-*, never
-        // reaching this app directly. Without trusting the proxy,
-        // $request->ip() returns the *proxy's* address for every request —
-        // silently turning the sync rate limiter's per-token keying into a
-        // false sense of isolation for anything that ever falls back to
-        // IP (App\Providers\AppServiceProvider), and $request->isSecure()
-        // would misreport the scheme. '*' (trust every proxy in the chain)
-        // is Laravel's own documented default for platforms whose edge IPs
-        // aren't fixed or published (Heroku, Render, Railway, Fly) — safe
-        // specifically because the app process is never meant to be
-        // reachable except through that platform's own front door. This is
-        // a decision to revisit, not a fact: once a specific host is
-        // chosen, narrow this to that provider's actual proxy IP range if
-        // it publishes one — see docs/deployment.md's "HTTPS and reverse
-        // proxies".
-        $middleware->trustProxies(at: '*');
+        // Only explicit IPs/CIDRs in TRUSTED_PROXIES may supply forwarded
+        // client identity. Empty means trust none; wildcards fail closed.
+        $middleware->replace(TrustProxies::class, TrustApiProxies::class);
 
         // A device audit row is stored as the device wrote it: its records'
         // strings keep their spaces and an empty string stays "" (both

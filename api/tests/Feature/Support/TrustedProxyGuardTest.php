@@ -16,12 +16,8 @@ test('warns only for the exact combination: production environment and a literal
 });
 
 test('currentlyConfiguredProxies() reflects what bootstrap/app.php actually configured — proof the guard is not reading a stale assumption', function () {
-    // bootstrap/app.php calls trustProxies(at: '*') unconditionally, for
-    // every environment (Laravel's TrustProxies::at() has no environment
-    // gate of its own) — so this is true here in the test environment
-    // too, which is exactly what makes this a check on the real wiring,
-    // not a mock of it.
-    expect(TrustedProxyGuard::currentlyConfiguredProxies())->toBe('*');
+    config(['deployment.trusted_proxies' => ['192.0.2.8']]);
+    expect(TrustedProxyGuard::currentlyConfiguredProxies())->toBe(['192.0.2.8']);
 });
 
 test('warnIfNeeded() stays quiet in the real test environment (APP_ENV=testing, never production)', function () {
