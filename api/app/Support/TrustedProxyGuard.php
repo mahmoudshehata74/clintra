@@ -2,17 +2,13 @@
 
 namespace App\Support;
 
-use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
-use ReflectionClass;
 use Throwable;
 
 /**
- * bootstrap/app.php configures `trustProxies(at: '*')` — trust every hop,
- * the standard choice for a platform whose edge IPs aren't fixed or
- * published (see that file's own comment). If this app is ever directly
- * reachable — not exclusively through that platform's own proxy — a
+ * A wildcard trusted-proxy setting would allow a directly reachable
+ * caller to forge X-Forwarded-For. If this app is directly reachable, a
  * caller can forge X-Forwarded-For and get a fresh identity on every
  * request, which specifically defeats the IP-keyed half of the
  * activation-code rate limiter
@@ -22,10 +18,7 @@ use Throwable;
  * limits repeated guesses at the *same* code, which a real attacker
  * never repeats).
  *
- * This never fails the request or blocks boot — a diagnostic warning
- * logged at most once a day, not a gate. See docs/deployment.md's
- * "HTTPS and reverse proxies" for the actual required action (narrow the
- * trusted range, or confirm direct reachability is impossible).
+ * The middleware rejects wildcards. This warning remains defense in depth.
  */
 class TrustedProxyGuard
 {
@@ -37,27 +30,17 @@ class TrustedProxyGuard
      */
     public static function shouldWarn(string $environment, array|string|null $configuredProxies): bool
     {
-        return $environment === 'production' && $configuredProxies === '*';
+        return $environment === 'production' && (
+            $configuredProxies === '*' || (is_array($configuredProxies) && in_array('*', $configuredProxies, true))
+        );
     }
 
     /**
-     * Reads TrustProxies' own configured value via reflection — there is
-     * no public accessor for it (`Illuminate\Http\Middleware\TrustProxies::at()`
-     * only ever writes). Returns null on any failure (a future Laravel
-     * upgrade renaming the property, for instance) rather than throwing:
-     * a diagnostic guard that can't determine the state should stay
-     * silent, never break boot over its own uncertainty.
+     * Read the same cached configuration that the request middleware uses.
      */
     public static function currentlyConfiguredProxies(): array|string|null
     {
-        try {
-            $property = (new ReflectionClass(TrustProxies::class))->getProperty('alwaysTrustProxies');
-            $property->setAccessible(true);
-
-            return $property->getValue();
-        } catch (Throwable) {
-            return null;
-        }
+        return config('deployment.trusted_proxies', []);
     }
 
     /**

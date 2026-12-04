@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Clintra pgBackRest daily
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+Persistent=true
+Unit=pgbackrest-check.service
+
+[Install]
+WantedBy=timers.target

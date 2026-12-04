@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\TrustedProxyConfiguration;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -81,6 +82,7 @@ class Preflight extends Command
         ) === []);
         $this->check('APP_DEBUG false', fn (): bool => config('app.debug') === false);
         $this->check('HTTPS application URL', fn (): bool => $this->httpsOrigin(config('app.url', '')));
+        $this->check('trusted proxies are explicit', fn (): bool => TrustedProxyConfiguration::isExplicit(config('deployment.trusted_proxies', [])));
 
         return $this->failed ? self::FAILURE : self::SUCCESS;
     }

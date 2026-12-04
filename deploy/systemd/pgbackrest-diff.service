@@ -1,0 +1,9 @@
+[Unit]
+Description=Clintra daily differential backup
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=postgres
+Group=postgres
+ExecStart=/usr/bin/pgbackrest --stanza=clintra --type=diff backup

@@ -1,0 +1,10 @@
+[Unit]
+Description=Clintra full backup every Friday at 01:00 UTC
+
+[Timer]
+OnCalendar=Fri *-*-* 01:00:00 UTC
+Persistent=true
+Unit=pgbackrest-full.service
+
+[Install]
+WantedBy=timers.target

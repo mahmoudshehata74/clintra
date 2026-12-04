@@ -50,7 +50,7 @@ test('preflight inspects the test database read-only and reports the production 
         $output = readOnlyPreflightOutput();
         foreach (['app connection uses clintra_app', 'tenant tables FORCE RLS', 'migrations up to date',
             'scheduler configured', 'CORS origins configured', 'APP_DEBUG false', 'HTTPS application URL',
-            'identity CORS headers configured'] as $check) {
+            'identity CORS headers configured', 'trusted proxies are explicit'] as $check) {
             expect($output)->toContain('PASS '.$check);
         }
         foreach (['clintra_owner', 'clintra_app', 'clintra_rls', 'clintra_provision', 'clintra_mint', 'clintra_register', 'clintra_staff', 'clintra_auth'] as $role) {
@@ -58,6 +58,12 @@ test('preflight inspects the test database read-only and reports the production 
         }
         expect($output)->toContain('FAIL clintra_fixtures absent');
     });
+});
+
+test('preflight rejects wildcard trusted proxies', function () {
+    config(['deployment.trusted_proxies' => ['*']]);
+    expect(Artisan::call('clintra:preflight'))->toBe(1);
+    expect(Artisan::output())->toContain('FAIL trusted proxies are explicit');
 });
 
 test('preflight refuses an extra migration record without a file', function () {

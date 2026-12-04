@@ -29,6 +29,7 @@ function attemptRegistrationWithFakeSource(array $fixture, string $fakeIp): Test
 }
 
 beforeEach(function () {
+    config(['deployment.trusted_proxies' => ['127.0.0.1']]);
     RateLimiter::clear('device-register:ip:127.0.0.1');
 });
 
@@ -54,8 +55,7 @@ test('the org limit trips after 30 failed attempts, each from a different (forge
         $response->assertStatus(401);
     }
 
-    // The 31st, from yet another fresh IP — trustProxies(at: '*') means
-    // this header is trusted exactly as a real forwarded client would be,
+    // The 31st, from yet another fresh IP through the explicitly trusted test proxy,
     // proving the org layer isn't relying on IP identity at all.
     $response = attemptRegistrationWithFakeSource($fixture, '10.0.0.99');
 

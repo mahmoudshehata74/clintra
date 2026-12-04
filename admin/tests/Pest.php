@@ -16,6 +16,10 @@ function panelOtp(array $fixture, int $offset = 0): string
 {
     return panelFixtureCommand('otp', $fixture['id'], (string) $offset)['otp'];
 }
+function panelOtpAt(array $fixture, int $step): string
+{
+    return panelFixtureCommand('otp-at', $fixture['id'], (string) $step)['otp'];
+}
 
 function logPresentationDocument($response): DOMXPath
 {

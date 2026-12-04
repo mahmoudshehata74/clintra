@@ -1,0 +1,6 @@
+[sshd]
+enabled = true
+backend = systemd
+port = ssh
+maxretry = 5
+bantime = 1h

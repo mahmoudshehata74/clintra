@@ -4,8 +4,9 @@ use App\Support\TrustedProxyGuard;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
-test('warns only for the exact combination: production environment and a literal wildcard', function () {
+test('warns only for production with a wildcard, including the configured array form', function () {
     expect(TrustedProxyGuard::shouldWarn('production', '*'))->toBeTrue();
+    expect(TrustedProxyGuard::shouldWarn('production', ['192.0.2.8', '*']))->toBeTrue();
 
     expect(TrustedProxyGuard::shouldWarn('local', '*'))->toBeFalse();
     expect(TrustedProxyGuard::shouldWarn('testing', '*'))->toBeFalse();
@@ -16,12 +17,8 @@ test('warns only for the exact combination: production environment and a literal
 });
 
 test('currentlyConfiguredProxies() reflects what bootstrap/app.php actually configured — proof the guard is not reading a stale assumption', function () {
-    // bootstrap/app.php calls trustProxies(at: '*') unconditionally, for
-    // every environment (Laravel's TrustProxies::at() has no environment
-    // gate of its own) — so this is true here in the test environment
-    // too, which is exactly what makes this a check on the real wiring,
-    // not a mock of it.
-    expect(TrustedProxyGuard::currentlyConfiguredProxies())->toBe('*');
+    config(['deployment.trusted_proxies' => ['192.0.2.8']]);
+    expect(TrustedProxyGuard::currentlyConfiguredProxies())->toBe(['192.0.2.8']);
 });
 
 test('warnIfNeeded() stays quiet in the real test environment (APP_ENV=testing, never production)', function () {
@@ -33,11 +30,11 @@ test('warnIfNeeded() stays quiet in the real test environment (APP_ENV=testing, 
     Log::shouldNotHaveReceived('warning');
 });
 
-test('warnIfNeeded() actually logs when forced into the true-condition path (production + wildcard)', function () {
+test('warnIfNeeded() logs for the configured production wildcard array', function () {
     Cache::forget('trusted-proxy-guard:wildcard-warning-logged');
     Log::spy();
 
-    TrustedProxyGuard::warnIfNeeded('production', '*');
+    TrustedProxyGuard::warnIfNeeded('production', ['*']);
 
     Log::shouldHaveReceived('warning')->once();
 });

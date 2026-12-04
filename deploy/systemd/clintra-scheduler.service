@@ -1,0 +1,14 @@
+[Unit]
+Description=Clintra Laravel scheduler
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=clintra
+Group=clintra
+WorkingDirectory=/srv/clintra/current/api
+EnvironmentFile=/etc/clintra/secrets/api-cli.env
+Environment=APP_CONFIG_CACHE=/srv/clintra/current/api/bootstrap/cache/cli.php
+Environment=APP_ROUTES_CACHE=/srv/clintra/current/api/bootstrap/cache/cli-routes.php
+Environment=VIEW_COMPILED_PATH=/srv/clintra/current/api/bootstrap/cache/views-cli
+ExecStart=/usr/bin/php artisan schedule:run

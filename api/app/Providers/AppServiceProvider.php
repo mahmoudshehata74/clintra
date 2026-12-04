@@ -71,10 +71,8 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinutes(15, 30)->by('auth:'.($request->bearerToken() ?? $request->ip()));
         });
 
-        // See App\Support\TrustedProxyGuard's own doc comment — a
-        // once-a-day diagnostic warning, never a failure, if this app is
-        // running in production with bootstrap/app.php's trustProxies
-        // still set to '*'.
+        // Defense-in-depth warning if a future configuration reintroduces
+        // a wildcard trusted proxy. TrustApiProxies rejects it on requests.
         TrustedProxyGuard::warnIfNeeded();
     }
 }

@@ -1,0 +1,8 @@
+[Unit]
+Description=Clintra isolated restore rehearsal
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/srv/clintra/current/deploy/restore-rehearsal.sh
