@@ -74,22 +74,40 @@ ln -s "$SECRETS/admin-http.env" "$release/admin/.env"
 chgrp clintra-api "$release/api/bootstrap/cache"
 chgrp clintra-admin "$release/admin/bootstrap/cache"
 chmod 2770 "$release/api/bootstrap/cache" "$release/admin/bootstrap/cache"
+mkdir -p "$release/api/bootstrap/cache/views-cli"
+chmod 700 "$release/api/bootstrap/cache/views-cli"
+for app in api admin; do
+    mkdir -p "$release/$app/bootstrap/cache/views-http"
+    chgrp "clintra-$app" "$release/$app/bootstrap/cache/views-http"
+    chmod 2770 "$release/$app/bootstrap/cache/views-http"
+done
 
 sudo -u postgres pgbackrest --stanza=clintra --type=incr backup
 api_cli "$release" migrate --database=pgsql_owner --force
 api_cli "$release" config:cache
 chmod 600 "$release/api/bootstrap/cache/cli.php"
+api_cli "$release" route:cache
+api_cli "$release" view:cache
 for app in api admin; do
     user="clintra-$app"
+    # shellcheck disable=SC2016
+    env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/home/clintra \
+        APP_CONFIG_CACHE="$release/$app/bootstrap/cache/http.php" \
+        APP_ROUTES_CACHE="$release/$app/bootstrap/cache/http-routes.php" \
+        VIEW_COMPILED_PATH="$release/$app/bootstrap/cache/views-http" \
+        bash -c 'umask 077; cd "$1"; exec php artisan config:cache' bash "$release/$app"
+    chmod 640 "$release/$app/bootstrap/cache/http.php"
     sudo -u "$user" env APP_CONFIG_CACHE="$release/$app/bootstrap/cache/http.php" \
-        php "$release/$app/artisan" config:cache
-    sudo -u "$user" env APP_CONFIG_CACHE="$release/$app/bootstrap/cache/http.php" \
+        APP_ROUTES_CACHE="$release/$app/bootstrap/cache/http-routes.php" \
+        VIEW_COMPILED_PATH="$release/$app/bootstrap/cache/views-http" \
         php "$release/$app/artisan" route:cache
     sudo -u "$user" env APP_CONFIG_CACHE="$release/$app/bootstrap/cache/http.php" \
+        APP_ROUTES_CACHE="$release/$app/bootstrap/cache/http-routes.php" \
+        VIEW_COMPILED_PATH="$release/$app/bootstrap/cache/views-http" \
         php "$release/$app/artisan" view:cache
-    chmod 640 "$release/$app/bootstrap/cache/http.php"
 done
 (cd "$release/admin" && APP_CONFIG_CACHE="$release/admin/bootstrap/cache/http.php" php artisan filament:assets)
+sudo -u postgres pgbackrest --stanza=clintra --type=incr backup
 
 old=$(readlink -f "$BASE/current" 2>/dev/null || true)
 ln -s "$release" "$BASE/.current-next"

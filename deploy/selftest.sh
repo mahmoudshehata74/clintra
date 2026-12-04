@@ -39,8 +39,14 @@ for user in clintra-api clintra-admin; do
     for secret in db-owner b2-key-id b2-app-key pgbackrest-pass api-cli.env; do
         # shellcheck disable=SC2016
         check "$user cannot read $secret" bash -c \
-            '! sudo -u "$1" head -c 1 "$2" >/dev/null 2>&1' bash "$user" "$SECRETS/$secret"
+            'test -s "$2" && ! sudo -u "$1" head -c 1 "$2" >/dev/null 2>&1' bash "$user" "$SECRETS/$secret"
     done
+    # shellcheck disable=SC2016
+    check "$user cannot read pgBackRest configuration" bash -c \
+        'test -s /etc/pgbackrest.conf && ! sudo -u "$1" head -c 1 /etc/pgbackrest.conf >/dev/null 2>&1' bash "$user"
+    # shellcheck disable=SC2016
+    check "$user cannot read API CLI cache" bash -c \
+        'test -s "$2" && ! sudo -u "$1" head -c 1 "$2" >/dev/null 2>&1' bash "$user" "$BASE/current/api/bootstrap/cache/cli.php"
 done
 for host in "$APP_HOST" "$API_HOST" "$ADMIN_HOST"; do
     check "certificate $host valid over 14 days" openssl x509 -checkend 1209600 -noout -in "/etc/letsencrypt/live/$host/fullchain.pem"

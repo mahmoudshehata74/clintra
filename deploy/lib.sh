@@ -40,7 +40,9 @@ api_cli() {
     # shellcheck disable=SC2016
     "${runner[@]}" env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/home/clintra \
         APP_CONFIG_CACHE="$release/api/bootstrap/cache/cli.php" \
-        bash -c 'set -a; source /etc/clintra/secrets/api-cli.env; set +a; cd "$1/api"; shift; exec php artisan "$@"' bash "$release" "$@"
+        APP_ROUTES_CACHE="$release/api/bootstrap/cache/cli-routes.php" \
+        VIEW_COMPILED_PATH="$release/api/bootstrap/cache/views-cli" \
+        bash -c 'umask 077; set -a; source /etc/clintra/secrets/api-cli.env; set +a; cd "$1/api"; shift; exec php artisan "$@"' bash "$release" "$@"
 }
 
 latest_backup_age_hours() {

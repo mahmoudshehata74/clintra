@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DeviceAuditController;
 use App\Http\Controllers\DeviceRegistrationController;
+use App\Http\Controllers\DeploymentProbeController;
 use App\Http\Controllers\IdentityRolloutController;
 use App\Http\Controllers\InitialOwnerPinController;
 use App\Http\Controllers\StaffController;
@@ -11,8 +12,6 @@ use App\Http\Controllers\SupportController;
 use App\Http\Controllers\SyncBootstrapController;
 use App\Http\Controllers\SyncPullController;
 use App\Http\Controllers\SyncPushController;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 // No auth middleware: this endpoint IS how a device gets its first
@@ -79,19 +78,9 @@ Route::middleware(['membership', 'throttle:auth'])->post('/auth/initial-pin', [I
 Route::middleware(['membership', 'throttle:sync'])->post('/audit/push', [DeviceAuditController::class, 'push']);
 Route::middleware(['membership', 'throttle:sync'])->get('/audit/pull', [DeviceAuditController::class, 'pull']);
 
-Route::get('/health', function () {
-    $composer = json_decode(file_get_contents(base_path('composer.json')), true);
+Route::get('/health', [DeploymentProbeController::class, 'health']);
 
-    return response()->json([
-        'status' => 'ok',
-        'time' => now('UTC')->toIso8601String(),
-        'version' => $composer['version'] ?? 'unknown',
-    ]);
-});
-
-Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
+Route::get('/user', [DeploymentProbeController::class, 'user'])->middleware('auth:sanctum');
 
 // Verification-only route for the RLS isolation model (see
 // api/docs/rls.md). Not a real entity endpoint — it exists so a human (or
@@ -99,12 +88,4 @@ Route::get('/user', function (Request $request) {
 // and current_setting('app.membership_id') round-trip correctly, and that
 // a real RLS-scoped read through this connection sees only the caller's
 // own org, end to end over HTTP.
-Route::middleware('membership')->get('/isolation-probe', function () {
-    $seen = DB::selectOne("SELECT current_setting('app.membership_id', true) AS membership_id");
-    $visibleOrgIds = DB::table('organizations')->pluck('id');
-
-    return response()->json([
-        'membership_id' => $seen->membership_id,
-        'visible_organization_ids' => $visibleOrgIds,
-    ]);
-});
+Route::middleware('membership')->get('/isolation-probe', [DeploymentProbeController::class, 'isolationProbe']);

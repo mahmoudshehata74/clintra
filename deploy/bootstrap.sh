@@ -27,15 +27,18 @@ if [[ ! -e /opt/clintra/deploy/lib.sh ]]; then
 fi
 
 if ! id clintra >/dev/null 2>&1; then
-    useradd --create-home --shell /bin/bash clintra
+    getent group clintra >/dev/null || groupadd clintra
+    useradd --create-home --gid clintra --shell /bin/bash clintra
     echo 'Set the clintra sudo password:'
     passwd clintra
 fi
 for user in clintra-api clintra-admin; do
+    getent group "$user" >/dev/null || groupadd --system "$user"
     if ! id "$user" >/dev/null 2>&1; then
-        useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
+        useradd --system --gid "$user" --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
     fi
 done
+getent group sudo >/dev/null || groupadd sudo
 usermod -aG sudo,clintra-api,clintra-admin clintra
 install -d -m 700 -o clintra -g clintra /home/clintra/.ssh
 if [[ ! -s /home/clintra/.ssh/authorized_keys ]]; then
@@ -51,7 +54,7 @@ apt-get install -y ca-certificates curl gnupg lsb-release openssl gettext-base p
     postgresql-16 postgresql-client-16 php8.3-fpm php8.3-cli php8.3-pgsql \
     php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-intl php8.3-bcmath \
     php8.3-gd php8.3-readline nginx certbot python3-certbot-nginx pgbackrest \
-    composer git ufw unattended-upgrades fail2ban
+    composer git sudo ufw unattended-upgrades fail2ban
 if ! command -v node >/dev/null || [[ $(node --version) != v22.* ]]; then
     curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key |
         gpg --dearmor -o /usr/share/keyrings/nodesource.gpg
@@ -75,7 +78,7 @@ for app in api admin; do
     done
 done
 chown clintra:clintra "$BASE" "$BASE/releases"
-install -d -m 750 -o root -g root /etc/clintra
+install -d -m 755 -o root -g root /etc/clintra
 install -d -m 751 -o root -g root "$SECRETS"
 install -d -m 750 -o postgres -g postgres /var/log/pgbackrest
 install -d -m 750 -o root -g root /var/log/clintra

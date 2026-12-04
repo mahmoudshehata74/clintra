@@ -11,7 +11,7 @@ pools. PostgreSQL 16 binds to localhost. The server clock stays in UTC.
    bucket's S3 endpoint and region in the config.
 2. Copy `deploy/config.example` to `/etc/clintra/clintra.conf` as root,
    set its values, and use mode `0644`. Keep all actual secrets out of git.
-3. Run `sudo bash deploy/bootstrap.sh` from a checkout. The script checks
+3. Run `bash deploy/bootstrap.sh` as root from a checkout. The script checks
    Ubuntu and root, creates accounts, installs packages, provisions the
    production roles, configures pgBackRest, makes the first full backup,
    obtains TLS certificates, and enables timers. It prompts without echo for
@@ -34,7 +34,7 @@ requires immediate rollback or correction.
 
 Run `deploy.sh <git-ref>` as `clintra` for a new release. It installs
 locked dependencies, builds the web client against `https://API_HOST/api`,
-takes an incremental backup, runs plain owner migrations, creates separate
+takes an incremental backup before migrations and another after them, runs plain owner migrations, creates separate
 HTTP and CLI configuration caches, and switches `current` atomically. The
 five newest release directories are retained. Run `deploy.sh --rollback`
 as `clintra` to switch back to `previous`; it does not reverse database
@@ -46,7 +46,8 @@ The API CLI environment is `/etc/clintra/secrets/api-cli.env`, readable
 only by root and `clintra`. The two HTTP environments hold only their
 respective app credentials and keys. FPM workers cannot read the owner
 password, B2 keys, or pgBackRest passphrase. Each process uses its own
-`APP_CONFIG_CACHE` path; the CLI cache is mode `0600`.
+configuration, route, and view cache paths; the CLI configuration cache is
+mode `0600`.
 
 ## Backups and recovery
 

@@ -4,7 +4,7 @@
 
 وجّه أسماء `app` و`api` و`admin` إلى الخادم. أنشئ حاوية B2 خاصة ومفتاح تطبيق
 محدود الصلاحيات. انسخ `deploy/config.example` إلى
-`/etc/clintra/clintra.conf` وعدّل القيم، ثم شغّل `sudo bash deploy/bootstrap.sh`
+`/etc/clintra/clintra.conf` وعدّل القيم، ثم شغّل `bash deploy/bootstrap.sh`
 بحساب `root`. سجّل عبارة تشفير النسخ الاحتياطية التي تظهر مرة واحدة في مدير
 كلمات المرور خارج الخادم. افتح جلسة SSH ثانية بحساب `clintra` وتحقق من دخولك
 وصلاحية `sudo` قبل إغلاق الجلسة الأولى.

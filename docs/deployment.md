@@ -112,13 +112,11 @@ guides staff and device setup before activation.
 
 ## 10. Roll back a release
 
-Retain the previous API release and web deployment IDs. Restore those
-application artifacts first when their schema compatibility permits.
-Review each migration's `down()` before planning a database rollback,
-pause writes, and take a fresh backup. Destructive restores and schema
-rollbacks require the operational approval appropriate to the live
-database. Verify the restored application with preflight and a scoped
-sync round trip before reopening traffic.
+Run `deploy.sh --rollback` as `clintra` to switch to the previous release.
+This changes the API, panel, and web artifacts together without changing
+the database. Every migration must stay backward-compatible with that
+previous release. The rollback command runs preflight; also verify a
+scoped sync round trip before reopening traffic.
 
 ## Platform requirements and operational details
 
