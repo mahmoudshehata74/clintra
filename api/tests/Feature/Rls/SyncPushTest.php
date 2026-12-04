@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Str;
 use App\Models\Device;
+use App\Http\Requests\PushSyncOpsRequest;
 
 /**
  * POST /api/sync/push — see App\Http\Controllers\SyncPushController and
@@ -41,6 +42,25 @@ function patientOp(string $orgId, array $overrides = []): array
 
     return $op;
 }
+
+test('sync push accepts 500 operations and rejects 501 before applying any', function () {
+    $credential = makeAuthenticatedDevice();
+    $ops = array_map(fn () => patientOp($credential['orgId']), range(1, PushSyncOpsRequest::MAX_OPS));
+
+    pushOps($credential['token'], $ops)->assertOk()->assertJsonCount(PushSyncOpsRequest::MAX_OPS, 'results');
+    expect($this->fx()->table('patients')->whereIn('id', array_column($ops, 'entity_id'))->count())
+        ->toBe(PushSyncOpsRequest::MAX_OPS);
+
+    $overLimit = array_map(fn () => patientOp($credential['orgId']), range(1, PushSyncOpsRequest::MAX_OPS + 1));
+    pushOps($credential['token'], $overLimit)->assertUnprocessable()
+        ->assertJsonPath('errors.ops.0', 'A sync push may contain at most 500 operations.');
+    expect($this->fx()->table('patients')->whereIn('id', array_column($overLimit, 'entity_id'))->count())->toBe(0);
+    expect($this->fx()->table('sync_ledger')->whereIn('op_id', array_column($overLimit, 'op_id'))->count())->toBe(0);
+    $ids = array_column($ops, 'entity_id');
+    $this->fx()->table('audit_log')->whereIn('entity_id', $ids)->delete();
+    $this->fx()->table('sync_ledger')->whereIn('op_id', array_column($ops, 'op_id'))->delete();
+    $this->fx()->table('patients')->whereIn('id', $ids)->delete();
+});
 
 /**
  * @return array{op_id: string, entity: string, entity_id: string, action: string, payload: ?array, created_at: string}

@@ -6,11 +6,12 @@ import { MUTATION_EVENT_NAME } from "../db/mutate";
 import { AuditAction, type SyncOp } from "../db/types";
 import { rebaseUnsent } from "./baseRevChain";
 import { prepareIdentityOps } from "./sealer";
+import { pushOpsBody } from "./httpTransport";
 import { applyPulledRow, familyTables, foldChildOpsOfRejectedCreate } from "./pullCollisions";
 import { backOffGroup, GROUP_REJECTED_REASON, recordRefusedGroup } from "./syncGroups";
 import { CorrectionReason, settleRefusedLateEdit } from "./correctionReview";
 import { pruneRemoteAuditRows, runAuditPull, runAuditPush, type AuditSyncOutcome } from "./auditSync";
-import { hasAuditEndpoints, SyncAuthError, type PulledChange, type PullSinceResult, type SyncTransport } from "./transport";
+import { hasAuditEndpoints, SyncAuthError, type PulledChange, type PullSinceResult, type PushOpResult, type SyncTransport } from "./transport";
 import { SyncOrganizationSuspendedError } from "./transport";
 import { isOrganizationSuspended, setOrganizationSuspended } from "./organizationSuspension";
 import { setCodeNotices } from "./codeNotices";
@@ -18,6 +19,28 @@ import { setSupportSessions } from "./supportSessions";
 import { isSupportMode } from "../auth/supportMode";
 
 const DEFAULT_INTERVAL_MS = 10_000;
+export const MAX_PUSH_OPS = 200;
+export const MAX_PUSH_BYTES = 2 * 1024 * 1024;
+
+/** Take whole consecutive groups. One oversized group or op travels alone. */
+function firstPushBatch(ops: readonly SyncOp[]): SyncOp[] {
+  const batch: SyncOp[] = [];
+  const encoder = new TextEncoder();
+  const emptyBytes = encoder.encode(pushOpsBody([])).byteLength;
+  let bytes = emptyBytes;
+  for (let index = 0; index < ops.length;) {
+    const groupId = ops[index].group_id;
+    let end = index + 1;
+    while (groupId !== undefined && end < ops.length && ops[end].group_id === groupId) end++;
+    const run = ops.slice(index, end);
+    const nextBytes = bytes + encoder.encode(pushOpsBody(run)).byteLength - emptyBytes + (batch.length ? 1 : 0);
+    if (batch.length && (batch.length + run.length > MAX_PUSH_OPS || nextBytes > MAX_PUSH_BYTES)) break;
+    batch.push(...run);
+    bytes = nextBytes;
+    index = end;
+  }
+  return batch;
+}
 
 /**
  * Resolves a sync_ops/pulled-change "entity" string to its Dexie table by
@@ -186,25 +209,65 @@ export async function runSyncCycle(db: ClintraDatabase, transport: SyncTransport
     return;
   }
 
-  let results;
-  try {
-    const sealed = await prepareIdentityOps(db, getDeviceId(), allOps.filter((op) => op.synced_at === null), toSend);
-    if (sealed.length === 0) return;
-    results = await transport.pushOps(sealed);
-    recordTransportSuccess();
-  } catch (error) {
-    if (error instanceof SyncOrganizationSuspendedError) {
-      setOrganizationSuspended(true);
+  let remaining = toSend;
+  const blockedEntities = new Set<string>();
+  const blockedGroups = new Set<string>();
+  while (remaining.length > 0) {
+    let batch: SyncOp[];
+    let results: PushOpResult[];
+    let storedBatch: SyncOp[];
+    try {
+      // The sealer needs every unsent op, including ones held by backoff or review.
+      // Read again after each result so the next batch sees rebased revisions.
+      const currentOps = await db.sync_ops.toArray();
+      const currentById = new Map(currentOps.map((op) => [op.op_id, op]));
+      const sendable = remaining.map((op) => currentById.get(op.op_id)).filter((op): op is SyncOp => op !== undefined);
+      const sealed = await prepareIdentityOps(db, getDeviceId(), currentOps.filter((op) => op.synced_at === null), sendable);
+      if (sealed.length === 0) return;
+      batch = firstPushBatch(sealed);
+      storedBatch = batch.map((op) => currentById.get(op.op_id) ?? op);
+      results = await transport.pushOps(batch);
+      recordTransportSuccess();
+    } catch (error) {
+      if (error instanceof SyncOrganizationSuspendedError) {
+        setOrganizationSuspended(true);
+        return;
+      }
+      if (error instanceof SyncAuthError) {
+        notifySyncAuthError();
+        return;
+      }
+      recordTransportFailure();
       return;
     }
-    if (error instanceof SyncAuthError) {
-      notifySyncAuthError();
-      return;
-    }
-    recordTransportFailure();
-    return;
-  }
 
+    await applyPushResults(db, storedBatch, results);
+    const sentIds = new Set(batch.map((op) => op.op_id));
+    for (const result of results) {
+      if (result.status !== "failed" && result.status !== "rejected" && result.status !== "blocked") continue;
+      const op = batch.find((candidate) => candidate.op_id === result.op_id);
+      if (!op) continue;
+      blockedEntities.add(op.entity_id);
+      if (op.group_id !== undefined) blockedGroups.add(op.group_id);
+    }
+    // A blocked member holds its entire group, including members on other rows.
+    let changed: boolean;
+    do {
+      changed = false;
+      for (const op of remaining) {
+        if (op.group_id !== undefined && blockedEntities.has(op.entity_id) && !blockedGroups.has(op.group_id)) {
+          blockedGroups.add(op.group_id);
+          changed = true;
+        }
+      }
+    } while (changed);
+    remaining = remaining.filter((op) => !sentIds.has(op.op_id)
+      && !blockedEntities.has(op.entity_id)
+      && (op.group_id === undefined || !blockedGroups.has(op.group_id)));
+  }
+}
+
+async function applyPushResults(db: ClintraDatabase, toSend: readonly SyncOp[], results: readonly PushOpResult[]): Promise<void> {
   const now = new Date().toISOString();
 
   for (const result of results) {

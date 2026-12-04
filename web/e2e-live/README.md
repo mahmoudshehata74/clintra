@@ -16,6 +16,8 @@ path the ordinary e2e suite never takes (it runs on the in-browser
    letter.
 3. Once A's first pull has landed, A goes offline, books three patients and takes a payment, comes back:
    B shows each booking once and the payment once.
+   A separate backlog of 230 patient creates crosses the 200-op push limit,
+   reaches the real API in two requests, and appears on B after pull.
 4. Once A's first pull has landed (pull cursor written, schedules on the
    device — `firstPullLanded`), the API is stopped: A's chip reads "السيرفر مش راد", a reload keeps A's
    new booking; the API is started again and both devices converge.
