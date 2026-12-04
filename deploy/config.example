@@ -1,0 +1,11 @@
+# Copy to /etc/clintra/clintra.conf and edit as root. Values are shell literals.
+DOMAIN=example.com
+APP_HOST=app.example.com
+API_HOST=api.example.com
+ADMIN_HOST=admin.example.com
+LETSENCRYPT_EMAIL=owner@example.com
+ADMIN_IP_ALLOWLIST=
+REPO_URL=https://github.com/example/clintra.git
+B2_ENDPOINT=s3.us-west-004.backblazeb2.com
+B2_REGION=us-west-004
+B2_BUCKET=clintra-backups

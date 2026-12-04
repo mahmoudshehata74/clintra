@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Clintra scheduler every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00 UTC
+Persistent=true
+Unit=clintra-scheduler.service
+
+[Install]
+WantedBy=timers.target

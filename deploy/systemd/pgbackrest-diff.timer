@@ -1,0 +1,10 @@
+[Unit]
+Description=Clintra differential backup except Friday at 01:00 UTC
+
+[Timer]
+OnCalendar=Mon..Thu,Sat,Sun *-*-* 01:00:00 UTC
+Persistent=true
+Unit=pgbackrest-diff.service
+
+[Install]
+WantedBy=timers.target

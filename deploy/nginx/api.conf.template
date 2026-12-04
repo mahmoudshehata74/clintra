@@ -1,0 +1,30 @@
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${API_HOST};
+    return 301 https://$host$request_uri;
+}
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name ${API_HOST};
+    ssl_certificate /etc/letsencrypt/live/${API_HOST}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${API_HOST}/privkey.pem;
+    root /srv/clintra/current/api/public;
+    index index.php;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    location ~ /\. { deny all; }
+    location / { try_files $uri $uri/ /index.php?$query_string; }
+    location ~ \.php$ {
+        try_files $uri =404;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        fastcgi_param HTTPS on;
+        fastcgi_param HTTP_X_FORWARDED_FOR "";
+        fastcgi_param HTTP_X_FORWARDED_PROTO "";
+        fastcgi_pass unix:/run/php/clintra-api.sock;
+    }
+}

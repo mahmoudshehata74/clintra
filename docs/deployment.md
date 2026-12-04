@@ -80,7 +80,8 @@ read-only queries and prints one PASS or FAIL line per check. Its exit
 code is zero when every check passes. Resolve failures before releasing
 traffic. It checks role attributes and memberships, the app's actual
 database login, fixture-role exclusion, forced tenant RLS, migration state,
-scheduler configuration, HTTPS, debug mode, CORS origins, and proof headers.
+scheduler configuration, HTTPS, debug mode, CORS origins, proof headers,
+and explicit trusted-proxy configuration.
 
 ## 7. Back up and rehearse a restore
 
@@ -162,120 +163,19 @@ when their current readiness checks pass.
 
 ## Backups
 
-This is patient and billing data. There is no backup mechanism built
-into this app — it depends entirely on the host's Postgres backup
-capability, which must be turned on and verified before any clinic goes
-live, not after.
+The [single-VPS kit](../deploy/README.md) uses pgBackRest with a local PostgreSQL
+16 cluster and an off-host Backblaze B2 S3 repository. The repository is
+client-side encrypted with AES-256-CBC. It keeps four weekly full backup sets,
+with daily differential and pre-deploy incremental backups. The archive command
+ships WAL continuously. The monthly restore rehearsal proves backup readability,
+API preflight, row-count bounds, and tenant isolation on a scratch cluster.
 
-**What must be backed up:** the Postgres database itself (a `pg_dump`,
-or your host's managed continuous-backup/point-in-time-recovery feature
-if it offers one — either captures every table, every row, every RLS
-policy and function this schema defines).
-
-**What is *not* in that backup, and must be recorded separately, or a
-restored database is useless:**
-- **The eight Postgres roles** (`clintra_owner`, `clintra_app`,
-  `clintra_rls`, `clintra_provision`, `clintra_mint`,
-  `clintra_register`, `clintra_staff`, `clintra_auth`) and their
-  passwords. Roles are cluster-level
-  objects in Postgres, not part of any one database — a `pg_dump` of the
-  `clintra` database contains tables *owned by* `clintra_owner` and
-  policies that reference `clintra_app`/`clintra_rls` by name, but not
-  the roles themselves. Restore the dump onto a Postgres server that
-  doesn't already have these roles, and every `ALTER TABLE ... OWNER TO
-  clintra_owner` and every grant in the dump fails outright. Keep the
-  exact `CREATE ROLE`/`GRANT` statements (`api/README.md`'s "Database
-  setup") and the passwords used for them in your password manager or
-  secrets store — not only in the live host's env vars, which a database
-  disaster doesn't necessarily take down along with the database, but a
-  *host* disaster (losing the account, the project, the host itself)
-  would.
-- **`APP_KEY`.** Record it alongside the role passwords. Losing it
-  doesn't corrupt the database, but a restored deployment running with a
-  *different* key than the one that was live isn't simply "back to
-  normal" — treat it as part of the same recovery bundle, not an
-  afterthought.
-
-**Frequency and retention — recommendation for a single-clinic
-deployment:** daily automated backups, retained 30 days, plus
-point-in-time recovery for the last 7 days if your host offers it
-(common in managed Postgres — check before assuming it isn't available).
-Daily bounds the worst case to "at most one business day," which matches
-how this app is actually used (a clinic's working hours, not a
-continuously-transacting system); PITR, where available, shrinks that
-further toward the moment of failure at effectively no added cost since
-it's usually a checkbox on an already-managed database, not a separate
-system to run.
-
-**Where backups live:** not in the same failure domain as the database —
-not on the same host, not solely in the same availability zone, ideally
-not even the same cloud region. A managed host's "automated backups"
-feature that stores snapshots on the *same* underlying storage/region as
-the live database protects against accidental deletion or a bad
-migration, but not against a regional outage or the loss of that hosting
-account entirely. If the chosen host's backup feature doesn't clearly
-state where backups are stored relative to the primary, ask before
-relying on it — this is exactly the kind of thing that looks fine until
-the one day it doesn't.
-
-**How to test a restore — do this now, and again after any real schema
-change, not only when something has already gone wrong:**
-1. Provision a scratch Postgres instance (a throwaway database server,
-   not a database on the *same* server the real one lives on).
-2. Run `api/README.md`'s full role-creation SQL against it —
-   `clintra_owner` through `clintra_auth` (not `clintra_fixtures`;
-   see "Production role and database hygiene" below for why that one
-   must never exist here either).
-3. Restore the backup into it (`pg_restore`/`psql < dump.sql`, matching
-   whatever `pg_dump` format was used to create it).
-4. Point a throwaway copy of the app's `.env` at this scratch database
-   (real `DB_HOST`, same `DB_USERNAME=clintra_app`/`DB_APP_PASSWORD` you
-   just recreated) and run `php artisan migrate:status --database=pgsql_owner`
-   — it should show every migration already `Ran`, not pending, proving
-   the restored schema is actually current, not a stale snapshot from
-   before the last few migrations.
-5. Hit `/api/health` against this scratch deployment, then a real
-   membership-scoped read (`/api/isolation-probe` with a real device
-   token minted against this restored data, or simplest: run
-   `php artisan clintra:mint-activation-code {org_id} {location_id}`
-   against it and confirm it succeeds) — proving the restored data is
-   genuinely queryable through the real RLS-bound connection, not just
-   present as bytes on disk.
-6. Tear the scratch instance down once confirmed.
-
-**An untested backup is not a backup.** A `pg_dump` that was never
-restored is a file whose readability, completeness, and compatibility
-with the *current* role/schema state are all unverified assumptions —
-run the above quarterly at minimum, and immediately after any migration
-that changes role grants or ownership (exactly the class of change this
-project's own `docs/rls.md` "migrate:fresh is idempotent, not just
-re-runnable" section is about).
-
-**What data loss looks like, in clinic terms, at each frequency:**
-
-| Backup frequency | Worst-case loss |
-|---|---|
-| Daily | Up to one business day's bookings, arrivals, completions, invoices, and payments — everything entered since the previous night's backup. |
-| Every 6 hours | Up to half a clinic's working day. |
-| Point-in-time recovery (if available) | Typically minutes — whatever wasn't yet flushed to the backup stream at the moment of failure. |
-| Weekly (not recommended here) | An entire week of patient records and revenue — for a clinic depending on this system daily, this is a real operational and financial loss, not a rounding error. |
-
-**Egyptian legal requirements on patient record retention — flagged, not
-guessed.** I don't have reliable, current, verifiable information on
-what Egyptian law specifically requires for medical/patient record
-retention periods, handling, or cross-border storage (the relevant areas
-are likely Egypt's data protection law and Ministry of Health medical
-records regulations, but I cannot confirm specifics, current-in-force
-status, or exact retention durations from what I have, and stating a
-number here would be a guess dressed as a fact). **This needs a real
-legal check before this system holds live patient data** — specifically
-whether there's a minimum retention period for patient/billing records,
-any requirement on where the data may be stored (e.g., data residency
-inside Egypt), and any breach-notification obligation that would apply
-if backups or the primary database were ever compromised. Please confirm
-this with a lawyer familiar with Egyptian healthcare/data law before
-launch; don't treat this document's silence on the topic as clearance.
-
+Keep the B2 application key, pgBackRest cipher passphrase, all database role
+passwords, and both Laravel APP_KEY values in an offline password manager.
+PostgreSQL roles are cluster objects; include the existing provisioning scripts
+with the recovery bundle. Losing the cipher passphrase makes the backups
+unrecoverable. Run `sudo /srv/clintra/current/deploy/restore-rehearsal.sh`
+after any major schema change and inspect its PASS/FAIL log.
 ## Migrations: a separate step, with credentials the running app never sees
 
 `php artisan migrate --database=pgsql_owner` needs `clintra_owner`
@@ -544,12 +444,12 @@ Run the API's normal owner migrations before deploying a compatible panel;
 B3 requires 000059. Run `composer install --no-dev --prefer-dist`,
 `php artisan filament:assets`, `php artisan config:cache`, `php artisan view:cache`
 in the panel release. Set APP_ENV=production, APP_DEBUG=false, APP_URL to its
-HTTPS domain, DB host/port/database, DB_SSLMODE=require (or verify-full with your
-provider's CA), and DB_ADMIN_APP_PASSWORD. Set `CLINIC_APP_URL` to the clinic
+HTTPS domain, DB host/port/database, DB_SSLMODE=prefer for local PostgreSQL,
+and DB_ADMIN_APP_PASSWORD. Set `CLINIC_APP_URL` to the clinic
 web app's HTTPS origin; the one-time support link opens its `/#support=` entry.
 Never run panel migrations or use an owner/clinic-app/superuser credential here. Required PHP extensions include
 pdo_pgsql, intl and zip. Direct packages are pinned in the panel manifest;
-generated locks/assets/caches remain uncommitted under the repository rule.
+generated assets/caches remain uncommitted; dependency lockfiles are tracked.
 
 Use encrypted file sessions/cache on writable, private persistent storage outside
 the document root. A multi-instance deployment needs sticky routing and shared
