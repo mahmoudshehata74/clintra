@@ -733,6 +733,8 @@ test("a switch to queue renumbers tomorrow's visits by time and is applied whole
   const [a, b] = await twoDevices(browser);
   await eventually([a], () => firstPullLanded(a), true, "A's first pull lands");
   // Scenario 11 left the doctor in queue from tomorrow: back to slots first, so tomorrow's bookings have times.
+  await eventually([a], async () => (await readStore<{ id: string }>(a.page, "schedules")).length, 2,
+    "A has both working-day schedules before switching modes");
   await switchMode(a, S.hoursModeSlots);
   await eventually([a], () => pushed(a), true);
   // Booked 10:00 first, then 09:00: their positions follow the booking, not the time.
