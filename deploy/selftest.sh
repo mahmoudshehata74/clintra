@@ -16,10 +16,12 @@ done
 for timer in clintra-scheduler pgbackrest-full pgbackrest-diff pgbackrest-check clintra-restore-rehearsal certbot apt-daily-upgrade; do
     check "timer $timer active" systemctl is-active --quiet "$timer.timer"
 done
+# shellcheck disable=SC2016
 check 'PostgreSQL listens on localhost only' bash -c '
     addresses=$(ss -ltn "( sport = :5432 )" | awk "NR>1 {print \$4}")
     [[ -n $addresses ]] && ! grep -Ev "^(127\\.0\\.0\\.1|\\[::1\\]):5432$" <<<"$addresses"
 '
+# shellcheck disable=SC2016
 check 'ufw permits only SSH and HTTPS/HTTP' bash -c '
     status=$(ufw status verbose)
     grep -q "Status: active" <<<"$status"
@@ -27,6 +29,7 @@ check 'ufw permits only SSH and HTTPS/HTTP' bash -c '
     for port in 22 80 443; do grep -Eq "^$port/tcp[[:space:]]+ALLOW" <<<"$status"; done
     ! grep "ALLOW" <<<"$status" | grep -Ev "^(22|80|443)/tcp[[:space:]]"
 '
+# shellcheck disable=SC2016
 check 'SSH disables passwords and root login' bash -c '
     settings=$(sshd -T)
     grep -qx "passwordauthentication no" <<<"$settings"
@@ -34,6 +37,7 @@ check 'SSH disables passwords and root login' bash -c '
 '
 for user in clintra-api clintra-admin; do
     for secret in db-owner b2-key-id b2-app-key pgbackrest-pass api-cli.env; do
+        # shellcheck disable=SC2016
         check "$user cannot read $secret" bash -c \
             '! sudo -u "$1" head -c 1 "$2" >/dev/null 2>&1' bash "$user" "$SECRETS/$secret"
     done
@@ -44,6 +48,7 @@ done
 backup_age=$(latest_backup_age_hours 2>/dev/null || echo 999999)
 check 'last backup under 26 hours' test "$backup_age" -lt 26
 check 'pgBackRest check' sudo -u postgres pgbackrest --stanza=clintra check
+# shellcheck disable=SC2016
 check 'root disk use under 80 percent' bash -c '[[ $(df --output=pcent / | tail -1 | tr -dc 0-9) -lt 80 ]]'
 check 'API preflight' api_cli "$BASE/current" clintra:preflight
 exit "$failed"
