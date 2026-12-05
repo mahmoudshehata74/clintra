@@ -60,6 +60,25 @@ it("moves a group at the 200-op boundary whole to the next request", async () =>
   expect(calls[1].every((item) => item.group_id === groupId)).toBe(true);
 });
 
+it("moves an interleaved group whole when its first member reaches the boundary", async () => {
+  const groupId = crypto.randomUUID();
+  const prefix = Array.from({ length: 198 }, (_, index) => op(index));
+  const first = op(198, { group_id: groupId });
+  const otherTabFirst = op(199);
+  const second = op(200, { group_id: groupId });
+  const otherTabSecond = op(201);
+  const third = op(202, { group_id: groupId });
+  await db.sync_ops.bulkAdd([...prefix, first, otherTabFirst, second, otherTabSecond, third]);
+  const { sync, calls } = transport((item) => ({ op_id: item.op_id, status: "duplicate" }));
+  await runSyncCycle(db, sync);
+  expect(calls.map((batch) => batch.length)).toEqual([198, 5]);
+  expect(calls[0].map((item) => item.op_id)).toEqual(prefix.map((item) => item.op_id));
+  expect(calls[1].map((item) => item.op_id)).toEqual([
+    first.op_id, second.op_id, third.op_id, otherTabFirst.op_id, otherTabSecond.op_id,
+  ]);
+  expect(calls.flat().filter((item) => item.group_id === groupId)).toHaveLength(3);
+});
+
 it("holds later ops for a failed entity and every member of its later group", async () => {
   const failed = op(199);
   const groupId = crypto.randomUUID();

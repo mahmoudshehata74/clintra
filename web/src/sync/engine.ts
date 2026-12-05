@@ -22,22 +22,22 @@ const DEFAULT_INTERVAL_MS = 10_000;
 export const MAX_PUSH_OPS = 200;
 export const MAX_PUSH_BYTES = 2 * 1024 * 1024;
 
-/** Take whole consecutive groups. One oversized group or op travels alone. */
+/** Take whole groups, including members interleaved with other ops. One oversized group or op travels alone. */
 function firstPushBatch(ops: readonly SyncOp[]): SyncOp[] {
   const batch: SyncOp[] = [];
+  const includedGroups = new Set<string>();
   const encoder = new TextEncoder();
   const emptyBytes = encoder.encode(pushOpsBody([])).byteLength;
   let bytes = emptyBytes;
-  for (let index = 0; index < ops.length;) {
-    const groupId = ops[index].group_id;
-    let end = index + 1;
-    while (groupId !== undefined && end < ops.length && ops[end].group_id === groupId) end++;
-    const run = ops.slice(index, end);
+  for (const op of ops) {
+    const groupId = op.group_id;
+    if (groupId !== undefined && includedGroups.has(groupId)) continue;
+    const run = groupId === undefined ? [op] : ops.filter((candidate) => candidate.group_id === groupId);
     const nextBytes = bytes + encoder.encode(pushOpsBody(run)).byteLength - emptyBytes + (batch.length ? 1 : 0);
     if (batch.length && (batch.length + run.length > MAX_PUSH_OPS || nextBytes > MAX_PUSH_BYTES)) break;
     batch.push(...run);
+    if (groupId !== undefined) includedGroups.add(groupId);
     bytes = nextBytes;
-    index = end;
   }
   return batch;
 }
@@ -243,6 +243,7 @@ export async function runSyncCycle(db: ClintraDatabase, transport: SyncTransport
 
     await applyPushResults(db, storedBatch, results);
     const sentIds = new Set(batch.map((op) => op.op_id));
+    if (!remaining.some((op) => sentIds.has(op.op_id))) return;
     for (const result of results) {
       if (result.status !== "failed" && result.status !== "rejected" && result.status !== "blocked") continue;
       const op = batch.find((candidate) => candidate.op_id === result.op_id);
