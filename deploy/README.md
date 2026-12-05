@@ -20,8 +20,10 @@ normal bootstrap steps below. Bootstrap takes SSH keys from the sudo caller
 (`ubuntu`), removes Oracle's forced-command key options, checks the resulting
 `clintra` keys and effective sshd settings, and prints the command for a
 second-session login test. It migrates Oracle's persistent iptables rules to
-UFW while keeping SSH open. Keep the first session open until the second
-`clintra` login succeeds.
+UFW while keeping SSH open. The migration saves Oracle's `OUTPUT` and
+`InstanceServices` rules in UFW's boot-loaded `before.rules` (and
+`before6.rules` where applicable), then checks the live link-local jump.
+Keep the first session open until the second `clintra` login succeeds.
 
 [Always Free resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm),
 [home region](https://docs.oracle.com/en-us/iaas/Content/Identity/regions/managingregions.htm),

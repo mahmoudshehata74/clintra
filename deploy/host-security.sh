@@ -123,14 +123,68 @@ ufw_expected_rules() {
     ' <<<"$status"
 }
 
+# Keep Oracle's link-local output policy when UFW takes over at boot.
+extract_persistent_output_rules() {
+    local source=$1
+    awk '
+        /^\*filter$/ { filter = 1; next }
+        /^COMMIT$/ { filter = 0 }
+        filter && (/^:InstanceServices[[:space:]]/ || /^-A (OUTPUT|InstanceServices)[[:space:]]/) { print }
+    ' "$source"
+}
+
+persist_persistent_output_rules() {
+    local source=$1 before=$2 restore=$3 candidate backup stamp
+    local -a output_rules=()
+    mapfile -t output_rules < <(extract_persistent_output_rules "$source")
+    (( ${#output_rules[@]} > 0 )) || return 0
+    [[ -f $before && ! -L $before ]] || { echo "Missing UFW rules file: $before" >&2; return 1; }
+    if grep -qx '# BEGIN CLINTRA PERSISTENT OUTPUT' "$before"; then
+        cmp -s <(printf '%s\n' "${output_rules[@]}") <(awk '
+            /^# BEGIN CLINTRA PERSISTENT OUTPUT$/ { inside = 1; next }
+            /^# END CLINTRA PERSISTENT OUTPUT$/ { inside = 0; next }
+            inside { print }
+        ' "$before") || { echo "Persistent output rules differ in $before" >&2; return 1; }
+        return 0
+    fi
+    if grep -Eq '^(:InstanceServices[[:space:]]|-A (OUTPUT|InstanceServices)[[:space:]])' "$before"; then
+        echo "UFW already has unmanaged output rules: $before" >&2; return 1
+    fi
+    candidate=$(mktemp "$before.next.XXXXXX") || return 1
+    awk '
+        FNR == NR { rules[++count] = $0; next }
+        /^\*filter$/ { filter = 1; sections++; print; next }
+        filter && !inserted && (/^-A[[:space:]]/ || /^COMMIT$/) {
+            print "# BEGIN CLINTRA PERSISTENT OUTPUT"
+            for (i = 1; i <= count; i++) print rules[i]
+            print "# END CLINTRA PERSISTENT OUTPUT"
+            inserted = 1
+        }
+        /^COMMIT$/ { filter = 0 }
+        { print }
+        END { if (sections != 1 || !inserted) exit 1 }
+    ' <(printf '%s\n' "${output_rules[@]}") "$before" >"$candidate" || return 1
+    "$restore" --test <"$candidate" || { echo "Invalid UFW rules: $candidate" >&2; return 1; }
+    chmod --reference="$before" "$candidate"
+    chown --reference="$before" "$candidate"
+    stamp=$(date -u +%Y%m%dT%H%M%SZ)
+    backup="$before.$stamp.bak"
+    [[ ! -e $backup ]] || { echo "Backup already exists: $backup" >&2; return 1; }
+    mv -- "$before" "$backup"
+    mv -- "$candidate" "$before"
+}
+
+oracle_instance_services_ready() {
+    local before=${1:-/etc/ufw/before.rules}
+    grep -Eq '^:InstanceServices[[:space:]]' "$before" &&
+        grep -Fqx -- '-A OUTPUT -d 169.254.0.0/16 -j InstanceServices' "$before" &&
+        iptables -S InstanceServices >/dev/null 2>&1 &&
+        iptables -S OUTPUT | grep -Eq '^-A OUTPUT -d 169\.254\.0\.0/16 -j InstanceServices$'
+}
+
 configure_firewall() {
-    local rules_dir=${1:-/etc/iptables} unit=0 migrate=0 file stamp backup
-    # Add SSH before changing either manager or the INPUT policy.
-    ufw allow 22/tcp
-    ufw default deny incoming
-    ufw default allow outgoing
-    ufw allow 80/tcp
-    ufw allow 443/tcp
+    local rules_dir=${1:-/etc/iptables} ufw_dir=${2:-/etc/ufw} marker_dir=${3:-/etc/clintra}
+    local unit=0 migrate=0 oracle_chain=0 file stamp backup
     if systemctl cat netfilter-persistent.service >/dev/null 2>&1; then unit=1; fi
     if (( unit )) && { systemctl is-active --quiet netfilter-persistent.service ||
                       systemctl is-enabled --quiet netfilter-persistent.service ||
@@ -141,9 +195,34 @@ configure_firewall() {
         migrate=1
     fi
     if (( migrate )); then
-        if ! command -v iptables >/dev/null || ! command -v ip6tables >/dev/null; then
-            echo 'iptables and ip6tables are required for firewall migration' >&2; return 1;
+        if ! command -v iptables >/dev/null || ! command -v ip6tables >/dev/null ||
+           ! command -v iptables-restore >/dev/null || ! command -v ip6tables-restore >/dev/null; then
+            echo 'iptables and iptables-restore are required for firewall migration' >&2; return 1
         fi
+        if [[ -f $rules_dir/rules.v4 ]]; then
+            if grep -Eq '^-A OUTPUT -d 169\.254\.0\.0/16 -j InstanceServices$' "$rules_dir/rules.v4"; then
+                grep -Eq '^:InstanceServices[[:space:]]' "$rules_dir/rules.v4" || {
+                    echo 'Oracle OUTPUT jump has no InstanceServices chain' >&2; return 1;
+                }
+                grep -Eq '^-A InstanceServices[[:space:]]' "$rules_dir/rules.v4" || {
+                    echo 'Oracle InstanceServices chain has no rules' >&2; return 1;
+                }
+                oracle_chain=1
+            fi
+            persist_persistent_output_rules "$rules_dir/rules.v4" "$ufw_dir/before.rules" iptables-restore
+        fi
+        if [[ -f $rules_dir/rules.v6 ]]; then
+            persist_persistent_output_rules "$rules_dir/rules.v6" "$ufw_dir/before6.rules" ip6tables-restore
+        fi
+    fi
+    # Save outbound policy before any UFW action can reload its rules.
+    # Add SSH before changing either manager or the INPUT policy.
+    ufw allow 22/tcp
+    ufw default deny incoming
+    ufw default allow outgoing
+    ufw allow 80/tcp
+    ufw allow 443/tcp
+    if (( migrate )); then
         # An ACCEPT policy keeps SSH reachable if stopping netfilter-persistent
         # removes its explicit port 22 rule before UFW is enabled.
         iptables -P INPUT ACCEPT
@@ -162,6 +241,13 @@ configure_firewall() {
     fi
     ufw --force enable
     ufw reload
+    if (( oracle_chain )); then
+        oracle_instance_services_ready "$ufw_dir/before.rules" || {
+            echo 'Oracle InstanceServices policy is not active after UFW reload' >&2; return 1;
+        }
+        install -d -m 755 "$marker_dir"
+        install -m 600 /dev/null "$marker_dir/.oracle-outbound-migrated"
+    fi
     ufw_expected_rules "$(ufw status verbose)" || {
         echo 'UFW must allow exactly TCP 22, 80, and 443' >&2; return 1;
     }
