@@ -123,8 +123,8 @@ grep -Fqx -- '-A InstanceServices -d 169.254.0.0/16 -p udp -j REJECT --reject-wi
 grep -Fqx -- '-A OUTPUT -d fe80::/10 -j InstanceServices' "$fixture/ufw/before6.rules"
 grep -Fqx -- '-A InstanceServices -d fe80::/10 -j REJECT' "$fixture/ufw/before6.rules"
 if [[ $(uname -s) == Linux && -x /usr/sbin/iptables-restore && -x /usr/sbin/ip6tables-restore ]]; then
-    cat "$fixture/ufw/before.rules" | sudo /usr/sbin/iptables-restore --test
-    cat "$fixture/ufw/before6.rules" | sudo /usr/sbin/ip6tables-restore --test
+    sudo /usr/sbin/iptables-restore --test "$fixture/ufw/before.rules"
+    sudo /usr/sbin/ip6tables-restore --test "$fixture/ufw/before6.rules"
 fi
 if grep -Eq '^(iptables|ip6tables) -[FP] (OUTPUT|InstanceServices)' "$FIXTURE_LOG"; then exit 1; fi
 awk '
