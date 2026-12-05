@@ -190,12 +190,20 @@ this file's own local schema/engine changes):
   each other. Same-row dependency only — no general op dependency graph
   in v1.
 - **Finding (current behavior):** `runSyncCycle` sorts `toSend` by
-  `created_at` ascending, then sends the entire array in one `pushOps()`
-  call (`web/src/sync/engine.ts:27-34`). `FakeTransport.pushOps` processes
+  `created_at` ascending, then sends sequential pushes of at most 200 ops
+  and 2 MiB of the actual UTF-8 JSON body, measured after identity sealing.
+  Consecutive ops sharing `group_id` move together to the next batch; a
+  single oversized op or group is sent alone. The API caps a push at 500
+  ops. Existing group writers operate on one queue day or schedule change;
+  groups above 500 ops cannot pass API validation and require an application
+  change before they can sync. These bounds keep offline backlogs below the
+  production nginx 16 MiB request limit. Results are applied after each
+  batch. A failed, rejected, or blocked result holds later ops for its
+  `entity_id` or `group_id` until the next cycle, preserving the server's
+  same-batch dependency rule across requests. `FakeTransport.pushOps` processes
   them one at a time in a loop, each in its own transaction
-  (`web/src/sync/fakeTransport.ts:49-55`) — a rejected op does not stop
-  the loop, and nothing today implements the same-`entity_id` hold-back
-  this decision requires.
+  (`web/src/sync/fakeTransport.ts:49-55`). The real API and the client
+  enforce the same-`entity_id` hold-back across requests.
 - **Constraint:** `docs/reference/clintra-cli-brief.md`, section 8:
   *"Operations upload in chronological order per device."* (This settles
   the ordering half — the brief is genuinely silent on the

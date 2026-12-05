@@ -74,6 +74,8 @@ previous release. Do not use `migrate:fresh`, `db:wipe`, DROP, or TRUNCATE
 against the production `clintra` database.
 
 The API nginx host and PHP-FPM pool accept request bodies up to 16 MiB.
+Sync pushes are bounded to 200 operations and 2 MiB by the client; the API
+validates a maximum of 500 operations per request.
 
 The API CLI environment is `/etc/clintra/secrets/api-cli.env`, readable
 only by root and `clintra`. The two HTTP environments hold only their

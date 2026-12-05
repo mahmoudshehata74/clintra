@@ -19,6 +19,8 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 class PushSyncOpsRequest extends FormRequest
 {
+    public const MAX_OPS = 500;
+
     public function authorize(): bool
     {
         return true;
@@ -28,7 +30,7 @@ class PushSyncOpsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'ops' => ['required', 'array', 'min:1'],
+            'ops' => ['required', 'array', 'min:1', 'max:'.self::MAX_OPS],
             'ops.*.op_id' => ['required', 'uuid'],
             // Any table name: an entity the server does not sync is refused
             // per op by SyncOpApplier (unknown_entity), so one stray op never
@@ -41,5 +43,11 @@ class PushSyncOpsRequest extends FormRequest
             'ops.*.base_rev' => ['prohibited_if:ops.*.action,create', 'required_if:ops.*.action,update,delete', 'integer', 'min:1'],
             'ops.*.group_id' => ['nullable', 'uuid'],
         ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return ['ops.max' => 'A sync push may contain at most '.self::MAX_OPS.' operations.'];
     }
 }
