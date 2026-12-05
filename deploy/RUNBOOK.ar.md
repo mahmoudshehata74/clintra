@@ -1,5 +1,36 @@
 # دليل تشغيل الخادم الواحد
 
+## Oracle Cloud
+
+اختر المنطقة الرئيسية للحساب بعناية؛ لا يمكن تغييرها لاحقًا، والموارد المجانية
+متاحة فيها فقط. منطقة `eu-frankfurt-1` في ألمانيا خيار داخل الاتحاد الأوروبي.
+أنشئ خادمًا بشكل `VM.Standard.A1.Flex` بإجمالي 2 OCPU و12 GB من الذاكرة،
+وحجم إقلاع 100 GB. هذه الموارد ضمن الحد المجاني الحالي، بما فيه حد 200 GB
+المشترك لأحجام التخزين؛ تُحاسب الزيادة عن الحد المجاني في حساب PAYG.
+اختر صورة Canonical Ubuntu 24.04 بمعمارية aarch64. أضف قاعدتي دخول
+TCP 80 وTCP 443 إلى VCN Security List، مع إبقاء TCP 22 مفتوحًا.
+
+اتصل أولًا بـ `ssh ubuntu@SERVER_IP` ثم شغّل `sudo -i`، وبعدها اتبع خطوات
+الإعداد المعتادة أدناه. يأخذ bootstrap مفاتيح مستخدم `ubuntu` عند تشغيله
+عبر sudo، ويزيل خيارات الأمر الإجباري، ويتحقق من مفاتيح `clintra` وإعدادات
+SSH قبل تعطيل دخول الجذر وكلمات المرور. ينقل قواعد iptables الدائمة إلى
+نسخ احتياطية مؤرخة ويجعل UFW مدير الجدار الناري الوحيد، مع إبقاء منفذ SSH
+مفتوحًا. يحفظ قواعد `OUTPUT` و`InstanceServices` التي تحمي خدمات Oracle
+في ملفات UFW الدائمة `before.rules` و`before6.rules` عند الحاجة، ويتحقق من
+تفعيلها بعد إعادة تحميل الجدار. تنتقل قواعد `OUTPUT` إلى سلسلة
+`ufw-before-output` حتى لا تتكرر عند كل إعادة تحميل. اترك الجلسة الأولى مفتوحة حتى تنجح جلسة
+`clintra` الثانية.
+
+عند فقدان الخادم بالكامل، قد تضيع نحو دقيقة من أحدث البيانات إذا كانت أرشفة
+WAL تعمل بصورة سليمة. Hetzner هو هدف الاستعادة؛ استخدم عليه
+`bootstrap.sh --recover`.
+
+[الموارد المجانية](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)،
+[المنطقة الرئيسية](https://docs.oracle.com/en-us/iaas/Content/Identity/regions/managingregions.htm)،
+[مناطق الاتحاد الأوروبي](https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm)،
+[صور Ubuntu](https://docs.oracle.com/en-us/iaas/images/ubuntu-2404/index.htm)،
+[قواعد VCN](https://docs.oracle.com/en-us/iaas/Content/Security/Reference/configuration_tasks.htm).
+
 ## الدخول والإعداد الأول
 
 وجّه أسماء `app` و`api` و`admin` إلى عنوان الخادم. أنشئ حاوية B2 خاصة ومفتاح
