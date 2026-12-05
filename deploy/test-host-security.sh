@@ -29,6 +29,7 @@ cat >"$fixture/iptables/rules.v4" <<'EOF'
 -A INPUT -j REJECT --reject-with icmp-host-prohibited
 -A FORWARD -j REJECT --reject-with icmp-host-prohibited
 -A OUTPUT -d 169.254.0.0/16 -j InstanceServices
+-A OUTPUT -d 198.51.100.0/24 -j REJECT
 -A InstanceServices -d 169.254.0.2/32 -p tcp -m owner --uid-owner 0 -m tcp --dport 3260 -j ACCEPT
 -A InstanceServices -d 169.254.169.254/32 -p tcp -m owner --uid-owner 0 -m tcp --dport 80 -j ACCEPT
 -A InstanceServices -d 169.254.0.0/16 -p tcp -j REJECT --reject-with tcp-reset
@@ -89,8 +90,8 @@ for command in iptables ip6tables; do
     cat >"$fixture/bin/$command" <<'EOF'
 #!/usr/bin/env bash
 printf '%s %s\n' "${0##*/}" "$*" >>"$FIXTURE_LOG"
-if [[ ${0##*/} == iptables && $1 == -S && ${2:-} == OUTPUT ]]; then
-    printf '%s\n' '-A OUTPUT -d 169.254.0.0/16 -j InstanceServices'
+if [[ ${0##*/} == iptables && $1 == -S && ${2:-} == ufw-before-output ]]; then
+    printf '%s\n' '-A ufw-before-output -d 169.254.0.0/16 -j InstanceServices'
 fi
 EOF
 done
@@ -115,17 +116,41 @@ for family in before.rules before6.rules; do
     grep -Fqx ':InstanceServices - [0:0]' "$fixture/ufw/$family"
     if grep -Eq '^-A INPUT ' "$fixture/ufw/$family"; then exit 1; fi
 done
-grep -Fqx -- '-A OUTPUT -d 169.254.0.0/16 -j InstanceServices' "$fixture/ufw/before.rules"
+grep -Fqx -- '-A ufw-before-output -d 169.254.0.0/16 -j InstanceServices' "$fixture/ufw/before.rules"
+grep -Fqx -- '-A ufw-before-output -d 198.51.100.0/24 -j REJECT' "$fixture/ufw/before.rules"
 grep -Fqx -- '-A InstanceServices -d 169.254.0.2/32 -p tcp -m owner --uid-owner 0 -m tcp --dport 3260 -j ACCEPT' "$fixture/ufw/before.rules"
 grep -Fqx -- '-A InstanceServices -d 169.254.169.254/32 -p tcp -m owner --uid-owner 0 -m tcp --dport 80 -j ACCEPT' "$fixture/ufw/before.rules"
 grep -Fqx -- '-A InstanceServices -d 169.254.0.0/16 -p tcp -j REJECT --reject-with tcp-reset' "$fixture/ufw/before.rules"
 grep -Fqx -- '-A InstanceServices -d 169.254.0.0/16 -p udp -j REJECT --reject-with icmp-port-unreachable' "$fixture/ufw/before.rules"
-grep -Fqx -- '-A OUTPUT -d fe80::/10 -j InstanceServices' "$fixture/ufw/before6.rules"
+grep -Fqx -- '-A ufw-before-output -d fe80::/10 -j InstanceServices' "$fixture/ufw/before6.rules"
 grep -Fqx -- '-A InstanceServices -d fe80::/10 -j REJECT' "$fixture/ufw/before6.rules"
+for family in before.rules before6.rules; do
+    if grep -Eq '^-A OUTPUT[[:space:]]' "$fixture/ufw/$family"; then exit 1; fi
+done
 if [[ $(uname -s) == Linux && -x /usr/sbin/iptables-restore && -x /usr/sbin/ip6tables-restore ]]; then
     sudo /usr/sbin/iptables-restore --test "$fixture/ufw/before.rules"
     sudo /usr/sbin/ip6tables-restore --test "$fixture/ufw/before6.rules"
 fi
+# With noflush, built-in OUTPUT keeps appended rules while UFW rebuilds its own chain.
+# Applying the generated file twice must leave one jump in either family.
+simulate_ufw_reloads() {
+    local rules=$1 line reloads=0 built_in=0 managed=0
+    while (( reloads < 2 )); do
+        while IFS= read -r line; do
+            case $line in
+                ':ufw-before-output '*) managed=0 ;;
+                '-A OUTPUT '*)
+                    if [[ $line == *' -j InstanceServices' ]]; then built_in=$((built_in + 1)); fi ;;
+                '-A ufw-before-output '*)
+                    if [[ $line == *' -j InstanceServices' ]]; then managed=$((managed + 1)); fi ;;
+            esac
+        done <"$rules"
+        [[ $((built_in + managed)) == 1 ]] || return 1
+        reloads=$((reloads + 1))
+    done
+}
+simulate_ufw_reloads "$fixture/ufw/before.rules"
+simulate_ufw_reloads "$fixture/ufw/before6.rules"
 if grep -Eq '^(iptables|ip6tables) -[FP] (OUTPUT|InstanceServices)' "$FIXTURE_LOG"; then exit 1; fi
 awk '
     /ufw allow 22\/tcp/ && !allow { allow = NR }

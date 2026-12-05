@@ -48,7 +48,7 @@ check 'ufw permits exactly TCP 22, 80, 443' ufw_expected_rules "$(ufw status ver
 check 'netfilter-persistent inactive' bash -c '! systemctl is-active --quiet netfilter-persistent.service'
 check 'netfilter-persistent disabled' bash -c '! systemctl is-enabled --quiet netfilter-persistent.service'
 if [[ -e /etc/clintra/.oracle-outbound-migrated ]]; then
-    check 'Oracle InstanceServices OUTPUT policy active' oracle_instance_services_ready
+    check 'Oracle InstanceServices ufw-before-output policy active' oracle_instance_services_ready
 fi
 check 'clintra authorized_keys plain and valid' clintra_key_file_ready
 # shellcheck disable=SC2016

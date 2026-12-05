@@ -129,7 +129,12 @@ extract_persistent_output_rules() {
     awk '
         /^\*filter$/ { filter = 1; next }
         /^COMMIT$/ { filter = 0 }
-        filter && (/^:InstanceServices[[:space:]]/ || /^-A (OUTPUT|InstanceServices)[[:space:]]/) { print }
+        filter && /^-A OUTPUT[[:space:]]/ {
+            sub(/^-A OUTPUT/, "-A ufw-before-output")
+            print
+            next
+        }
+        filter && (/^:InstanceServices[[:space:]]/ || /^-A InstanceServices[[:space:]]/) { print }
     ' "$source"
 }
 
@@ -147,7 +152,7 @@ persist_persistent_output_rules() {
         ' "$before") || { echo "Persistent output rules differ in $before" >&2; return 1; }
         return 0
     fi
-    if grep -Eq '^(:InstanceServices[[:space:]]|-A (OUTPUT|InstanceServices)[[:space:]])' "$before"; then
+    if grep -Eq '^(:InstanceServices[[:space:]]|-A OUTPUT[[:space:]]|-A InstanceServices[[:space:]]|-A ufw-before-output .* -j InstanceServices$)' "$before"; then
         echo "UFW already has unmanaged output rules: $before" >&2; return 1
     fi
     candidate=$(mktemp "$before.next.XXXXXX") || return 1
@@ -177,9 +182,9 @@ persist_persistent_output_rules() {
 oracle_instance_services_ready() {
     local before=${1:-/etc/ufw/before.rules}
     grep -Eq '^:InstanceServices[[:space:]]' "$before" &&
-        grep -Fqx -- '-A OUTPUT -d 169.254.0.0/16 -j InstanceServices' "$before" &&
+        grep -Fqx -- '-A ufw-before-output -d 169.254.0.0/16 -j InstanceServices' "$before" &&
         iptables -S InstanceServices >/dev/null 2>&1 &&
-        iptables -S OUTPUT | grep -Eq '^-A OUTPUT -d 169\.254\.0\.0/16 -j InstanceServices$'
+        iptables -S ufw-before-output | grep -Eq '^-A ufw-before-output -d 169\.254\.0\.0/16 -j InstanceServices$'
 }
 
 configure_firewall() {
