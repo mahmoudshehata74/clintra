@@ -405,7 +405,7 @@ fi
 
 install -m 644 "$kit/fail2ban/sshd.local" /etc/fail2ban/jail.d/clintra-sshd.local
 systemctl enable --now fail2ban
-configure_firewall
+configure_firewall /etc/iptables
 dpkg-reconfigure -f noninteractive unattended-upgrades
 if [[ $(swapon --show --noheadings | wc -l) == 0 ]]; then
     if [[ ! -e /swapfile ]]; then fallocate -l 2G /swapfile; chmod 600 /swapfile; mkswap /swapfile >/dev/null; fi
