@@ -4,6 +4,31 @@ This kit targets one x86_64 or arm64 Ubuntu 24.04 server. nginx serves the
 static PWA and sends API and panel requests directly to separate PHP-FPM
 pools. PostgreSQL 16 binds to localhost. The server clock stays in UTC.
 
+## Oracle Cloud
+
+Choose the tenancy home region carefully: it cannot be changed, and Always
+Free compute resources are available only in that region. `eu-frankfurt-1`
+(Germany Central) is an EU choice. Create a `VM.Standard.A1.Flex` instance
+with **2 OCPU and 12 GB RAM total** and a 100 GB boot volume. This stays
+within the current Always Free A1 allowance and 200 GB combined block-volume
+allowance; A1 usage above the free allowance is billed on a PAYG tenancy.
+Select the Canonical Ubuntu 24.04 **aarch64** image. Add ingress rules for
+TCP 80 and 443 to the VCN Security List, alongside SSH on TCP 22.
+
+First connect with `ssh ubuntu@SERVER_IP`, then run `sudo -i` and follow the
+normal bootstrap steps below. Bootstrap takes SSH keys from the sudo caller
+(`ubuntu`), removes Oracle's forced-command key options, checks the resulting
+`clintra` keys and effective sshd settings, and prints the command for a
+second-session login test. It migrates Oracle's persistent iptables rules to
+UFW while keeping SSH open. Keep the first session open until the second
+`clintra` login succeeds.
+
+[Always Free resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm),
+[home region](https://docs.oracle.com/en-us/iaas/Content/Identity/regions/managingregions.htm),
+[EU regions](https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm),
+[Ubuntu images](https://docs.oracle.com/en-us/iaas/images/ubuntu-2404/index.htm),
+[VCN Security Lists](https://docs.oracle.com/en-us/iaas/Content/Security/Reference/configuration_tasks.htm).
+
 ## First setup
 
 1. Point `app`, `api`, and `admin` DNS names at the VPS. Create a private
@@ -47,8 +72,6 @@ previous release. Do not use `migrate:fresh`, `db:wipe`, DROP, or TRUNCATE
 against the production `clintra` database.
 
 The API nginx host and PHP-FPM pool accept request bodies up to 16 MiB.
-Client push batching is tracked separately; this server limit does not
-change the sync client's batch size.
 
 The API CLI environment is `/etc/clintra/secrets/api-cli.env`, readable
 only by root and `clintra`. The two HTTP environments hold only their
@@ -63,6 +86,10 @@ write `storage/logs/cli-YYYY-MM-DD.log` under their respective app paths.
 ## Backups and recovery
 
 pgBackRest uses stanza `clintra` and B2 S3 path style under `/clintra`.
+Production PostgreSQL sets `archive_timeout = 60s`, including after real
+recovery. With healthy WAL archiving, total server loss can lose about one
+minute of the most recent writes in the worst case. Restore on Hetzner with
+`bootstrap.sh --recover` when the Oracle server is lost.
 Friday 01:00 UTC is a full backup; the other days at 01:00 UTC are
 differential; deployment makes an incremental backup. Four weekly full
 backup sets are retained. `pgbackrest-check.timer` checks the stanza

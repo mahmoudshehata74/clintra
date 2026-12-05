@@ -2,6 +2,8 @@
 set -Eeuo pipefail
 # shellcheck source=deploy/lib.sh
 source "$(dirname "$(realpath "$0")")/lib.sh"
+# shellcheck source=deploy/host-security.sh
+source "$(dirname "$(realpath "$0")")/host-security.sh"
 [[ $EUID == 0 ]] || { echo 'Run as root' >&2; exit 1; }
 # shellcheck source=/dev/null
 source /etc/os-release
@@ -62,13 +64,12 @@ done
 getent group sudo >/dev/null || groupadd sudo
 usermod -aG sudo,clintra-api,clintra-admin clintra
 install -d -m 700 -o clintra -g clintra /home/clintra/.ssh
-if [[ ! -s /home/clintra/.ssh/authorized_keys ]]; then
-    [[ -s /root/.ssh/authorized_keys ]] || { echo 'Root authorized_keys is missing or empty; SSH settings unchanged' >&2; exit 1; }
-    install -m 600 -o clintra -g clintra /root/.ssh/authorized_keys /home/clintra/.ssh/authorized_keys
-fi
-[[ -s /home/clintra/.ssh/authorized_keys ]] || { echo 'clintra authorized_keys missing; SSH settings unchanged' >&2; exit 1; }
-chown clintra:clintra /home/clintra/.ssh/authorized_keys
-chmod 600 /home/clintra/.ssh/authorized_keys
+key_user=root
+if [[ -n ${SUDO_USER:-} && $SUDO_USER != root ]]; then key_user=$SUDO_USER; fi
+key_home=$(getent passwd "$key_user" | cut -d: -f6)
+[[ -n $key_home && $key_home == /* ]] || { echo "No home directory for $key_user; SSH settings unchanged" >&2; exit 1; }
+install_clintra_keys "$key_home/.ssh/authorized_keys" /home/clintra/.ssh/authorized_keys
+clintra_key_file_ready || { echo 'clintra authorized_keys or permissions are invalid; SSH settings unchanged' >&2; exit 1; }
 
 apt-get update
 packages=(ca-certificates curl gnupg lsb-release openssl gettext-base python3 \
@@ -255,6 +256,7 @@ sudo -u postgres psql -XAtqc "ALTER SYSTEM SET effective_cache_size = '${effecti
 sudo -u postgres psql -XAtqc "ALTER SYSTEM SET work_mem = '${work_mb}MB'"
 sudo -u postgres psql -XAtqc "ALTER SYSTEM SET archive_mode = 'on'"
 sudo -u postgres psql -XAtqc "ALTER SYSTEM SET archive_command = 'pgbackrest --stanza=clintra archive-push %p'"
+sudo -u postgres psql -XAtqc "ALTER SYSTEM SET archive_timeout = '60s'"
 awk '
     /^[[:space:]]*(#|$)/ { next }
     $1 ~ /^host/ && ($4 != "127.0.0.1/32" && $4 != "::1/128") { bad=1 }
@@ -324,6 +326,11 @@ if [[ $recover == 1 ]]; then
             echo 'DRILL archive_mode is not off; refusing to continue' >&2; exit 1;
         }
     else
+        sudo -u postgres psql -XAtqc "ALTER SYSTEM SET archive_timeout = '60s'"
+        sudo -u postgres psql -XAtqc 'SELECT pg_reload_conf()'
+        [[ $(sudo -u postgres psql -XAtqc "SELECT setting FROM pg_settings WHERE name = 'archive_timeout'") == 60 ]] || {
+            echo 'Recovered PostgreSQL archive_timeout is not 60 seconds' >&2; exit 1;
+        }
         sudo -u postgres pgbackrest --stanza=clintra check
     fi
     for role in owner app admin; do
@@ -398,28 +405,29 @@ fi
 
 install -m 644 "$kit/fail2ban/sshd.local" /etc/fail2ban/jail.d/clintra-sshd.local
 systemctl enable --now fail2ban
-ufw default deny incoming
-ufw default allow outgoing
-ufw allow 22/tcp
-ufw allow 80/tcp
-ufw allow 443/tcp
-ufw --force enable
+configure_firewall
 dpkg-reconfigure -f noninteractive unattended-upgrades
 if [[ $(swapon --show --noheadings | wc -l) == 0 ]]; then
     if [[ ! -e /swapfile ]]; then fallocate -l 2G /swapfile; chmod 600 /swapfile; mkswap /swapfile >/dev/null; fi
     swapon /swapfile
     grep -q '^/swapfile ' /etc/fstab || printf '/swapfile none swap sw 0 0\n' >>/etc/fstab
 fi
-install -m 644 "$kit/ssh/clintra.conf" /etc/ssh/sshd_config.d/00-clintra.conf
-sshd -t
+ssh_config=/etc/ssh/sshd_config.d/00-clintra.conf
+ssh_backup=
+if [[ -e $ssh_config || -L $ssh_config ]]; then
+    ssh_backup="$ssh_config.$(date -u +%Y%m%dT%H%M%SZ).bak"
+    [[ ! -e $ssh_backup ]] || { echo "Backup already exists: $ssh_backup" >&2; exit 1; }
+    mv -- "$ssh_config" "$ssh_backup"
+fi
+install -m 644 "$kit/ssh/clintra.conf" "$ssh_config"
+if ! { sshd -t && clintra_key_file_ready && clintra_sshd_ready; }; then
+    mv -- "$ssh_config" "$ssh_config.$(date -u +%Y%m%dT%H%M%SZ).rejected.bak"
+    if [[ -n $ssh_backup ]]; then mv -- "$ssh_backup" "$ssh_config"; fi
+    echo 'clintra SSH keys, permissions, or effective sshd settings are invalid; SSH service was not reloaded' >&2
+    exit 1
+fi
+printf 'Test a second session before closing this one: ssh clintra@%s\n' "$APP_HOST"
 systemctl reload ssh
-sshd_settings=$(sshd -T)
-for setting in passwordauthentication kbdinteractiveauthentication permitrootlogin; do
-    grep -qx "$setting no" <<<"$sshd_settings" || {
-        echo "SSH hardening failed: $setting is not disabled" >&2; exit 1;
-    }
-done
-echo 'WARNING: test a second SSH session as clintra before closing this one.'
 
 for unit in "$kit"/systemd/*; do
     if [[ $drill == 1 && $(basename "$unit") =~ ^(clintra-scheduler|pgbackrest-full|pgbackrest-diff|pgbackrest-check|clintra-restore-rehearsal)\. ]]; then

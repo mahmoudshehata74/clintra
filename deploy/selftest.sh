@@ -2,6 +2,8 @@
 set -Eeuo pipefail
 # shellcheck source=deploy/lib.sh
 source "$(dirname "$(realpath "$0")")/lib.sh"
+# shellcheck source=deploy/host-security.sh
+source "$(dirname "$(realpath "$0")")/host-security.sh"
 [[ $EUID == 0 ]] || { echo 'Run as root' >&2; exit 1; }
 load_config
 failed=0
@@ -32,6 +34,9 @@ else
     for timer in clintra-scheduler pgbackrest-full pgbackrest-diff pgbackrest-check clintra-restore-rehearsal certbot; do
         check "timer $timer active" systemctl is-active --quiet "$timer.timer"
     done
+    # shellcheck disable=SC2016
+    check 'PostgreSQL archive_timeout 60 seconds' bash -c \
+        '[[ $(sudo -u postgres psql -XAtqc "SELECT setting FROM pg_settings WHERE name = '\''archive_timeout'\''") == 60 ]]'
 fi
 check 'timer apt-daily-upgrade active' systemctl is-active --quiet apt-daily-upgrade.timer
 # shellcheck disable=SC2016
@@ -39,14 +44,10 @@ check 'PostgreSQL listens on localhost only' bash -c '
     addresses=$(ss -ltn "( sport = :5432 )" | awk "NR>1 {print \$4}")
     [[ -n $addresses ]] && ! grep -Ev "^(127\\.0\\.0\\.1|\\[::1\\]):5432$" <<<"$addresses"
 '
-# shellcheck disable=SC2016
-check 'ufw permits only SSH and HTTPS/HTTP' bash -c '
-    status=$(ufw status verbose)
-    grep -q "Status: active" <<<"$status"
-    grep -q "Default: deny (incoming)" <<<"$status"
-    for port in 22 80 443; do grep -Eq "^$port/tcp[[:space:]]+ALLOW" <<<"$status"; done
-    ! grep "ALLOW" <<<"$status" | grep -Ev "^(22|80|443)/tcp[[:space:]]"
-'
+check 'ufw permits exactly TCP 22, 80, 443' ufw_expected_rules "$(ufw status verbose)"
+check 'netfilter-persistent inactive' bash -c '! systemctl is-active --quiet netfilter-persistent.service'
+check 'netfilter-persistent disabled' bash -c '! systemctl is-enabled --quiet netfilter-persistent.service'
+check 'clintra authorized_keys plain and valid' clintra_key_file_ready
 # shellcheck disable=SC2016
 check 'SSH disables passwords and root login' bash -c '
     settings=$(sshd -T)

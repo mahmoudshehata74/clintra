@@ -61,6 +61,7 @@ unix_socket_directories = '$scratch'
 external_pid_file = ''
 shared_buffers = '128MB'
 archive_mode = off
+archive_timeout = 0
 archive_command = ''
 password_encryption = 'scram-sha-256'
 EOF
@@ -70,7 +71,7 @@ chown postgres:postgres "$scratch/postgresql.conf" "$scratch/pg_hba.conf" "$scra
 chmod 600 "$scratch/postgresql.conf" "$scratch/pg_hba.conf" "$scratch/pg_ident.conf"
 started=1
 sudo -u postgres /usr/lib/postgresql/16/bin/pg_ctl -D "$scratch" \
-    -o "-c config_file=$scratch/postgresql.conf -c data_directory=$scratch -c hba_file=$scratch/pg_hba.conf -c ident_file=$scratch/pg_ident.conf -c port=5499 -c listen_addresses=127.0.0.1 -c unix_socket_directories=$scratch -c external_pid_file= -c shared_buffers=128MB -c archive_mode=off" \
+    -o "-c config_file=$scratch/postgresql.conf -c data_directory=$scratch -c hba_file=$scratch/pg_hba.conf -c ident_file=$scratch/pg_ident.conf -c port=5499 -c listen_addresses=127.0.0.1 -c unix_socket_directories=$scratch -c external_pid_file= -c shared_buffers=128MB -c archive_mode=off -c archive_timeout=0" \
     -l "$scratch/start.log" -w -t 900 start
 owner_password=$(cat "$SECRETS/db-owner")
 [[ $(PGPASSWORD="$owner_password" psql -XAt -h 127.0.0.1 -p 5499 -U clintra_owner -d clintra -c 'SHOW archive_mode') == off ]] || exit 1
