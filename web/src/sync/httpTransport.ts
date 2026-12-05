@@ -45,6 +45,11 @@ function toWireOp(op: SyncOp) {
   };
 }
 
+/** The exact JSON sent by HttpTransport.pushOps, also used for byte sizing. */
+export function pushOpsBody(ops: readonly SyncOp[]): string {
+  return JSON.stringify({ ops: ops.map(toWireOp) });
+}
+
 export interface HttpTransportOptions {
   /**
    * The device's Sanctum bearer token, exactly as returned by
@@ -94,7 +99,7 @@ export class HttpTransport implements SyncTransport, AuditTransport {
   async pushOps(ops: readonly SyncOp[]): Promise<PushOpResult[]> {
     const body = await this.request("/sync/push", {
       method: "POST",
-      body: JSON.stringify({ ops: ops.map(toWireOp) }),
+      body: pushOpsBody(ops),
     });
     return (body as { results: PushOpResult[] }).results;
   }

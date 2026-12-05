@@ -152,6 +152,48 @@ test("A offline books three and takes a payment; back online, B shows each once"
   await closeAll(a, b);
 });
 
+test("a backlog larger than one push batch reaches the API and the other device", async ({ browser }) => {
+  const [a, b] = await twoDevices(browser);
+  await a.page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  const outcome = await a.page.evaluate(async (orgId) => {
+    const path = "/src/";
+    const { db } = await import(`${path}db/database.ts`) as typeof import("../src/db/database");
+    const { getDeviceId } = await import(`${path}db/deviceRegistration.ts`) as typeof import("../src/db/deviceRegistration");
+    const { runSyncCycle } = await import(`${path}sync/engine.ts`) as typeof import("../src/sync/engine");
+    const { HttpTransport } = await import(`${path}sync/httpTransport.ts`) as typeof import("../src/sync/httpTransport");
+    const deviceId = getDeviceId();
+    const device = await db.device.get(deviceId);
+    if (!device?.token) throw new Error("Registered device token missing");
+    const ids = Array.from({ length: 230 }, () => crypto.randomUUID());
+    const createdAt = new Date().toISOString();
+    await db.sync_ops.bulkAdd(ids.map((entityId, index) => ({
+      op_id: crypto.randomUUID(), entity: "patients", entity_id: entityId, action: "create" as const,
+      payload: { id: entityId, org_id: orgId, full_name: `Batch patient ${index}`, created_at: createdAt },
+      device_id: deviceId, created_at: new Date(Date.now() + index).toISOString(),
+      synced_at: null, base_rev: null, failure_count: 0, next_retry_at: null,
+    })));
+    let requests = 0;
+    class CountingTransport extends HttpTransport {
+      override async pushOps(ops: Parameters<HttpTransport["pushOps"]>[0]) {
+        requests++;
+        return super.pushOps(ops);
+      }
+    }
+    await runSyncCycle(db, new CountingTransport({ token: device.token }));
+    return { ids, requests, pending: (await db.sync_ops.toArray()).filter((item) => ids.includes(item.entity_id) && item.synced_at === null).length };
+  }, org.orgId);
+  expect(outcome.requests).toBe(2);
+  expect(outcome.pending).toBe(0);
+  await eventually([b], async () => {
+    const patients = await readStore<{ id: string }>(b.page, "patients");
+    return patients.filter((patient) => outcome.ids.includes(patient.id)).length;
+  }, 230, "B pulls all patients from the two pushes");
+  await closeAll(a, b);
+});
+
 test("server stopped and restarted: the chip says so, a reload keeps the data, then it converges", async ({ browser }) => {
   const [a, b] = await twoDevices(browser);
   // Stopping the API before A's first pull lands would leave A with no slots to book.
@@ -691,6 +733,8 @@ test("a switch to queue renumbers tomorrow's visits by time and is applied whole
   const [a, b] = await twoDevices(browser);
   await eventually([a], () => firstPullLanded(a), true, "A's first pull lands");
   // Scenario 11 left the doctor in queue from tomorrow: back to slots first, so tomorrow's bookings have times.
+  await eventually([a], async () => (await readStore<{ id: string }>(a.page, "schedules")).length, 2,
+    "A has both working-day schedules before switching modes");
   await switchMode(a, S.hoursModeSlots);
   await eventually([a], () => pushed(a), true);
   // Booked 10:00 first, then 09:00: their positions follow the booking, not the time.
