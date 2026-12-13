@@ -45,13 +45,18 @@ test('a membership cannot update or delete a system-wide specialty template', fu
     $userA = $this->makeUser('user-a');
     $membershipA = $this->makeMembership($userA, $orgA, ['role' => 'owner']);
 
-    $this->withMembership($this->asApp(), $membershipA, function ($db) use ($systemTemplateId) {
-        $updated = $db->table('specialty_templates')->where('id', $systemTemplateId)->update(['name' => 'HACKED']);
-        expect($updated)->toBe(0);
-
-        $deleted = $db->table('specialty_templates')->where('id', $systemTemplateId)->delete();
-        expect($deleted)->toBe(0);
-    });
+    // clintra_app holds no write on specialty_templates at all: both are refused outright.
+    foreach ([
+        'update' => fn ($db) => $db->table('specialty_templates')->where('id', $systemTemplateId)->update(['name' => 'HACKED']),
+        'delete' => fn ($db) => $db->table('specialty_templates')->where('id', $systemTemplateId)->delete(),
+    ] as $what => $write) {
+        try {
+            $outcome = $this->withMembership($this->asApp(), $membershipA, $write);
+        } catch (QueryException $e) {
+            $outcome = $e->getCode();
+        }
+        expect($outcome)->toBe('42501', $what);
+    }
 
     expect($this->fx()->table('specialty_templates')->where('id', $systemTemplateId)->where('name', 'General')->exists())->toBeTrue();
 });
@@ -91,13 +96,18 @@ test('a membership cannot update, delete, or attach a form_definition to another
     $orgB = $this->makeOrganization('org-b');
     $orgBTemplateId = $this->makeSpecialtyTemplate($orgB, 'org-b-only');
 
-    $this->withMembership($this->asApp(), $membershipA, function ($db) use ($orgBTemplateId) {
-        $updated = $db->table('specialty_templates')->where('id', $orgBTemplateId)->update(['name' => 'HACKED']);
-        expect($updated)->toBe(0);
-
-        $deleted = $db->table('specialty_templates')->where('id', $orgBTemplateId)->delete();
-        expect($deleted)->toBe(0);
-    });
+    // clintra_app holds no write on specialty_templates at all: both are refused outright.
+    foreach ([
+        'update' => fn ($db) => $db->table('specialty_templates')->where('id', $orgBTemplateId)->update(['name' => 'HACKED']),
+        'delete' => fn ($db) => $db->table('specialty_templates')->where('id', $orgBTemplateId)->delete(),
+    ] as $what => $write) {
+        try {
+            $outcome = $this->withMembership($this->asApp(), $membershipA, $write);
+        } catch (QueryException $e) {
+            $outcome = $e->getCode();
+        }
+        expect($outcome)->toBe('42501', $what);
+    }
 
     expect($this->fx()->table('specialty_templates')->where('id', $orgBTemplateId)->where('name', 'General')->exists())->toBeTrue();
 

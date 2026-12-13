@@ -98,7 +98,8 @@ test('the practitioners policy and clintra_app\'s grants are unchanged', functio
         "SELECT privilege_type FROM information_schema.role_table_grants
          WHERE table_name = 'practitioners' AND grantee = 'clintra_app' ORDER BY privilege_type"
     ))->pluck('privilege_type')->all();
-    expect($grants)->toBe(['DELETE', 'INSERT', 'SELECT', 'UPDATE']);
+    // Updates only: the applier refuses every create and delete of a practitioner.
+    expect($grants)->toBe(['SELECT', 'UPDATE']);
 
     $columnGrants = $this->asOwner()->select(
         "SELECT column_name FROM information_schema.column_privileges

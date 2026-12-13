@@ -34,7 +34,7 @@ function b6Fixture(): array
         $test->asOwner()->table('platform.support_exchanges')->whereIn('device_id', $allDeviceIds)->delete();
         $supportIds = $test->fx()->table('device')->where('org_id', $org)->where('kind', 'support')->pluck('id')->all();
         if ($supportIds !== []) {
-            $test->asApp()->table('personal_access_tokens')->where('tokenable_type', Device::class)
+            $test->asOwner()->table('personal_access_tokens')->where('tokenable_type', Device::class)
                 ->whereIn('tokenable_id', $supportIds)->delete();
             $test->fx()->table('activation_codes')->where('org_id', $org)->update(['used_by_device_id' => null]);
             $test->fx()->table('device')->whereIn('id', $supportIds)->delete();

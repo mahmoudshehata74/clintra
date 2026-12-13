@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Database\QueryException;
+
 /**
  * 2026_09_12_000012_add_row_versioning.php: every syncable table gets a
  * server-assigned `rev`, enforced by a shared trigger (enforce_row_rev())
@@ -70,12 +72,16 @@ test('a client-supplied rev is never honoured, on insert or update', function ()
     $row = $this->fx()->table('memberships')->where('id', $membership)->first();
     expect($row->rev)->toBe(1);
 
-    // Update: clintra_app explicitly tries to set rev in its own SET
-    // clause; the trigger still recomputes it from OLD.rev, ignoring the
-    // client's value entirely.
-    $this->withMembership($this->asApp(), $membership, function ($db) use ($membership) {
+    // Update: clintra_app holds no UPDATE on memberships.rev at all, so a
+    // SET clause naming rev is refused outright and changes nothing.
+    expect(fn () => $this->withMembership($this->asApp(), $membership, function ($db) use ($membership) {
         $db->table('memberships')->where('id', $membership)->update(['role' => 'assistant', 'rev' => 999]);
-    });
+    }))->toThrow(QueryException::class, 'permission denied for table memberships');
+    expect($this->fx()->table('memberships')->where('id', $membership)->first()->rev)->toBe(1);
+
+    // A role that may write rev still cannot make it stick: the trigger
+    // recomputes it from OLD.rev, ignoring the supplied value entirely.
+    $this->fx()->table('memberships')->where('id', $membership)->update(['role' => 'assistant', 'rev' => 999]);
 
     $row = $this->fx()->table('memberships')->where('id', $membership)->first();
     expect($row->rev)->toBe(2);

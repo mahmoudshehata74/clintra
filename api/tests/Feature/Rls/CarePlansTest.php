@@ -145,7 +145,8 @@ test('both tables are forced under RLS, granted to clintra_app, and carry rev wi
              WHERE table_name = ? AND grantee = 'clintra_app' ORDER BY privilege_type",
             [$table]
         ))->pluck('privilege_type')->all();
-        expect($grants)->toBe(['DELETE', 'INSERT', 'SELECT', 'UPDATE']);
+        // No DELETE: the applier refuses every delete of a care plan or its items.
+        expect($grants)->toBe(['INSERT', 'SELECT', 'UPDATE']);
 
         $rev = $this->asOwner()->selectOne(
             "SELECT data_type, is_nullable FROM information_schema.columns WHERE table_name = ? AND column_name = 'rev'",

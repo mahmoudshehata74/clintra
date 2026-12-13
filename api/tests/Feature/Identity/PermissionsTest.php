@@ -225,15 +225,30 @@ test('the guard trigger: a holder of staff.manage grants and removes only what t
     // A write that changes neither column is never checked.
     $update($memberId, $memberId, ['display_name' => 'منى']);
 
-    // An insert holds to the same rule.
-    $insert = fn (string $actor, array $permissions, string $role = 'assistant') => $this->withMembership($this->asApp(), $actor,
-        fn ($db) => $db->table('memberships')->insert([
-            'id' => (string) Str::uuid(), 'user_id' => $this->makeUser(), 'org_id' => $org['orgId'], 'role' => $role,
-            'location_scope' => 'all', 'practitioner_scope' => 'all', 'pin_hash' => 'h', 'is_active' => true,
-            'permissions' => '{'.implode(',', $permissions).'}',
-        ]));
+    // An insert holds to the same rule, on the one path that inserts memberships: add_staff_member,
+    // which runs as clintra_staff (here its insert alone, past the function's own checks).
+    $row = fn (array $permissions, string $role) => [
+        'id' => (string) Str::uuid(), 'user_id' => $this->makeUser(), 'org_id' => $org['orgId'], 'role' => $role,
+        'location_scope' => 'all', 'practitioner_scope' => 'all', 'pin_hash' => 'h', 'is_active' => true,
+        'permissions' => '{'.implode(',', $permissions).'}',
+    ];
+    $insert = fn (string $actor, array $permissions, string $role = 'assistant') => $this->withMembership($this->asOwner(), $actor,
+        function ($db) use ($row, $permissions, $role) {
+            $db->statement('SET LOCAL ROLE clintra_staff');
+
+            return $db->table('memberships')->insert($row($permissions, $role));
+        });
     expect(fn () => $insert($managerId, ['invoices.void']))->toThrow(QueryException::class, 'permission_escalation');
     expect(fn () => $insert($managerId, [], 'owner'))->toThrow(QueryException::class, 'permission_escalation');
+
+    // clintra_app inserts no membership at all.
+    try {
+        $this->withMembership($this->asApp(), $org['ownerId'], fn ($db) => $db->table('memberships')->insert($row([], 'assistant')));
+        $refusal = 'accepted';
+    } catch (QueryException $e) {
+        $refusal = [$e->getCode(), str_contains($e->getMessage(), 'permission denied for table memberships')];
+    }
+    expect($refusal)->toBe(['42501', true]);
 });
 
 test('the guard trigger is silent for an organization that is not enforced', function () {
