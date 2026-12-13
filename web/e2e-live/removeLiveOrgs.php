@@ -16,8 +16,8 @@
  * the schema's own foreign keys, every row that references a row already
  * going. They are read first and deleted afterwards, children before
  * parents (a pass that hits a reference still pointing at a row is simply
- * retried after the next pass). Users are left: they are not the
- * organization's and may be shared.
+ * retried after the next pass). Users go too: each belongs to one
+ * organization (users.org_id).
  */
 
 use Illuminate\Contracts\Console\Kernel;
@@ -83,9 +83,7 @@ foreach ($db->select(<<<'SQL'
 // Read every row that goes, table by table, until no foreign key adds more.
 $rows = [];
 foreach (array_intersect($orgColumnTables, $tables) as $table) {
-    if ($table !== 'users') {
-        $rows[$table] = $db->table($table)->whereIn('org_id', $orgIds)->get()->map(fn ($r) => (array) $r)->all();
-    }
+    $rows[$table] = $db->table($table)->whereIn('org_id', $orgIds)->get()->map(fn ($r) => (array) $r)->all();
 }
 $rows['organizations'] = $db->table('organizations')->whereIn('id', $orgIds)->get()->map(fn ($r) => (array) $r)->all();
 do {

@@ -99,7 +99,7 @@ return [
     'memberships' => [
         'org_id' => ['organizations', true, false],
         'practitioner_id' => ['practitioners', false, true],
-        'user_id' => ['users', true, false],
+        'user_id' => ['users', true, true],
     ],
     'message_templates' => [
         'org_id' => ['organizations', true, false],
@@ -128,7 +128,7 @@ return [
     'practitioners' => [
         'org_id' => ['organizations', true, false],
         'specialty_id' => ['specialty_templates', true, false],
-        'user_id' => ['users', false, false],
+        'user_id' => ['users', false, true],
     ],
     'prescription_items' => [
         'prescription_id' => ['prescriptions', true, false],
@@ -171,7 +171,9 @@ return [
     'sync_review' => [
         'op_id' => ['sync_ops', true, false],
     ],
-    'users' => [],
+    'users' => [
+        'org_id' => ['organizations', true, false],
+    ],
     'visit_form_data' => [
         'form_definition_id' => ['form_definitions', true, false],
         'visit_id' => ['visits', true, false],

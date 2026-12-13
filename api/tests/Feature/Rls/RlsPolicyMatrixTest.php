@@ -27,23 +27,9 @@ function rlsMatrixCatalog(): array
     return require __DIR__.'/../../Fixtures/RlsPolicyMatrix.php';
 }
 
-/**
- * Cells a later migration on this branch closes (per-organization users),
- * listed here until then and not run.
- */
-function rlsMatrixPending(): array
-{
-    return [
-        'memberships SELECT', 'memberships UPDATE', 'practitioners SELECT', 'practitioners UPDATE',
-    ];
-}
-
 dataset('rls matrix', function () {
     foreach (array_keys(rlsMatrixCatalog()) as $table) {
         foreach (['SELECT', 'INSERT', 'UPDATE', 'DELETE'] as $command) {
-            if (in_array("{$table} {$command}", rlsMatrixPending(), true)) {
-                continue;
-            }
             yield "{$table} {$command}" => [$table, $command];
         }
     }

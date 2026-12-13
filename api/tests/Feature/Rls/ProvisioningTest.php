@@ -60,10 +60,10 @@ function cleanupProvisioned(array $ids): void
     $fx->table('memberships')->where('id', $ids['membership'])->delete();
     $fx->table('practitioner_locations')->where('id', $ids['practitionerLocation'])->delete();
     $fx->table('practitioners')->where('id', $ids['practitioner'])->delete();
+    // The owner is a user of this organization (users.org_id).
+    $fx->table('users')->where('org_id', $ids['org'])->delete();
     $fx->table('locations')->where('id', $ids['location'])->delete();
     $fx->table('organizations')->where('id', $ids['org'])->delete();
-    // users deliberately not deleted here — a reuse test may still need the
-    // row; callers that need the user gone too should delete it themselves.
 }
 
 test('provisioning creates exactly the expected rows, visible only to the new owner membership', function () {
@@ -106,7 +106,7 @@ test('clintra_app cannot execute provision_organization directly', function () {
     expect($caught->getCode())->toBe('42501');
 });
 
-test('reusing an existing phone creates a second membership, not a second user', function () {
+test('a phone another clinic already uses gets a new user of the new clinic, each with its own membership', function () {
     $sharedDoctorPhone = '01000000002';
 
     $orgA = provisionViaCommand(
@@ -119,20 +119,25 @@ test('reusing an existing phone creates a second membership, not a second user',
         'د. مشترك', $sharedDoctorPhone,
     );
 
-    // Same phone, so the second call must have reused org A's user row —
-    // never orgB['user'], which was only ever a candidate id.
-    $usersWithThisPhone = $this->fx()->table('users')->where('phone', '+20'.ltrim($sharedDoctorPhone, '0'))->get();
-    expect($usersWithThisPhone)->toHaveCount(1);
-    expect($usersWithThisPhone->first()->id)->toBe($orgA['user']);
+    // Users belong to one organization: the second clinic gets the user id it asked for,
+    // in its own organization, and org A's user is left exactly as it was.
+    $usersWithThisPhone = $this->fx()->table('users')->where('phone', '+20'.ltrim($sharedDoctorPhone, '0'))
+        ->whereIn('org_id', [$orgA['org'], $orgB['org']])->orderBy('org_id')->get(['id', 'org_id'])->map(fn ($r) => [$r->org_id, $r->id])->all();
+    expect($usersWithThisPhone)->toEqualCanonicalizing([[$orgA['org'], $orgA['user']], [$orgB['org'], $orgB['user']]]);
+    expect($orgB['user'])->not->toBe($orgA['user']);
 
     $membershipUserIds = $this->fx()->table('memberships')
         ->whereIn('id', [$orgA['membership'], $orgB['membership']])
-        ->pluck('user_id')->all();
-    expect($membershipUserIds)->toBe([$orgA['user'], $orgA['user']]);
+        ->pluck('user_id', 'id')->all();
+    expect($membershipUserIds)->toBe([$orgA['membership'] => $orgA['user'], $orgB['membership'] => $orgB['user']]);
+    // Each clinic's audit log records its own owner's user as created.
+    foreach ([$orgA, $orgB] as $org) {
+        expect($this->fx()->table('audit_log')->where('org_id', $org['org'])->where('entity', 'users')->pluck('entity_id')->all())
+            ->toBe([$org['user']]);
+    }
 
     cleanupProvisioned($orgA);
     cleanupProvisioned($orgB);
-    $this->fx()->table('users')->where('id', $orgA['user'])->delete();
 });
 
 test('audit rows exist for every created row, attributed to the new owner membership', function () {

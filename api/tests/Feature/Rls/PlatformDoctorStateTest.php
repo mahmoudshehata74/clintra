@@ -90,22 +90,16 @@ test('provisioning checks the actor and step up before malformed clinic details'
         ->and($logs[0]->org_id)->toBeNull()->and($logs[0]->user_agent)->toBe('Provisioning refusal test');
 })->with([true, false]);
 
-test('panel refuses an existing owner phone with only its display name, then provisions after confirmation', function () {
+test('panel provisions an owner phone another clinic uses as a new user of the new clinic, never naming the other', function () {
     $admin = $this->platformAdmin();
     $ip = $this->platformIp();
-    $session = $this->platformSession($admin, ['ip' => $ip, 'user_agent' => 'Owner confirmation test']);
-    $user = $this->makeUser('أمينة عبد الرؤوف');
+    $session = $this->platformSession($admin, ['ip' => $ip, 'user_agent' => 'Owner phone test']);
+    $existingOrg = $this->makeOrganization('existing clinic');
+    $user = $this->makeUser('أمينة عبد الرؤوف', $existingOrg);
     $phone = '+2010'.sprintf('%08d', random_int(0, 99999999));
     $this->fx()->table('users')->where('id', $user)->update(['phone' => $phone]);
-    $clinicName = 'Owner confirmation '.Str::uuid();
-    $payload = [
-        'org_name' => $clinicName, 'org_specialty' => 'general',
-        'location_name' => 'الفرع الرئيسي', 'location_address' => 'شارع الجامعة',
-        'location_phone' => '+201112345678', 'practitioner_full_name' => 'د. ليلى',
-        'practitioner_title' => 'طبيبة', 'practitioner_syndicate_number' => '',
-        'owner_name' => 'اسم مختلف', 'owner_phone' => $phone,
-        'activation_code_hash' => str_repeat('a', 64),
-    ];
+    $this->makeMembership($user, $existingOrg, ['role' => 'owner']);
+    $before = (array) $this->fx()->table('users')->where('id', $user)->first();
     $call = function (array $value, int $step) use ($admin, $session): array {
         $row = $this->panel()->selectOne(
             'SELECT platform.admin_provision_organization(?::uuid,?::text,?::jsonb,?::uuid) AS result',
@@ -113,29 +107,43 @@ test('panel refuses an existing owner phone with only its display name, then pro
         );
         return json_decode($row->result, true, flags: JSON_THROW_ON_ERROR);
     };
+    $payload = fn (string $name) => [
+        'org_name' => $name, 'org_specialty' => 'general',
+        'location_name' => 'الفرع الرئيسي', 'location_address' => 'شارع الجامعة',
+        'location_phone' => '+201112345678', 'practitioner_full_name' => 'د. ليلى',
+        'practitioner_title' => 'طبيبة', 'practitioner_syndicate_number' => '',
+        'owner_name' => 'اسم مختلف', 'owner_phone' => $phone,
+        'activation_code_hash' => bin2hex(random_bytes(32)),
+    ];
     $step = $this->platformStep();
-    $refusal = $call($payload, $step);
-    expect($refusal)->toMatchArray(['ok' => false, 'reason' => 'owner_phone_exists', 'name' => 'أمينة عبد الرؤوف']);
-    expect(array_keys($refusal))->toEqualCanonicalizing(['ok', 'reason', 'name']);
-    expect($this->fx()->table('organizations')->where('name', $clinicName)->count())->toBe(0);
+    $known = $call($payload('Owner phone '.Str::uuid()), $step);
+    // owner_existing_confirmed is still accepted, and changes nothing.
+    $confirmed = $call($payload('Owner phone '.Str::uuid()) + ['owner_existing_confirmed' => true], $step + 1);
+
+    $orgs = [];
+    foreach ([$known, $confirmed] as $result) {
+        expect(array_keys($result))->toEqualCanonicalizing(['ok', 'id']);
+        expect($result['ok'])->toBeTrue();
+        $org = $orgs[] = $result['id'];
+        $owner = $this->fx()->table('memberships')->where('org_id', $org)->where('role', 'owner')->first(['user_id']);
+        expect((array) $this->fx()->table('users')->where('id', $owner->user_id)->first(['org_id', 'phone', 'full_name']))
+            ->toBe(['org_id' => $org, 'phone' => $phone, 'full_name' => 'اسم مختلف']);
+        expect($owner->user_id)->not->toBe($user);
+    }
+    expect($this->fx()->table('users')->where('phone', $phone)->count())->toBe(3);
+    expect((array) $this->fx()->table('users')->where('id', $user)->first())->toBe($before);
     $log = $this->asOwner()->table('platform.admin_log')->where('admin_user_id', $admin['id'])->where('action', 'org.provision')->get();
-    expect($log)->toHaveCount(1);
-    expect($log[0]->reason)->toBe('owner_phone_exists')->and($log[0]->succeeded)->toBeFalse()
-        ->and($log[0]->org_id)->toBeNull()->and($log[0]->user_agent)->toBe('Owner confirmation test');
-    expect(inet_pton($log[0]->ip))->toBe(inet_pton($ip));
+    expect($log->pluck('succeeded')->all())->toBe([true, true])->and($log->pluck('reason')->filter()->all())->toBe([]);
 
-    $success = $call($payload + ['owner_existing_confirmed' => true], $step + 1);
-    expect($success)->toHaveKeys(['ok', 'id'])->and($success['ok'])->toBeTrue();
-    $org = $success['id'];
-    expect($this->fx()->table('memberships')->where('org_id', $org)->where('user_id', $user)->where('role', 'owner')->count())->toBe(1);
-    expect($this->fx()->table('users')->where('phone', $phone)->count())->toBe(1);
-
-    $this->fx()->table('audit_log')->where('org_id', $org)->delete();
-    $this->fx()->table('activation_codes')->where('org_id', $org)->delete();
-    $this->fx()->table('memberships')->where('org_id', $org)->delete();
-    $practitioners = $this->fx()->table('practitioners')->where('org_id', $org)->pluck('id');
-    $this->fx()->table('practitioner_locations')->whereIn('practitioner_id', $practitioners)->delete();
-    $this->fx()->table('practitioners')->where('org_id', $org)->delete();
-    $this->fx()->table('locations')->where('org_id', $org)->delete();
+    foreach ($orgs as $org) {
+        $this->fx()->table('audit_log')->where('org_id', $org)->delete();
+        $this->fx()->table('activation_codes')->where('org_id', $org)->delete();
+        $this->fx()->table('memberships')->where('org_id', $org)->delete();
+        $this->fx()->table('users')->where('org_id', $org)->delete();
+        $practitioners = $this->fx()->table('practitioners')->where('org_id', $org)->pluck('id');
+        $this->fx()->table('practitioner_locations')->whereIn('practitioner_id', $practitioners)->delete();
+        $this->fx()->table('practitioners')->where('org_id', $org)->delete();
+        $this->fx()->table('locations')->where('org_id', $org)->delete();
+    }
     // The append-only platform log retains its organization FK.
 });

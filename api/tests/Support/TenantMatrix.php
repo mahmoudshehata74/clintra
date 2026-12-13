@@ -117,7 +117,7 @@ final class TenantMatrix
     public function insert(string $table, string $org, array $overrides = []): mixed
     {
         if ($table === 'users') {
-            // A user "of" an organization is one with a membership there.
+            // A user of an organization (users.org_id), with a membership there.
             $user = $this->write('users', [...$this->base('users', $org), ...$overrides]);
             $this->write('memberships', [...$this->base('memberships', $org), 'user_id' => $user, 'org_id' => $org]);
 
@@ -233,7 +233,7 @@ final class TenantMatrix
 
         return match ($table) {
             'organizations' => ['id' => $id, 'name' => 'matrix-org', 'plan_tier' => 'small', 'created_at' => $now],
-            'users' => ['id' => $id, 'full_name' => 'matrix user', 'phone' => '+20'.random_int(1000000000, 1999999999), 'is_active' => true],
+            'users' => ['id' => $id, 'org_id' => $org, 'full_name' => 'matrix user', 'phone' => '+20'.random_int(1000000000, 1999999999), 'is_active' => true],
             'memberships' => ['id' => $id, 'role' => 'assistant', 'location_scope' => 'all', 'practitioner_scope' => 'all',
                 'pin_hash' => str_repeat('ab', 32), 'pin_salt' => str_repeat('cd', 16), 'is_active' => true],
             'locations' => ['id' => $id, 'name' => 'matrix branch', 'address' => 'addr', 'phone' => '01'.random_int(100000000, 999999999), 'is_active' => true],

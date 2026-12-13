@@ -297,8 +297,9 @@ test('clintra_staff holds exactly the staff functions column-exact footprint and
         'display_name', 'id', 'is_active', 'location_scope', 'org_id', 'permissions', 'pin_hash', 'pin_salt',
         'practitioner_id', 'practitioner_scope', 'role', 'user_id',
     ]);
-    expect(columnGrants('clintra_staff', 'users', 'SELECT'))->toBe(['id', 'phone']);
-    expect(columnGrants('clintra_staff', 'users', 'INSERT'))->toBe(['email', 'full_name', 'id', 'is_active', 'phone']);
+    // org_id: add_staff_member finds and creates users inside the caller's organization.
+    expect(columnGrants('clintra_staff', 'users', 'SELECT'))->toBe(['id', 'org_id', 'phone']);
+    expect(columnGrants('clintra_staff', 'users', 'INSERT'))->toBe(['email', 'full_name', 'id', 'is_active', 'org_id', 'phone']);
     expect(columnGrants('clintra_staff', 'locations', 'SELECT'))->toBe(['id', 'org_id']);
     expect(columnGrants('clintra_staff', 'practitioners', 'SELECT'))->toBe(['id', 'org_id']);
     expect(columnGrants('clintra_staff', 'membership_locations', 'INSERT'))->toBe(['id', 'location_id', 'membership_id']);
