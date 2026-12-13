@@ -129,7 +129,7 @@ test('both tables are forced under RLS, granted to clintra_app, and carry rev wi
     }
 });
 
-test('messages copies the invoices policy and message_templates the practitioners policy, both with USING and WITH CHECK', function () {
+test('messages copies the invoices policy and message_templates is organization-only, both with USING and WITH CHECK', function () {
     $policy = fn (string $table) => collect($this->fx()->select(
         'SELECT policyname, cmd, qual, with_check FROM pg_policies WHERE tablename = ? ORDER BY policyname',
         [$table]
@@ -138,8 +138,8 @@ test('messages copies the invoices policy and message_templates the practitioner
     [[, , $invoicesQual]] = $policy('invoices');
     expect($policy('messages'))->toBe([['messages_scope', 'ALL', $invoicesQual, $invoicesQual]]);
 
-    [[, , $practitionersQual]] = $policy('practitioners');
-    expect($policy('message_templates'))->toBe([['message_templates_scope', 'ALL', $practitionersQual, $practitionersQual]]);
+    // updated_by is bound to the organization by its key (updated_by, org_id), so no policy term.
+    expect($policy('message_templates'))->toBe([['message_templates_scope', 'ALL', '(org_id = current_org())', '(org_id = current_org())']]);
 });
 
 test('the checks, unique key, indexes and non-cascading foreign keys are in place', function () {

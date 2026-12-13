@@ -485,6 +485,7 @@ test('clinic device series is required while support has no series, and numbered
         ORDER BY 1, 2
     SQL);
     expect(array_map(fn ($row) => (array) $row, $constraints))->toBe([
+        ['table_name' => 'device', 'definition' => 'UNIQUE (id, org_id)'],
         ['table_name' => 'device', 'definition' => 'UNIQUE (location_id, series)'],
         ['table_name' => 'invoices', 'definition' => 'UNIQUE (location_id, issued_year, series, number)'],
         ['table_name' => 'payments', 'definition' => 'UNIQUE (location_id, series, receipt_number)'],

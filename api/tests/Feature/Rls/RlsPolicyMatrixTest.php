@@ -28,27 +28,13 @@ function rlsMatrixCatalog(): array
 }
 
 /**
- * Cells a later migration on this branch closes (foreign keys bound to the
- * organization, per-organization users), listed here until then and not run.
+ * Cells a later migration on this branch closes (per-organization users),
+ * listed here until then and not run.
  */
 function rlsMatrixPending(): array
 {
     return [
-        'activation_codes SELECT', 'audit_log SELECT', 'care_plan_items SELECT', 'care_plan_items INSERT',
-        'care_plan_items UPDATE', 'care_plans SELECT', 'care_plans INSERT', 'care_plans UPDATE', 'cash_close SELECT',
-        'cash_close INSERT', 'cash_close UPDATE', 'cash_close DELETE', 'device SELECT', 'device_audit_log SELECT',
-        'device_audit_log INSERT', 'invoice_items SELECT', 'invoice_items INSERT', 'invoice_items UPDATE',
-        'invoice_items DELETE', 'invoices SELECT', 'invoices INSERT', 'invoices UPDATE', 'invoices DELETE',
-        'member_credentials SELECT', 'memberships SELECT', 'memberships UPDATE', 'message_templates SELECT',
-        'message_templates INSERT', 'message_templates UPDATE', 'message_templates DELETE', 'messages SELECT',
-        'messages INSERT', 'messages UPDATE', 'payments SELECT', 'payments INSERT', 'payments UPDATE',
-        'payments DELETE', 'practitioners SELECT', 'practitioners UPDATE', 'prescriptions SELECT',
-        'prescriptions INSERT', 'prescriptions UPDATE', 'prescriptions DELETE', 'schedules SELECT',
-        'schedules INSERT', 'schedules UPDATE', 'schedules DELETE', 'service_price_overrides SELECT',
-        'service_price_overrides INSERT', 'service_price_overrides UPDATE', 'service_price_overrides DELETE',
-        'sync_ledger SELECT', 'sync_ledger INSERT', 'visit_form_data SELECT', 'visit_form_data INSERT',
-        'visit_form_data UPDATE', 'visit_form_data DELETE', 'visit_form_revisions SELECT', 'visits SELECT',
-        'visits INSERT', 'visits UPDATE', 'visits DELETE',
+        'memberships SELECT', 'memberships UPDATE', 'practitioners SELECT', 'practitioners UPDATE',
     ];
 }
 

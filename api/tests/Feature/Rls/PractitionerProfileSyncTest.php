@@ -87,7 +87,7 @@ test('the practitioners policy and clintra_app\'s grants are unchanged', functio
         "SELECT policyname, cmd, qual, with_check FROM pg_policies WHERE tablename = 'practitioners' ORDER BY policyname"
     );
     expect(collect($policies)->map(fn ($p) => [$p->policyname, $p->cmd, $p->qual, $p->with_check])->all())
-        ->toBe([['practitioners_scope', 'ALL', '(org_id = current_org())', '(org_id = current_org())']]);
+        ->toBe([['practitioners_scope', 'ALL', $scope = "((org_id = current_org()) AND (specialty_id IN ( SELECT specialty_templates.id\n   FROM specialty_templates\n  WHERE ((specialty_templates.org_id = current_org()) OR (specialty_templates.org_id IS NULL)))))", $scope]]);
 
     $flags = $this->fx()->selectOne("SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = 'practitioners'");
     expect([$flags->relrowsecurity, $flags->relforcerowsecurity])->toBe([true, true]);

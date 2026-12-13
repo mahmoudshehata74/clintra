@@ -468,11 +468,14 @@ test('both tables have ENABLE and FORCE row level security, one scope policy wit
     SQL))->keyBy('tablename');
 
     expect($policies)->toHaveCount(3);
-    // prescriptions' expression is the visits policy's, verbatim.
+    // prescriptions' expression is the visits policy's scope terms, verbatim; visits adds only its care
+    // plan item (every other reference of both is bound to the organization by its key).
+    $visitsScope = str_replace(' AND ((care_plan_item_id IS NULL) OR care_plan_item_in_current_org(care_plan_item_id))', '', $policies['visits']->qual);
+    expect($visitsScope)->not->toBe($policies['visits']->qual);
     expect($policies['prescriptions']->policyname)->toBe('prescriptions_scope');
     expect($policies['prescriptions']->cmd)->toBe('ALL');
-    expect($policies['prescriptions']->qual)->toBe($policies['visits']->qual);
-    expect($policies['prescriptions']->with_check)->toBe($policies['visits']->qual);
+    expect($policies['prescriptions']->qual)->toBe($visitsScope);
+    expect($policies['prescriptions']->with_check)->toBe($visitsScope);
     expect($policies['prescription_items']->policyname)->toBe('prescription_items_scope');
     expect($policies['prescription_items']->cmd)->toBe('ALL');
     expect($policies['prescription_items']->qual)->toStartWith('(prescription_id IN ( SELECT prescriptions.id');
