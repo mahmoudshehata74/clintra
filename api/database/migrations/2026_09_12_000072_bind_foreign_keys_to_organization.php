@@ -179,7 +179,9 @@ return new class extends Migration
             CREATE INDEX visits_care_plan_item_id_index ON visits (care_plan_item_id) WHERE care_plan_item_id IS NOT NULL;
 
             -- Helpers for parents whose own policy is narrower than the organization. clintra_rls creates
-            -- them and holds CREATE on schema public for this step only.
+            -- them and holds CREATE on schema public for this step only. migrate:fresh keeps functions,
+            -- so a replay drops them first, as clintra_owner (api/docs/rls.md, "migrate:fresh is idempotent").
+            DROP FUNCTION IF EXISTS public.visit_in_current_org(uuid), public.care_plan_item_in_current_org(uuid);
             GRANT SELECT (id, org_id) ON visits, care_plans TO clintra_rls;
             GRANT SELECT (id, care_plan_id) ON care_plan_items TO clintra_rls;
             GRANT CREATE ON SCHEMA public TO clintra_rls;
