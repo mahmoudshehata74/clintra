@@ -72,20 +72,25 @@ return new class extends Migration
             -- Every branch: the caller's own active membership in a live organization (m.org_id = current_org(),
             -- which already requires is_active and disabled_at IS NULL), and only branches/doctors of that org.
             -- CREATE OR REPLACE keeps the owner (clintra_rls), SECURITY DEFINER and the EXECUTE grants.
+            -- The membership is resolved once (me) and shared by every branch, so current_org() and
+            -- current_membership() run once per call, not once per branch.
             CREATE OR REPLACE FUNCTION public.allowed_locations()
              RETURNS SETOF uuid
              LANGUAGE sql
              STABLE SECURITY DEFINER
              SET search_path TO 'public', 'pg_temp'
             AS $function$
-                    SELECT l.id FROM memberships m
-                    JOIN locations l ON l.org_id = m.org_id
-                    WHERE m.id = current_membership() AND m.org_id = current_org() AND m.location_scope = 'all'
+                    WITH me AS MATERIALIZED (
+                        SELECT m.id, m.org_id, m.location_scope FROM memberships m
+                        WHERE m.id = current_membership() AND m.org_id = current_org()
+                    )
+                    SELECT l.id FROM me JOIN locations l ON l.org_id = me.org_id
+                    WHERE me.location_scope = 'all'
                     UNION
-                    SELECT l.id FROM memberships m
-                    JOIN membership_locations ml ON ml.membership_id = m.id
-                    JOIN locations l ON l.id = ml.location_id AND l.org_id = m.org_id
-                    WHERE m.id = current_membership() AND m.org_id = current_org() AND m.location_scope = 'listed'
+                    SELECT l.id FROM me
+                    JOIN membership_locations ml ON ml.membership_id = me.id
+                    JOIN locations l ON l.id = ml.location_id AND l.org_id = me.org_id
+                    WHERE me.location_scope = 'listed'
                 $function$;
 
             CREATE OR REPLACE FUNCTION public.allowed_practitioners()
@@ -94,18 +99,21 @@ return new class extends Migration
              STABLE SECURITY DEFINER
              SET search_path TO 'public', 'pg_temp'
             AS $function$
-                    SELECT p.id FROM memberships m
-                    JOIN practitioners p ON p.org_id = m.org_id
-                    WHERE m.id = current_membership() AND m.org_id = current_org() AND m.practitioner_scope = 'all'
+                    WITH me AS MATERIALIZED (
+                        SELECT m.id, m.org_id, m.practitioner_scope, m.practitioner_id FROM memberships m
+                        WHERE m.id = current_membership() AND m.org_id = current_org()
+                    )
+                    SELECT p.id FROM me JOIN practitioners p ON p.org_id = me.org_id
+                    WHERE me.practitioner_scope = 'all'
                     UNION
-                    SELECT p.id FROM memberships m
-                    JOIN membership_practitioners mp ON mp.membership_id = m.id
-                    JOIN practitioners p ON p.id = mp.practitioner_id AND p.org_id = m.org_id
-                    WHERE m.id = current_membership() AND m.org_id = current_org() AND m.practitioner_scope = 'listed'
+                    SELECT p.id FROM me
+                    JOIN membership_practitioners mp ON mp.membership_id = me.id
+                    JOIN practitioners p ON p.id = mp.practitioner_id AND p.org_id = me.org_id
+                    WHERE me.practitioner_scope = 'listed'
                     UNION
-                    SELECT p.id FROM memberships m
-                    JOIN practitioners p ON p.id = m.practitioner_id AND p.org_id = m.org_id
-                    WHERE m.id = current_membership() AND m.org_id = current_org() AND m.practitioner_scope = 'self'
+                    SELECT p.id FROM me
+                    JOIN practitioners p ON p.id = me.practitioner_id AND p.org_id = me.org_id
+                    WHERE me.practitioner_scope = 'self'
                 $function$;
 
             -- ===== C. Link tables: both sides in current_org(), for USING and WITH CHECK =====

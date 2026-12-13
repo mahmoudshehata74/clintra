@@ -1994,7 +1994,8 @@ error.
 `allowed_practitioners()` resolve every branch (`all`, `listed`, `self`)
 from the caller's own membership with `m.org_id = current_org()` — so only
 an active membership in a live organization yields anything — and join each
-branch or doctor with `org_id = m.org_id`. A link row naming another
+branch or doctor with `org_id = m.org_id`. The membership is resolved once
+per call (a materialized `me`) and shared by every branch. A link row naming another
 organization's branch or doctor never contributes.
 
 **Link tables (000071).** `membership_locations`,
@@ -2018,7 +2019,7 @@ Policy terms remain only where a key cannot carry `org_id`:
 
 | Column | Why not a key | Term |
 |---|---|---|
-| `payments.invoice_id`, `.created_by` | `payments` has no `org_id` | `invoice_in_current_org()`; creator in `current_org()` |
+| `payments.invoice_id`, `.created_by` | `payments` has no `org_id` | invoice in `current_org()` through the invoices policy (a payment's branch is its invoice's: the device copies it); creator in `current_org()` |
 | `cash_close.closed_by` | no `org_id` | closer in `current_org()` |
 | `care_plan_items.service_id`, `.visit_id`, `.depends_on_item_id` | no `org_id` | service in `current_org()`; `visit_in_current_org()`; `care_plan_item_in_current_org()` |
 | `invoice_items.service_id` | no `org_id` | service in `current_org()` |
@@ -2031,11 +2032,15 @@ Policy terms remain only where a key cannot carry `org_id`:
 `visit_form_revisions.visit_form_data_id` needs neither: its insert
 trigger (`visit_form_revision_check()`) already requires the form's visit to
 be the row's visit, in the row's organization, and `visit_id` is bound by
-key. The three helpers are `STABLE SECURITY DEFINER`, owned by
+key. The two helpers are `STABLE SECURITY DEFINER`, owned by
 `clintra_rls` with a pinned `search_path`, `EXECUTE` for `clintra_app` and
 `clintra_owner` only; they exist because the parent's own policy is
 narrower than the organization (branch and doctor scope), so a plain
-subquery would hide a child from a member scoped to other branches.
+subquery would hide a child from a member scoped to other branches. A
+helper runs once per row it checks (about 0.2 ms each), so it is kept to
+columns that are null on most rows or belong to small tables; payments go
+through a subquery the planner can hash for a scan or probe by key for one
+row.
 
 **Grants (000071).** `clintra_app` keeps `SELECT` everywhere and only the
 writes the API makes: no writes on `organizations`, `users`,
