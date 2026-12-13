@@ -26,10 +26,11 @@ id, name, plan_tier (small|medium|large), created_at
 id, org_id, name, address, phone, is_active
 
 ### users
-id, full_name, phone, email?, is_active
+id, org_id, full_name, phone, email?, is_active
 
-`phone` is unique — see v4 additions for why this differs from
-`patients.phone`.
+A user belongs to one organization (server, since
+`2026_09_12_000073_scope_users_to_organization.php`); `(org_id, phone)` is
+unique — see v4 additions for why this differs from `patients.phone`.
 
 ### memberships
 id, user_id, org_id, role, location_scope, practitioner_scope,
@@ -215,18 +216,16 @@ Added in local database version 3; versions 1 and 2 are unchanged.
 
 ### users.phone
 
-Unique, globally rather than per organization: `users` has no `org_id` of
-its own — only `memberships` does, since a user's organizations are its
-memberships (one `user_id` can have a `membership` row in more than one
-org). A per-org unique key is therefore not something `users` can express,
-and would not match what the table represents. Unlike `patients.phone`,
-there is no household-sharing rationale for staff: a `users` row is one
-real person's login identity, and each of that person's org-scoped roles is
-its own `memberships` row referencing the same `user_id`. Letting two
-`users` rows share a phone would risk fragmenting one real person's
-activity across two disconnected identities instead of one `user` with
-multiple memberships. Backs a unique index on `phone` in the local store.
-Added in local database version 4; versions 1-3 are unchanged.
+Unique within an organization. Unlike `patients.phone`, there is no
+household-sharing rationale for staff: inside one organization a `users`
+row is one real person's identity, and each of their roles there is a
+`memberships` row referencing it. On the server a user belongs to exactly
+one organization (`users.org_id`, unique `(org_id, phone)`, since
+`2026_09_12_000073`): a person who works in two clinics is two `users`
+rows, one per clinic, each with its own memberships — the same model the
+identity work already follows per membership. Backs a unique index on
+`phone` in the local store, which holds one organization. Added in local
+database version 4; versions 1-3 are unchanged.
 
 ## v5 additions
 
@@ -467,18 +466,15 @@ v1 tables (`organizations`, `locations`, `practitioners`,
 `activation_codes`) have no client write path in v1 at all and are
 deliberately excluded.
 
-**`users` is deliberately excluded, not omitted by oversight.** Every other
-syncable table has exactly one owning organization; `users` does not — it
-has no `org_id` column at all, and the same row is visible to (and, per its
-RLS policy, editable by) every org a person holds a membership in
-(`id IN (SELECT user_id FROM memberships WHERE org_id = current_org())`).
-Giving it `rev` today would make it the first table where two *different
-organizations'* devices could race on the same counter — a materially
-different kind of conflict than anything else in this schema, and a
-product decision this version does not make. Revisit when `users` actually
-needs edit-conflict detection. (v21: still not syncable — a staff member's name moved to
-`memberships.display_name` instead, and staff are added on the server, so
-the device never writes a `users` row; see the v21 additions.)
+**`users` is deliberately excluded, not omitted by oversight.** When this
+was decided, a `users` row had no `org_id` and was shared by every
+organization a person held a membership in, so giving it `rev` would have
+let two organizations' devices race on one counter. Since
+`2026_09_12_000073` each user belongs to one organization
+(`users_scope`: `org_id = current_org()`) and `clintra_app` holds no write
+on `users` at all; it stays out of sync because nothing on the device
+writes it: a staff member's name is `memberships.display_name` (v21), and
+staff are added on the server, so the device never writes a `users` row.
 
 `rev` is enforced by a single shared trigger (`enforce_row_rev()`), not by
 restricting `clintra_app`'s column grants — see
@@ -1042,7 +1038,8 @@ Owner decisions:
 2. Renaming a staff member edits `display_name` through the ordinary
    memberships sync (`updateMembership` with `displayName`, owner only on
    the device; required, at most 120 characters; audited "غيّر اسم موظف").
-   It never touches `users.full_name`, which other organizations may share.
+   It never touches `users.full_name` (the server's record of the person,
+   which the device never writes).
    Who renames is enforced on the device only — the same known gap as every
    other settings write (`api/docs/rls.md`).
 3. Adding a staff member needs a connection and happens on the server in one
@@ -1431,3 +1428,21 @@ other. Existing organizations read `general`. A panel-provisioned owner's
 `memberships.pin_hash` and `pin_salt` are both null until the first device
 sets them; two CHECKs enforce both-or-neither and owner-only null PINs. The
 one-time server function updates both and emits a membership sync event.
+
+## Tenant scope
+
+Server only; no local store change. `2026_09_12_000071` to `000073`
+(`api/docs/rls.md`, "Tenant scope: references, grants and users"):
+
+- Every foreign key between two tables that both carry `org_id` is
+  composite, `(parent_id, org_id) → parent (id, org_id)`, so a row can only
+  name a parent of its own organization; tables without `org_id` (payments,
+  cash close, care plan items, invoice items, schedules, price overrides,
+  visit form data) check each reference in their policy.
+- `visits.care_plan_item_id` references `care_plan_items` (it had no key).
+- `users.org_id` (NOT NULL): a user belongs to one organization, phone is
+  unique per organization, and memberships and practitioners name a user of
+  their own organization. A person working in two clinics is one user in
+  each.
+- `clintra_app` holds only the writes the API makes.
+

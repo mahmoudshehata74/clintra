@@ -715,7 +715,9 @@ syncable table carries. **Nothing about access changed:** its policy is
 still `practitioners_scope`, `org_id = current_org()` for `USING` and
 `WITH CHECK`, and `clintra_app` still holds the table-level `SELECT,
 INSERT, UPDATE, DELETE` it always had — a table-level grant already covers
-a new column, and the policy filters rows, not columns.
+a new column, and the policy filters rows, not columns. (000071 later
+narrowed the grant to `SELECT, UPDATE`, and 000072 added the specialty term
+to the policy; see "Tenant scope".)
 `PractitionerProfileSyncTest.php` pins the policy text, both RLS flags and
 the grant, and proves org B can neither read nor update org A's rows,
 through the sync endpoints or directly.
@@ -806,7 +808,7 @@ Every per-table object, next to its prescriptions counterpart:
 |---|---|---|---|---|
 | RLS | ENABLE + FORCE (since v1) | ENABLE + FORCE | ENABLE + FORCE (since v1) | ENABLE + FORCE |
 | Policy | `care_plans_scope`, visits expression, USING + WITH CHECK (was org only) | `prescriptions_scope`, same expression | `care_plan_items_scope`, through `care_plans` (was org only) | `prescription_items_scope`, through `prescriptions` |
-| `clintra_app` grant | SELECT, INSERT, UPDATE, DELETE (since v1, unchanged) | same | same | same |
+| `clintra_app` grant | SELECT, INSERT, UPDATE, DELETE (since v1, unchanged; DELETE revoked in 000071) | same (DELETE kept) | same as care_plans | same (DELETE kept) |
 | `rev` | integer NOT NULL DEFAULT 1 (added) | same | same (added) | same |
 | Trigger | `care_plans_enforce_rev` → `enforce_row_rev()` (added) | `prescriptions_enforce_rev` | `care_plan_items_enforce_rev` (added) | `prescription_items_enforce_rev` |
 | Unique keys | — | (location_id, issued_year, series, number), (visit_id) | — | — |
@@ -1517,7 +1519,7 @@ prescriptions migration gave its tables:
 |---|---|---|---|
 | RLS | ENABLE + FORCE | ENABLE + FORCE | ENABLE + FORCE |
 | Policy | `messages_scope`, USING + WITH CHECK | `message_templates_scope`, USING + WITH CHECK | `prescriptions_scope`, USING + WITH CHECK |
-| `clintra_app` grant | SELECT, INSERT, UPDATE, DELETE | same | same |
+| `clintra_app` grant | SELECT, INSERT, UPDATE, DELETE (DELETE revoked in 000071) | SELECT, INSERT, UPDATE, DELETE | same |
 | `rev` | integer NOT NULL DEFAULT 1 | same | same |
 | Trigger | `messages_enforce_rev` → `enforce_row_rev()` | `message_templates_enforce_rev` | `prescriptions_enforce_rev` |
 | Checks | `messages_template_key_check` (six keys), `messages_channel_check` (whatsapp, sms) | `message_templates_key_check` (five editable keys) | — |
@@ -1913,8 +1915,14 @@ an already-migrated server" step.
    `ALTER TABLE ... FORCE ROW LEVEL SECURITY` (the
    `App\Support\Migrations\EnablesRowLevelSecurity` trait does both, plus
    the grant below, in one call).
-3. `GRANT SELECT, INSERT, UPDATE, DELETE ON <table> TO clintra_app`.
-4. Add a policy referencing the appropriate helper(s) — `current_org()` if
+3. `GRANT SELECT, INSERT, UPDATE, DELETE ON <table> TO clintra_app`, then
+   revoke every command the API never runs on it (see "Tenant scope" below:
+   `clintra_app` holds only the writes it makes).
+4. Every foreign key to a table that also carries `org_id` is composite:
+   `FOREIGN KEY (parent_id, org_id) REFERENCES parent (id, org_id)`, with a
+   `UNIQUE (id, org_id)` on the parent. A table without `org_id` of its own
+   checks each reference in its policy instead ("Tenant scope" below).
+5. Add a policy referencing the appropriate helper(s) — `current_org()` if
    the table carries `org_id`, `allowed_locations()`/
    `allowed_practitioners()` if it carries `location_id`/`practitioner_id`,
    or a join through the table's actual parent if it carries neither (see
@@ -1922,7 +1930,7 @@ an already-migrated server" step.
    `USING` and `WITH CHECK` — omitting `WITH CHECK` lets an `INSERT`/`UPDATE`
    silently create a row the same policy would then hide from every future
    `SELECT`.
-5. Update `docs/schema.md` with the new field list.
+6. Update `docs/schema.md` with the new field list.
 ## B7 platform doctors and membership links
 
 `platform.admin_add_practitioner` is owned by `clintra_admin_provision` and
@@ -1972,3 +1980,95 @@ two panel actions. `clintra_admin_stats` receives organizations SELECT
 `(specialty)` for the clinic list and detail. The provisioning helper resolves
 the global general template under its existing clinical role; the panel role
 does not read templates or PIN columns.
+
+## Tenant scope: references, grants and users
+
+Migrations `2026_09_12_000071` to `000073` make every reference stay inside
+one organization, whoever writes it, and narrow `clintra_app` to the writes
+the API makes. Each refuses to run, changing nothing, while rows that break
+its rule already exist; it counts them as `clintra_rls` (`BYPASSRLS`), with
+the column grants it needs for that step only, and names the counts in the
+error.
+
+**Scope functions (000071).** `allowed_locations()` and
+`allowed_practitioners()` resolve every branch (`all`, `listed`, `self`)
+from the caller's own membership with `m.org_id = current_org()` — so only
+an active membership in a live organization yields anything — and join each
+branch or doctor with `org_id = m.org_id`. A link row naming another
+organization's branch or doctor never contributes.
+
+**Link tables (000071).** `membership_locations`,
+`membership_practitioners` and `practitioner_locations` require both sides
+in `current_org()`, for `USING` and `WITH CHECK`. `payments`, `cash_close`
+and `day_state` carry no `org_id`: their policies require the branch (and,
+for `day_state`, the doctor) in `current_org()` as well as in scope.
+
+**Foreign keys bound to the organization (000072).** Where a row and the
+row it names both carry `org_id`, the key itself carries it:
+`FOREIGN KEY (parent_id, org_id) REFERENCES parent (id, org_id)` against a
+`UNIQUE (id, org_id)` on `memberships`, `locations`, `practitioners`,
+`patients`, `services`, `visits`, `device`, `activation_codes` and
+`member_credentials` (`users` in 000073). Constraint names and
+`ON DELETE RESTRICT` are unchanged; the existing single-column indexes
+serve the checks. A key holds for every role, definer functions included,
+and a mismatched write fails with `23503`. No policy term is needed for
+these columns.
+
+Policy terms remain only where a key cannot carry `org_id`:
+
+| Column | Why not a key | Term |
+|---|---|---|
+| `payments.invoice_id`, `.created_by` | `payments` has no `org_id` | `invoice_in_current_org()`; creator in `current_org()` |
+| `cash_close.closed_by` | no `org_id` | closer in `current_org()` |
+| `care_plan_items.service_id`, `.visit_id`, `.depends_on_item_id` | no `org_id` | service in `current_org()`; `visit_in_current_org()`; `care_plan_item_in_current_org()` |
+| `invoice_items.service_id` | no `org_id` | service in `current_org()` |
+| `schedules.location_id` | no `org_id` | branch in `current_org()` |
+| `service_price_overrides.practitioner_id`, `.location_id` | no `org_id` | doctor / branch in `current_org()` (when set) |
+| `visit_form_data.form_definition_id` | no `org_id`; definitions belong to templates | definition visible through its own policy |
+| `care_plans.template_id`, `practitioners.specialty_id` | system templates have a null `org_id` | template of `current_org()` or system-wide |
+| `visits.care_plan_item_id` | `care_plan_items` has no `org_id` (the key itself, with a partial index on non-null values, is new in 000072) | `care_plan_item_in_current_org()` |
+
+`visit_form_revisions.visit_form_data_id` needs neither: its insert
+trigger (`visit_form_revision_check()`) already requires the form's visit to
+be the row's visit, in the row's organization, and `visit_id` is bound by
+key. The three helpers are `STABLE SECURITY DEFINER`, owned by
+`clintra_rls` with a pinned `search_path`, `EXECUTE` for `clintra_app` and
+`clintra_owner` only; they exist because the parent's own policy is
+narrower than the organization (branch and doctor scope), so a plain
+subquery would hide a child from a member scoped to other branches.
+
+**Grants (000071).** `clintra_app` keeps `SELECT` everywhere and only the
+writes the API makes: no writes on `organizations`, `users`,
+`activation_codes`, `locations`, `specialty_templates`, `form_definitions`,
+`practitioner_locations`, `sync_ops`, `sync_review`; on `device` only
+`UPDATE (clock_skew_ms, clock_skew_observed_at)`; on `memberships` only
+`UPDATE` of the columns sync and the permissions route write (never `id`,
+`rev`, `username`; no `INSERT` or `DELETE` — memberships are created by
+the definer functions); `practitioners` `SELECT, UPDATE`; no `DELETE` on
+`care_plans`, `care_plan_items`, `messages`; `personal_access_tokens`
+column-exact `INSERT` and `UPDATE (last_used_at, updated_at)`. A refused
+statement fails with `42501` on the grant.
+
+**Schema `public` (000071).** No function role keeps `CREATE` on schema
+`public` once every function exists. A later migration that creates a
+function as one of these roles grants `CREATE` for that step and revokes it
+again (000062 for `clintra_support`, 000072 for its helpers);
+`CREATE OR REPLACE` as `clintra_owner` needs nothing. `migrate:fresh` keeps
+the schema and its grants, so `2026_09_11_170029` hands `CREATE` back to the
+six roles first, as role setup does, and 000071 takes it away again.
+
+**Users belong to one organization (000073).** `users.org_id` (NOT NULL,
+references `organizations`), `UNIQUE (org_id, phone)`, and
+`memberships (user_id, org_id)` / `practitioners (user_id, org_id)`
+reference `users (id, org_id)`; `users_scope` is `org_id = current_org()`.
+`add_staff_member` finds the phone only among the caller's organization's
+users and otherwise creates a user with the caller's `user_id`, so a phone
+another organization knows is handled exactly like a new one.
+`provision_organization` always creates the new organization's owner
+(`owner_existing_confirmed` is still accepted and has no effect).
+Registration, owner recovery and the support exchange read the user of a
+membership of their own organization, as before. Existing rows: a user
+shared by several organizations is split into one row per organization
+(the organization whose audit log created it keeps the id); down() merges
+the rows of one phone back.
+
