@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\ApplyMembership;
+use App\Http\Middleware\IsolationProbeEnabled;
 use App\Http\Middleware\RequireDeviceProofWhenBound;
 use App\Http\Middleware\RequirePersonProof;
 use App\Http\Middleware\TrustApiProxies;
@@ -28,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'membership' => ApplyMembership::class,
             'device.proof' => RequireDeviceProofWhenBound::class,
             'person' => RequirePersonProof::class,
+            'isolation.probe' => IsolationProbeEnabled::class,
         ]);
 
         // Only explicit IPs/CIDRs in TRUSTED_PROXIES may supply forwarded

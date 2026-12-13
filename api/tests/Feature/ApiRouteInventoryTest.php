@@ -109,7 +109,6 @@ function apiRouteInventory(): array
             },
         ],
         'GET api/health' => ['body' => [], 'unauthenticated' => 200, 'revoked' => 200, 'otherOrg' => null],
-        'GET api/user' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => null],
         'GET api/isolation-probe' => [
             'body' => [],
             'unauthenticated' => 401,
