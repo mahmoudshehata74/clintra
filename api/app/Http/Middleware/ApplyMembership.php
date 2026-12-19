@@ -71,6 +71,15 @@ class ApplyMembership
                 if (! $request->routeIs('identity.recovery')) {
                     return OrganizationSuspension::response();
                 }
+                // The device row is hidden while the organization is disabled,
+                // so device.proof finds no key: a bound key is checked here.
+                $publicKey = DB::selectOne('select device_bound_key(?)::text as key', [$credential['device_id']])->key;
+                if ($publicKey !== null) {
+                    if (! RequestProof::verifyDevice($request, $credential['device_id'], json_decode($publicKey, associative: true))) {
+                        return $this->unauthenticated();
+                    }
+                    $request->attributes->set('device_proof_verified', true);
+                }
                 // Recovery validates its own credentials and rate limits before
                 // disclosing suspension. check_only prevents every write even
                 // if an enable commits before that credential check finishes.

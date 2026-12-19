@@ -193,6 +193,42 @@ test('owner recovery on a disabled clinic: a revoked device is refused generical
     expect($this->fx()->table('activation_codes')->where('id', $codeId)->value('used_at'))->toBeNull();
 });
 
+test('owner recovery on a disabled clinic needs the bound device key\'s proof before it answers anything', function (bool $enforced) {
+    $org = IdentityHarness::org(enforced: $enforced);
+    $code = ActivationCode::generate();
+    $codeId = $this->makeActivationCode($org['orgId'], $org['locationId'], $code);
+    $this->fx()->table('activation_codes')->where('id', $codeId)->update(['purpose' => 'owner_recovery']);
+    $this->fx()->table('organizations')->where('id', $org['orgId'])->update(['disabled_at' => now()->toIso8601String(), 'disabled_reason' => 'audit']);
+    $this->cleanupFirst(fn () => $this->fx()->table('organizations')->where('id', $org['orgId'])->update(['disabled_at' => null, 'disabled_reason' => null]));
+    $body = ['phone' => $org['ownerPhone'], 'code' => $code, 'username' => 'owner', 'password' => 'a new owner password'];
+    $recover = fn (array $headers = []) => IdentityHarness::send($org, 'POST', '/api/auth/owner-recovery', $body, headers: $headers);
+
+    $forged = IdentityHarness::deviceProof(TestKey::make(), 'POST', '/api/auth/owner-recovery', json_encode($body));
+    foreach (['', $forged] as $proof) {
+        $recover(['X-Clintra-Device-Proof' => $proof])
+            ->assertUnauthorized()->assertExactJson(['error' => 'unauthenticated', 'message' => 'يجب تسجيل الدخول']);
+    }
+    // With the proof: the suspension, and still nothing written.
+    $recover()->assertForbidden()->assertJsonPath('error', 'org_disabled');
+    expect($this->fx()->table('activation_codes')->where('id', $codeId)->value('used_at'))->toBeNull();
+})->with(['enforced' => true, 'not enforced' => false]);
+
+test('device_bound_key answers only for a live device of the calling membership\'s organization', function () {
+    $org = IdentityHarness::org();
+    $other = IdentityHarness::org();
+    $key = fn (string $memberId, string $deviceId) => $this->withMembership($this->asApp(), $memberId,
+        fn ($db) => $db->selectOne('SELECT device_bound_key(?)::text AS key', [$deviceId])->key);
+
+    expect(json_decode($key($org['ownerId'], $org['deviceId']), true))->toEqual($org['deviceKey']->jwk);
+    $this->fx()->table('organizations')->where('id', $org['orgId'])->update(['disabled_at' => now()->toIso8601String(), 'disabled_reason' => 'audit']);
+    $this->cleanupFirst(fn () => $this->fx()->table('organizations')->where('id', $org['orgId'])->update(['disabled_at' => null, 'disabled_reason' => null]));
+    expect($key($org['ownerId'], $org['deviceId']))->not->toBeNull()
+        ->and($key($org['ownerId'], $other['deviceId']))->toBeNull()
+        ->and($key($other['ownerId'], $org['deviceId']))->toBeNull();
+    $this->fx()->table('device')->where('id', $org['deviceId'])->update(['revoked_at' => now()->toIso8601String()]);
+    expect($key($org['ownerId'], $org['deviceId']))->toBeNull();
+});
+
 test('two connections setting the first owner PIN: the second waits for the first and then gets pin_already_set', function () {
     $org = IdentityHarness::org();
     $this->fx()->table('memberships')->where('id', $org['ownerId'])->update(['pin_hash' => null, 'pin_salt' => null]);
