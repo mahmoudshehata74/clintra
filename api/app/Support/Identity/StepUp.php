@@ -30,6 +30,8 @@ final class StepUp
         }
 
         if (! Password::verify($password, $begin['password_hash']) || $begin['membership_id'] !== $membershipId) {
+            LoginFailures::count();
+
             return response()->json(['error' => 'step_up_failed', 'message' => IdentityStrings::get('stepUpFailed')], 403);
         }
 

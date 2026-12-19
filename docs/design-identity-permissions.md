@@ -230,7 +230,10 @@ copied token cannot read (open question 2).
   - per organization and username, existing or not: 5 failures in 15
     minutes, then refused until 15 minutes after the fifth;
   - per device: 20 failures in an hour;
-  - per organization: 100 failures in 24 hours;
+  - no limit per organization: one device could lock every other device of
+    the clinic out for a day. Wrong passwords are counted per organization
+    and the first past 100 in 24 hours logs one `login_org_failures` warning
+    with the org id only;
   - plus a Laravel limiter `auth`, 30 requests per 15 minutes per device
     token.
 
@@ -996,7 +999,7 @@ ordinary RLS-bound connection.
    sign-in) or person (a step-up), only within 2 minutes of the attempt,
    only once. `auth_login_complete` and every step-up call it on success.
    The rate limits count failed attempts only: 5 per person per 15 minutes,
-   plus the per-device and per-organization limits of 3.7. Six successful
+   plus the per-device limit of 3.7. Six successful
    step-ups in 15 minutes do not lock; five wrong ones do.
 4. **`username` and `permissions` are not in the pull or the bootstrap**
    for an organization whose `identity_enforced_at` is null. A Pest test

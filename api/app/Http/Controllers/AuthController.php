@@ -9,6 +9,7 @@ use App\Support\Identity\AuthCallFailed;
 use App\Support\Identity\Es256;
 use App\Support\Identity\Identity;
 use App\Support\Identity\IdentityStrings;
+use App\Support\Identity\LoginFailures;
 use App\Support\Identity\Password;
 use App\Support\Identity\RequestProof;
 use App\Support\Identity\StepUp;
@@ -91,6 +92,8 @@ class AuthController extends Controller
         }
 
         if (! Password::verify($input['password'], $begin['password_hash'])) {
+            LoginFailures::count();
+
             return $this->wrongCredentials();
         }
 
