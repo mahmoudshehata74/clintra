@@ -6,7 +6,7 @@ export default defineConfig({
   // CI has no env files, so this is the same environment everywhere.
   envDir: false,
   test: {
-    include: ["src/**/*.test.ts", "tests/browserArtifacts.test.ts"],
+    include: ["src/**/*.test.ts", "tests/*.test.ts"],
     setupFiles: ["src/test/setupIndexedDb.ts"],
   },
 });

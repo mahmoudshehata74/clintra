@@ -93,7 +93,7 @@ jobs:
 
       - name: Build
         working-directory: web
-        run: pnpm build
+        run: pnpm build:e2e
 
       - name: Run e2e interaction tests
         working-directory: web

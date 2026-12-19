@@ -3,7 +3,11 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  // The browser tests mock same-origin "/api" requests, so their build
+  // (`pnpm build:e2e`) reads no .env file: a developer's .env.local would
+  // otherwise point it at a real API. Every other build keeps Vite's default.
+  envDir: mode === "e2e" ? false : undefined,
   plugins: [
     react(),
     tailwindcss(),
@@ -79,4 +83,4 @@ export default defineConfig({
       "/api": `http://127.0.0.1:${process.env.LIVE_API_PORT ?? 8000}`,
     },
   },
-});
+}));

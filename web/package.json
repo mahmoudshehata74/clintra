@@ -7,12 +7,13 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:e2e": "tsc -b && vite build --mode e2e",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:e2e": "pnpm run build && playwright test --grep-invert @screenshot",
-    "test:e2e:screenshots": "pnpm run build && playwright test --grep @screenshot",
-    "test:compare": "pnpm run build && playwright test --config playwright.compare.config.ts",
+    "test:e2e": "pnpm run build:e2e && playwright test --grep-invert @screenshot",
+    "test:e2e:screenshots": "pnpm run build:e2e && playwright test --grep @screenshot",
+    "test:compare": "pnpm run build:e2e && playwright test --config playwright.compare.config.ts",
     "test:live": "playwright test --config e2e-live/playwright.config.ts"
   },
   "dependencies": {
