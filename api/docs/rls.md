@@ -1964,7 +1964,9 @@ Migration 000066 permits a null PIN pair only for an owner. It grants
 `clintra_auth` UPDATE of `memberships(pin_hash,pin_salt)` for the one-time
 `set_initial_owner_pin` function, and exact membership SELECT and sync-ledger
 INSERT columns for its locked read and pull event. The function verifies an
-active owner in `current_org()`, refuses a second setting, validates the
+active owner in `current_org()`, refuses a second setting, accepts only the
+live clinic device that used the clinic's earliest used device code (the
+server passes the token's device id; migration 000076), validates the
 Argon2id hash and salt shape, and records an audit marker without either
 secret. `clintra_app` alone may execute it. Registration and pull represent
 both null fields without error; support filtering excludes both columns.

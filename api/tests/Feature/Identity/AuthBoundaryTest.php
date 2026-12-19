@@ -196,13 +196,17 @@ test('owner recovery on a disabled clinic: a revoked device is refused generical
 test('two connections setting the first owner PIN: the second waits for the first and then gets pin_already_set', function () {
     $org = IdentityHarness::org();
     $this->fx()->table('memberships')->where('id', $org['ownerId'])->update(['pin_hash' => null, 'pin_salt' => null]);
+    $this->makeActivationCode($org['orgId'], $org['locationId'], ActivationCode::generate(), [
+        'used_at' => now(), 'used_by_device_id' => $org['deviceId'],
+    ]);
     $cfg = config('database.connections.pgsql');
     $connect = fn () => new PDO("pgsql:host={$cfg['host']};port={$cfg['port']};dbname={$cfg['database']}",
         $cfg['username'], $cfg['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     [$first, $second] = [$connect(), $connect()];
-    $set = function (PDO $pdo, string $hash) {
+    $set = function (PDO $pdo, string $hash) use ($org) {
         $pdo->prepare('SELECT set_initial_owner_pin(?::jsonb)')->execute([json_encode([
             'pin_hash' => $hash, 'pin_salt' => str_repeat('b', 32), 'audit_id' => (string) Str::uuid(),
+            'device_id' => $org['deviceId'],
         ])]);
     };
     foreach ([$first, $second] as $pdo) {
@@ -241,6 +245,9 @@ test('two connections setting the first owner PIN: the second waits for the firs
 test('in an enforced organization the first owner PIN needs the device proof, and a staff token sets nobody\'s PIN', function () {
     $org = IdentityHarness::org(enforced: true);
     $this->fx()->table('memberships')->where('id', $org['ownerId'])->update(['pin_hash' => null, 'pin_salt' => null]);
+    $this->makeActivationCode($org['orgId'], $org['locationId'], ActivationCode::generate(), [
+        'used_at' => now(), 'used_by_device_id' => $org['deviceId'],
+    ]);
     $body = ['pin_hash' => str_repeat('a', 64), 'pin_salt' => str_repeat('b', 32)];
 
     IdentityHarness::send($org, 'POST', '/api/auth/initial-pin', $body, headers: ['X-Clintra-Device-Proof' => ''])->assertUnauthorized();
