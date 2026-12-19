@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 final class DeploymentProbeController
@@ -16,11 +15,6 @@ final class DeploymentProbeController
             'time' => now('UTC')->toIso8601String(),
             'version' => $composer['version'] ?? 'unknown',
         ]);
-    }
-
-    public function user(Request $request)
-    {
-        return $request->user();
     }
 
     public function isolationProbe()

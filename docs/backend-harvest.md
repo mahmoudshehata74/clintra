@@ -229,8 +229,7 @@ than 60 days would need a server read.
 - Provisioning from Linux: run `php artisan clintra:provision` on the
   server (interactive prompts, owner PIN read hidden), then
   `clintra:mint-activation-code {org_id} {location_id}` per device;
-  `clintra:revoke-device {device_id}` and
-  `clintra:clear-registration-lockout {org_id}` for support. The Windows
+  `clintra:revoke-device {device_id}` for support. The Windows
   piped-stdin workaround used in local tests is not needed on a Linux
   shell. These stay CLI-only; do not wrap them in HTTP routes.
 - Get the open legal question answered (Egyptian patient-record retention

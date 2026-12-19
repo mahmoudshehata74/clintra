@@ -285,8 +285,7 @@ its forwarding behavior.
     code, never from anything the caller claims), and the first failure
     past 30 in 24 hours logs one `registration_org_failures` warning with
     the org id — never the phone or the code.
-  Every trip returns the same generic `429` body. `clintra:clear-registration-lockout`
-  is no longer needed: there is no lockout left for it to clear.
+  Every trip returns the same generic `429` body.
 - **`POST /api/sync/push`, `GET /api/sync/pull`, `GET /api/sync/bootstrap`**
   (all authenticated): `throttle:sync`, 120 requests/minute, keyed by the
   bearer token — not IP, deliberately: a clinic's several tablets
