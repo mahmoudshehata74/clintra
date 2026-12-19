@@ -755,8 +755,14 @@ caller as `current_membership()`.
    sign-ins are shown as progress. Starting at day 23, the sync responses
    carry the scheduled date for a warning on every device. The scheduler
    applies the same activation transaction at day 30 when these conditions
-   hold. Otherwise it leaves enforcement off and checks again on its next
-   run. The readiness panel shows why it is waiting. The first owner recovery
+   hold. Otherwise it waits up to 7 more days, then activates as soon as an
+   active owner has a username and password, whatever else is missing: an
+   unnamed member or an unbound device would otherwise hold it back forever.
+   During the warning the owner sees which members and devices still block it
+   and the date it starts (`identity_rollout` in the pull). Afterwards an
+   unbound device gets a 401 `sign_in_required` until someone signs in on it
+   with a password, and the lock screen names the members who still need a
+   username. The readiness panel shows why it is waiting. The first owner recovery
    event fixes the deadline even when an owner later changes or recovers
    their password. The day thresholds are elapsed 24-hour days.
 7. **PIN hashes.** From the update on, `register_device` stops returning

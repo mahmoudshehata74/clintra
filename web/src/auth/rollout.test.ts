@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { memberNextStep, needsAuthorSignIn, showRolloutWarning, type RolloutMember } from "./rollout";
+import { enforcedMemberProblem, memberNextStep, needsAuthorSignIn, showRolloutWarning, type RolloutMember } from "./rollout";
 
 const member: RolloutMember = {
   id: "a", role: "assistant", display_name: "أ", has_username: true, has_password: true, signed_in: true,
@@ -18,6 +18,16 @@ describe("identity rollout readiness", () => {
     expect(showRolloutWarning(null, "2026-11-26T12:00:00Z")).toBe(true);
     expect(showRolloutWarning(null, null)).toBe(false);
     expect(showRolloutWarning("2026-11-25T12:00:00Z", "2026-11-26T12:00:00Z")).toBe(false);
+  });
+
+  it("says why a member can no longer act once the clinic is enforced", () => {
+    expect(enforcedMemberProblem(false, undefined, null)).toBeNull();
+    expect(enforcedMemberProblem(true, { must_change_password: false }, null)).toBeNull();
+    expect(enforcedMemberProblem(true, undefined, null)).toBe("enforcedActingUnnamed");
+    expect(enforcedMemberProblem(true, undefined, "sara")).toBe("enforcedActingSignIn");
+    expect(enforcedMemberProblem(true, { must_change_password: true }, "sara")).toBe("enforcedActingSignIn");
+    // A device that never synced since enforcement does not know the username.
+    expect(enforcedMemberProblem(true, undefined, undefined)).toBe("enforcedActingSignIn");
   });
 
   it("counts only unsent changes that need their own author's sign-in on this device", () => {

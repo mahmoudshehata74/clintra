@@ -595,6 +595,15 @@ export interface DevicePreference {
   value: string;
 }
 
+export interface IdentityRolloutNotice {
+  /** When enforcement starts whatever is left; null while no owner account is ready. */
+  enforce_at: string | null;
+  /** Active members without a username, by membership id. */
+  members: string[];
+  /** Live devices nobody has signed in on with a password. */
+  devices: { id: string; location_id: string; series: number }[];
+}
+
 export interface DeviceRegistration {
   id: string;
   support?: { expires_at: string; include_clinical: boolean; admin_name: string };
@@ -602,6 +611,8 @@ export interface DeviceRegistration {
   /** Last organization enforcement timestamp reported by pull or bootstrap. */
   identity_enforced_at?: string | null;
   identity_rollout_auto_at?: string | null;
+  /** What still blocks automatic enforcement, while the server announces it. */
+  identity_rollout?: IdentityRolloutNotice | null;
   location_id: string;
   registered_at: Instant;
   /**

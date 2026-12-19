@@ -1,4 +1,4 @@
-import type { AuditAction, RemoteAuditLog, SyncOp } from "../db/types";
+import type { AuditAction, IdentityRolloutNotice, RemoteAuditLog, SyncOp } from "../db/types";
 
 /**
  * The outcome of pushing one op, keyed back to it by op_id so a batch push
@@ -50,6 +50,7 @@ export interface PullSinceResult {
   /** The organization switch. Null means off; undefined means this transport supplies no signal. */
   identityEnforcedAt?: string | null;
   identityRolloutAutoAt?: string | null;
+  identityRollout?: IdentityRolloutNotice | null;
   identityMemberships?: { id: string; username: string | null; permissions: string[] }[];
 }
 
@@ -150,6 +151,22 @@ export class SyncAuthError extends Error {
   constructor() {
     super("sync_unauthenticated");
     this.name = "SyncAuthError";
+  }
+}
+
+/**
+ * The 401 of a live device nobody has signed in on since its organization
+ * made password sign-in mandatory. The device itself is fine: a password
+ * sign-in on it binds its key and sync resumes, so this never asks for a
+ * re-activation.
+ */
+export class SyncSignInRequiredError extends SyncAuthError {
+  readonly enforcedAt: string;
+
+  constructor(enforcedAt: string) {
+    super();
+    this.name = "SyncSignInRequiredError";
+    this.enforcedAt = enforcedAt;
   }
 }
 

@@ -55,6 +55,7 @@ function Readiness({ ownerId, deviceId }: { ownerId: string; deviceId: string })
     };
   }, [deviceId]);
   const enforced = local?.enforced ?? false;
+  const automaticAt = status?.enforce_at ?? status?.auto_at;
 
   useEffect(() => {
     let ignore = false;
@@ -98,7 +99,7 @@ function Readiness({ ownerId, deviceId }: { ownerId: string; deviceId: string })
                   {status.blockers.map((reason) => <li key={reason}>{text[reason]}</li>)}
                 </ul>
               )}
-              {status.auto_at && <p className="text-sm">{text.rolloutDate} <time dateTime={status.auto_at}>{date.format(new Date(status.auto_at))}</time></p>}
+              {automaticAt && <p className="text-sm">{text.rolloutDate} <time dateTime={automaticAt}>{date.format(new Date(automaticAt))}</time></p>}
             </>
           )}
           <ul aria-label={text.rolloutMembers} className="divide-y divide-hair rounded-card border border-hair">

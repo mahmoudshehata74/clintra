@@ -157,8 +157,9 @@ the production environment. Laravel schedules
 `pgsql_owner`, using `DB_OWNER_USERNAME=clintra_owner`,
 `DB_OWNER_PASSWORD`, and the production `DB_DATABASE`. The web process
 uses the separate `pgsql` connection as `clintra_app`.
-The command activates organizations after the 30-day grace period only
-when their current readiness checks pass.
+The command activates organizations 30 days after the first owner password
+when their readiness checks pass, and 7 days later whenever the owner account
+itself is ready.
 
 ## Backups
 

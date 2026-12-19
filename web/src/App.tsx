@@ -7,8 +7,7 @@ import CodeNoticeBanner from "./components/CodeNoticeBanner";
 import SupportSessionBanner from "./components/SupportSessionBanner";
 import { setCodeNoticeDevice } from "./sync/codeNotices";
 import { supportDeviceText } from "./sync/supportSessions";
-import identityText from "./auth/identityStrings";
-import { showRolloutWarning } from "./auth/rollout";
+import { EnforcedMemberNotice, RolloutWarning } from "./auth/EnforcementNotice";
 import { exchangeSupportCode, resumeSupportAccess, wipeSupportAccess } from "./auth/supportAccess";
 import { watchSupportExpiry } from "./auth/supportExpiry";
 import { isSupportMode, observeSupport401, supportEntryCode } from "./auth/supportMode";
@@ -354,11 +353,8 @@ export default function App() {
         <CodeNoticeBanner inContentFlow />
         {isSupportMode() && identityDevice?.support && <div role="status" data-support-device className="mb-3 shrink-0 rounded-card border border-copper-line bg-copper-wash px-4 py-3 text-sm text-copper-ink sm:mx-auto sm:w-[calc(100%_-_40px)] sm:max-w-[calc(var(--container-page)_-_40px)] sm:rounded-panel">{supportDeviceText(identityDevice.support.expires_at)}</div>}
         <SupportSessionBanner />
-        {showRolloutWarning(identityDevice?.identity_enforced_at, identityDevice?.identity_rollout_auto_at) && (
-          <p role="status" className="mb-3 rounded-card border border-copper-line bg-copper-wash px-4 py-3 text-sm text-copper-ink">
-            {identityText.rolloutWarning}
-          </p>
-        )}
+        <RolloutWarning device={identityDevice} member={viewingMembership} />
+        <EnforcedMemberNotice device={identityDevice} member={viewingMembership} />
         {/* The day screen stays mounted (hidden) under the doctor's day and
             the current visit: it owns the seed/boot load, the day actually
             on screen (onTodayChange, which both read) and any sheet left

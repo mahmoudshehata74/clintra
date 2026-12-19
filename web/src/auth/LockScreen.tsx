@@ -10,6 +10,8 @@ import SupportSessionBanner from "../components/SupportSessionBanner";
 import Badge from "../components/ui/Badge";
 import { formatActorLabel } from "../screens/day/actorLabel";
 import { authStrings } from "./authStrings";
+import { staffName } from "../domain/staffName";
+import { EnforcedLockNotice } from "./EnforcementNotice";
 import IdentityScreen from "./IdentityScreen";
 import { verifyPin } from "./pinHash";
 import { clearAttempts, getLockRemainingMs, registerFailedAttempt } from "./pinRateLimit";
@@ -46,7 +48,8 @@ export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
     if (!device) return { staff, identity: null };
     const credentials = (await db.credentials.toArray()).filter((row) => row.device_id === device.id);
     const enforced = device.identity_enforced_at != null;
-    return { staff, identity: { device, credentials, enforced } };
+    const deviceBound = (await db.device_keys.get(device.id))?.bound === true;
+    return { staff, identity: { device, credentials, enforced, deviceBound } };
   }, []);
   const identity = lockData?.identity;
   const staff = lockData?.staff ?? [];
@@ -57,6 +60,10 @@ export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
     const pendingOwnerPin = membership.role === "owner" && membership.pin_hash === null;
     return !credential?.must_change_password && (!identity?.enforced || credential !== undefined || pendingOwnerPin);
   });
+
+  // Nobody but the owner can set a first username; the owner's own is set through setup below.
+  const unnamed = staff.filter(({ membership }) => membership.role !== "owner" && membership.username === null)
+    .map(({ membership, user }) => staffName(membership, user) ?? text.rolloutUnnamedMember);
 
   const [pickedId, setPickedId] = useState<string | undefined>(defaultMembershipId);
   const [identityMode, setIdentityMode] = useState<"sign-in" | "password" | "setup">();
@@ -191,6 +198,9 @@ export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
         <OrganizationSuspensionNotice inLockCard />
         <CodeNoticeBanner inLockCard />
         <SupportSessionBanner inLockCard />
+        {identity?.enforced && !identity.device.support && !pendingOwner && (
+          <EnforcedLockNotice deviceBound={identity.deviceBound} unnamed={unnamed} />
+        )}
 
         {identityMode && identity ? (
           <IdentityScreen

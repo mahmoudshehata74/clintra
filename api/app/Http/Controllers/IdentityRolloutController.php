@@ -5,10 +5,10 @@ namespace App\Http\Controllers;
 use App\Support\Identity\AuthCall;
 use App\Support\Identity\AuthCallFailed;
 use App\Support\Identity\IdentityStrings;
+use App\Support\Identity\RolloutStatus;
 use App\Support\Identity\StepUp;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 class IdentityRolloutController extends Controller
@@ -19,7 +19,7 @@ class IdentityRolloutController extends Controller
             return $refusal;
         }
 
-        return response()->json($this->withDeviceLabels(AuthCall::run('auth_identity_rollout', ['action' => 'status'])));
+        return response()->json(RolloutStatus::current());
     }
 
     public function enable(Request $request): JsonResponse
@@ -47,7 +47,7 @@ class IdentityRolloutController extends Controller
 
             return $this->notAllowed();
         }
-        $status = $this->withDeviceLabels($status);
+        $status = RolloutStatus::describe($status);
         if ($status['identity_enforced_at'] === null) {
             return response()->json([
                 ...$status,
@@ -62,21 +62,6 @@ class IdentityRolloutController extends Controller
     private function ownerOnly(Request $request): ?JsonResponse
     {
         return $request->attributes->get('person')['role'] === 'owner' ? null : $this->notAllowed();
-    }
-
-    private function withDeviceLabels(array $status): array
-    {
-        $ready = array_column($status['devices'], 'bound', 'id');
-        $status['devices'] = DB::table('device')->whereIn('id', array_keys($ready))
-            ->orderBy('location_id')->orderBy('series')->orderBy('id')
-            ->get(['id', 'location_id', 'series'])->map(fn ($device) => [
-                'id' => $device->id,
-                'location_id' => $device->location_id,
-                'series' => (int) $device->series,
-                'bound' => $ready[$device->id],
-            ])->all();
-
-        return $status;
     }
 
     private function notAllowed(): JsonResponse

@@ -16,11 +16,12 @@ import {
   describeFailedOpEscalation,
   isServerUnreachable,
   resetTransportHealthForTests,
+  runAuditCycle,
   runPullCycle,
   runSyncCycle,
   startSyncEngine,
 } from "./engine";
-import { SyncAuthError, type PulledChange, type PullSinceResult, type PushOpResult, type SyncTransport } from "./transport";
+import { SyncAuthError, SyncSignInRequiredError, type PulledChange, type PullSinceResult, type PushOpResult, type SyncTransport } from "./transport";
 
 let db: ClintraDatabase;
 
@@ -730,6 +731,36 @@ describe("SyncAuthError: a 401 is surfaced, never left to throw uncaught into a 
     };
 
     await expect(runPullCycle(db, transport)).resolves.toBeUndefined();
+  });
+});
+
+describe("SyncSignInRequiredError: enforcement reached a device nobody signed in on", () => {
+  const enforcedAt = "2026-12-20T10:00:00.000Z";
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("records the enforcement on the device and never asks for a re-activation, from any part of a cycle", async () => {
+    const dispatched: string[] = [];
+    vi.stubGlobal("window", { dispatchEvent: (event: Event) => dispatched.push(event.type) });
+    await db.device.add({
+      id: getDeviceId(), org_id: "org-1", location_id: "location-1", registered_at: new Date().toISOString(),
+      pull_cursor: null, membership_id: null, token: null, series: 1,
+    });
+    await writeVisit(makeVisit());
+    dispatched.length = 0;
+    const refuse = () => { throw new SyncSignInRequiredError(enforcedAt); };
+    const transport = { pushOps: refuse, pullSince: refuse, pullBootstrap: refuse, pushAuditRows: refuse, pullAuditSince: refuse };
+
+    await runSyncCycle(db, transport);
+    expect((await db.device.get(getDeviceId()))?.identity_enforced_at).toBe(enforcedAt);
+    await db.device.update(getDeviceId(), { identity_enforced_at: null });
+    await runPullCycle(db, transport);
+    expect((await db.device.get(getDeviceId()))?.identity_enforced_at).toBe(enforcedAt);
+    await runAuditCycle(db, transport);
+
+    expect(dispatched).not.toContain("clintra:sync-auth-error");
+    expect(isServerUnreachable()).toBe(false);
+    expect(await db.sync_ops.count()).toBe(1);
   });
 });
 

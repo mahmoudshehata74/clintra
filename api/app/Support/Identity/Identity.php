@@ -42,7 +42,7 @@ final class Identity
         return $request->attributes->get('identity_enforced_at') !== null;
     }
 
-    /** @return array{identity_enforced_at?: string, identity_memberships?: array, identity_rollout_auto_at?: string} */
+    /** @return array{identity_enforced_at?: string, identity_memberships?: array, identity_rollout_auto_at?: string, identity_rollout?: array} */
     public static function syncMetadata(Request $request): array
     {
         $at = $request->attributes->get('identity_enforced_at');
@@ -64,7 +64,15 @@ final class Identity
 
         $warning = AuthCall::run('auth_identity_rollout', ['action' => 'warning']);
 
-        return $warning === null ? [] : ['identity_rollout_auto_at' => Carbon::parse($warning['auto_at'])->toISOString()];
+        if ($warning === null) {
+            return [];
+        }
+        $notice = RolloutStatus::notice();
+
+        return [
+            'identity_rollout_auto_at' => Carbon::parse($warning['auto_at'])->toISOString(),
+            ...($notice === null ? [] : ['identity_rollout' => $notice]),
+        ];
     }
 
     /** @return array<string, mixed>|null the device's bound public key */
