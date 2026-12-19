@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Database\QueryException;
+
 test('the token comparison is timing-safe (hash_equals), not a loose equality operator', function () {
     $source = file_get_contents(app_path('Http/Middleware/ApplyMembership.php'));
 
@@ -59,18 +61,26 @@ test('a token whose membership has is_active = false is rejected', function () {
     $this->asOwner()->table('personal_access_tokens')->where('id', $credential['tokenId'])->delete();
 });
 
-test('a token whose membership was moved to another org reads the new org, never the old one', function () {
+test('a membership its device names cannot move to another org, and its token keeps reading its own org', function () {
     $credential = makeAuthenticatedDevice();
     $otherOrgId = $this->makeOrganization('moved-to-org');
 
-    $this->fx()->table('memberships')->where('id', $credential['membershipId'])->update(['org_id' => $otherOrgId]);
+    // The device names (membership_id, org_id): the key refuses the move for every role.
+    try {
+        $this->fx()->table('memberships')->where('id', $credential['membershipId'])->update(['org_id' => $otherOrgId]);
+        $refusal = 'moved';
+    } catch (QueryException $e) {
+        $refusal = [$e->getCode(), str_contains($e->getMessage(), 'device_membership_id_foreign')];
+    }
+    expect($refusal)->toBe(['23503', true]);
+    expect($this->fx()->table('memberships')->where('id', $credential['membershipId'])->value('org_id'))->toBe($credential['orgId']);
 
     $response = $this->withToken($credential['token'])->getJson('/api/isolation-probe');
 
     $response->assertOk();
     $response->assertJson(['membership_id' => $credential['membershipId']]);
-    expect($response->json('visible_organization_ids'))->toBe([$otherOrgId]);
-    expect($response->json('visible_organization_ids'))->not->toContain($credential['orgId']);
+    expect($response->json('visible_organization_ids'))->toBe([$credential['orgId']]);
+    expect($response->json('visible_organization_ids'))->not->toContain($otherOrgId);
 
     $this->asOwner()->table('personal_access_tokens')->where('id', $credential['tokenId'])->delete();
 });

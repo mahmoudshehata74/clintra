@@ -111,7 +111,8 @@ test('both tables are forced under RLS, granted to clintra_app, and carry rev wi
              WHERE table_name = ? AND grantee = 'clintra_app' ORDER BY privilege_type",
             [$table]
         ))->pluck('privilege_type')->all();
-        expect($grants)->toBe(['DELETE', 'INSERT', 'SELECT', 'UPDATE']);
+        // messages are never deleted (the applier refuses it); templates are.
+        expect($grants)->toBe($table === 'messages' ? ['INSERT', 'SELECT', 'UPDATE'] : ['DELETE', 'INSERT', 'SELECT', 'UPDATE']);
 
         $rev = $this->asOwner()->selectOne(
             "SELECT data_type, is_nullable FROM information_schema.columns WHERE table_name = ? AND column_name = 'rev'",
@@ -128,7 +129,7 @@ test('both tables are forced under RLS, granted to clintra_app, and carry rev wi
     }
 });
 
-test('messages copies the invoices policy and message_templates the practitioners policy, both with USING and WITH CHECK', function () {
+test('messages copies the invoices policy and message_templates is organization-only, both with USING and WITH CHECK', function () {
     $policy = fn (string $table) => collect($this->fx()->select(
         'SELECT policyname, cmd, qual, with_check FROM pg_policies WHERE tablename = ? ORDER BY policyname',
         [$table]
@@ -137,8 +138,8 @@ test('messages copies the invoices policy and message_templates the practitioner
     [[, , $invoicesQual]] = $policy('invoices');
     expect($policy('messages'))->toBe([['messages_scope', 'ALL', $invoicesQual, $invoicesQual]]);
 
-    [[, , $practitionersQual]] = $policy('practitioners');
-    expect($policy('message_templates'))->toBe([['message_templates_scope', 'ALL', $practitionersQual, $practitionersQual]]);
+    // updated_by is bound to the organization by its key (updated_by, org_id), so no policy term.
+    expect($policy('message_templates'))->toBe([['message_templates_scope', 'ALL', '(org_id = current_org())', '(org_id = current_org())']]);
 });
 
 test('the checks, unique key, indexes and non-cascading foreign keys are in place', function () {

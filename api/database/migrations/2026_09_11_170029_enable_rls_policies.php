@@ -32,6 +32,12 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // The function roles create their functions in schema public while
+        // these migrations run; 2026_09_12_000071 revokes that CREATE once
+        // they all exist. migrate:fresh keeps the schema (and its grants),
+        // so a fresh run hands it back here first, as role setup does.
+        DB::statement('GRANT CREATE ON SCHEMA public TO clintra_rls, clintra_provision, clintra_mint, clintra_register, clintra_staff, clintra_auth');
+
         // --- Helper functions -------------------------------------------------
 
         // Created while acting as clintra_rls (clintra_owner is a granted

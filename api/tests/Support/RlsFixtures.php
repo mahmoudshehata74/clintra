@@ -93,6 +93,16 @@ trait RlsFixtures
      */
     private array $cleanupFirst = [];
 
+    /**
+     * A user belongs to one organization (users.org_id). A user made without
+     * one is written at once into this test's holding organization, and
+     * moves to the organization of the first membership made for it.
+     */
+    private ?string $userHome = null;
+
+    /** @var array<string, true> users still in the holding organization */
+    private array $unplacedUsers = [];
+
     protected function cleanupFirst(Closure $callback): void
     {
         $this->cleanupFirst[] = $callback;
@@ -131,9 +141,15 @@ trait RlsFixtures
                 $column = self::CLEANUP_KEY_COLUMN[$table] ?? 'id';
                 $this->fx()->table($table)->whereIn($column, $ids)->delete();
             }
+            // Users the code under test created for a fixture organization belong to it (users.org_id).
+            if ($table === 'users' && $orgIds !== []) {
+                $this->fx()->table('users')->whereIn('org_id', $orgIds)->delete();
+            }
         }
 
         $this->fixtureIds = [];
+        $this->userHome = null;
+        $this->unplacedUsers = [];
     }
 
     private function track(string $table, string $id): string
@@ -236,12 +252,21 @@ trait RlsFixtures
         return $this->track('locations', $id);
     }
 
-    protected function makeUser(string $fullName = 'user'): string
+    /**
+     * A user of $orgId; without $orgId, of this test's holding organization
+     * until makeMembership() moves it to the membership's organization.
+     */
+    protected function makeUser(string $fullName = 'user', ?string $orgId = null): string
     {
         $id = (string) Str::uuid();
+        if ($orgId === null) {
+            $orgId = $this->userHome ??= $this->makeOrganization('fixture users');
+            $this->unplacedUsers[$id] = true;
+        }
 
         $this->fx()->table('users')->insert([
             'id' => $id,
+            'org_id' => $orgId,
             'full_name' => $fullName,
             'phone' => '02'.Str::lower(Str::random(9)),
             'is_active' => true,
@@ -314,6 +339,10 @@ trait RlsFixtures
     protected function makeMembership(string $userId, string $orgId, array $overrides = []): string
     {
         $id = (string) Str::uuid();
+        if (isset($this->unplacedUsers[$userId])) {
+            $this->fx()->table('users')->where('id', $userId)->update(['org_id' => $overrides['org_id'] ?? $orgId]);
+            unset($this->unplacedUsers[$userId]);
+        }
 
         $this->fx()->table('memberships')->insert(array_merge([
             'id' => $id,

@@ -26,9 +26,6 @@
                 <h3>المالك</h3>
                 <label class="field" for="new-owner-name">اسم المالك<input class="in" id="new-owner-name" name="owner_name" value="{{ old('owner_name') }}" required maxlength="255"></label>
                 <label class="field" for="new-owner-phone">رقم موبايل المالك<input class="in" id="new-owner-phone" name="owner_phone" value="{{ old('owner_phone') }}" type="tel" dir="ltr" required pattern="\+[1-9][0-9]{1,14}" placeholder="+20…"></label>
-                @if (session('existing_owner_name'))
-                    <label class="field" for="owner-existing-confirmed"><input id="owner-existing-confirmed" name="owner_existing_confirmed" type="checkbox" value="1" required> أكّد إن ده نفس الشخص</label>
-                @endif
                 <button class="run" type="button" data-open-step-up>إنشاء العيادة</button>
                 <x-step-up id="provision-step-up" />
             </form>

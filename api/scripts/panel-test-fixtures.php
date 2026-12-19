@@ -83,7 +83,7 @@ try {
                 $fx->table('locations')->insert(['id' => $location, 'org_id' => $org, 'name' => $payload['location'] ?? 'فرع التجربة', 'address' => 'Fixture', 'phone' => 'fixture', 'is_active' => true]);
                 $fx->table('specialty_templates')->insert(['id' => $specialty, 'org_id' => $org, 'key' => 'b4-'.$id, 'name' => 'Fixture', 'generation' => 'none', 'pricing_mode' => 'per_item', 'unit_label' => 'unit', 'provider_label' => 'provider']);
                 $fx->table('practitioners')->insert(['id' => $doctor, 'org_id' => $org, 'full_name' => 'Fixture', 'specialty_id' => $specialty, 'title' => 'Dr.', 'is_active' => true]);
-                $fx->table('users')->insert(['id' => $user, 'full_name' => 'Fixture', 'phone' => 'b4-'.$id, 'is_active' => true]);
+                $fx->table('users')->insert(['id' => $user, 'org_id' => $org, 'full_name' => 'Fixture', 'phone' => 'b4-'.$id, 'is_active' => true]);
                 $fx->table('memberships')->insert(['id' => $member, 'user_id' => $user, 'org_id' => $org, 'role' => 'assistant', 'location_scope' => 'all', 'practitioner_scope' => 'all', 'pin_hash' => 'fixture', 'pin_salt' => 'fixture', 'is_active' => true]);
                 $fx->table('patients')->insert(['id' => $patient, 'org_id' => $org, 'full_name' => 'Fixture', 'created_at' => now()->toIso8601String()]);
                 $fx->table('invoices')->insert(['id' => $invoice, 'org_id' => $org, 'location_id' => $location, 'number' => 1, 'series' => 1, 'issued_year' => 2026,
@@ -204,13 +204,12 @@ try {
                     $fx->table('device')->where('org_id', $retiringOrg)->delete();
                     $fx->table('activation_codes')->where('org_id', $retiringOrg)->delete();
                     $invoices = $fx->table('invoices')->where('org_id', $retiringOrg)->pluck('id');
-                    $users = $fx->table('memberships')->where('org_id', $retiringOrg)->pluck('user_id');
                     $fx->table('payments')->whereIn('invoice_id', $invoices)->delete();
                     foreach (['invoices', 'memberships', 'practitioners', 'patients', 'locations', 'specialty_templates'] as $table) {
                         $fx->table($table)->where('org_id', $retiringOrg)->delete();
                     }
-                    $fx->table('users')->whereIn('id', $users)
-                        ->whereNotIn('id', $fx->table('memberships')->select('user_id'))->delete();
+                    // Every user of the organization is its own (users.org_id).
+                    $fx->table('users')->where('org_id', $retiringOrg)->delete();
                     // admin_log retains an org FK, so the empty organization
                     // row stays just as the original fixture's row did.
                 }

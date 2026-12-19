@@ -268,6 +268,6 @@ test('accepts a fully valid payload (control case for every rejection test above
     $this->fx()->table('practitioner_locations')->where('id', $payload['practitioner_location_id'])->delete();
     $this->fx()->table('practitioners')->where('id', $payload['practitioner_id'])->delete();
     $this->fx()->table('locations')->where('id', $payload['location_id'])->delete();
-    $this->fx()->table('organizations')->where('id', $payload['org_id'])->delete();
     $this->fx()->table('users')->where('id', $payload['user_id'])->delete();
+    $this->fx()->table('organizations')->where('id', $payload['org_id'])->delete();
 });

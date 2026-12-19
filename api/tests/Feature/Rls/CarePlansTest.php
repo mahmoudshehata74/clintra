@@ -145,7 +145,8 @@ test('both tables are forced under RLS, granted to clintra_app, and carry rev wi
              WHERE table_name = ? AND grantee = 'clintra_app' ORDER BY privilege_type",
             [$table]
         ))->pluck('privilege_type')->all();
-        expect($grants)->toBe(['DELETE', 'INSERT', 'SELECT', 'UPDATE']);
+        // No DELETE: the applier refuses every delete of a care plan or its items.
+        expect($grants)->toBe(['INSERT', 'SELECT', 'UPDATE']);
 
         $rev = $this->asOwner()->selectOne(
             "SELECT data_type, is_nullable FROM information_schema.columns WHERE table_name = ? AND column_name = 'rev'",
@@ -162,19 +163,29 @@ test('both tables are forced under RLS, granted to clintra_app, and carry rev wi
     }
 });
 
-test('care_plans copies the visits policy and care_plan_items embeds it through its plan, both with USING and WITH CHECK', function () {
+test('care_plans copies the visits scope terms and care_plan_items embeds them through its plan, each plus its own keys, both with USING and WITH CHECK', function () {
     $policy = fn (string $table) => collect($this->fx()->select(
         'SELECT policyname, cmd, qual, with_check FROM pg_policies WHERE tablename = ? ORDER BY policyname',
         [$table]
     ))->map(fn ($p) => [$p->policyname, $p->cmd, $p->qual, $p->with_check])->all();
+    // "(a AND b)" plus "c" is "(a AND b AND c)".
+    $and = fn (string $expression, string $term) => substr($expression, 0, -1).' AND '.$term.')';
 
-    [[, , $visitsQual]] = $policy('visits');
-    expect($policy('care_plans'))->toBe([['care_plans_scope', 'ALL', $visitsQual, $visitsQual]]);
+    // The scope terms (organization, branch, doctor) are prescriptions' whole expression; visits adds
+    // its care plan item, care_plans its template.
+    [[, , $scope]] = $policy('prescriptions');
+    $visits = $and($scope, '((care_plan_item_id IS NULL) OR care_plan_item_in_current_org(care_plan_item_id))');
+    $plans = $and($scope, "(template_id IN ( SELECT specialty_templates.id\n   FROM specialty_templates\n  WHERE ((specialty_templates.org_id = current_org()) OR (specialty_templates.org_id IS NULL))))");
+    expect($policy('visits'))->toBe([['visits_scope', 'ALL', $visits, $visits]]);
+    expect($policy('care_plans'))->toBe([['care_plans_scope', 'ALL', $plans, $plans]]);
 
-    // prescription_items embeds the same expression through prescriptions:
-    // the same text with the parent's name swapped is care_plan_items'.
+    // prescription_items embeds the scope through prescriptions: the same text with the parent's name
+    // swapped, plus the item's service, visit and dependency, is care_plan_items'.
     [[, , $prescriptionItemsQual]] = $policy('prescription_items');
-    $expected = str_replace(['prescription_id', 'prescriptions'], ['care_plan_id', 'care_plans'], $prescriptionItemsQual);
+    $expected = '('.str_replace(['prescription_id', 'prescriptions'], ['care_plan_id', 'care_plans'], $prescriptionItemsQual)
+        ." AND (service_id IN ( SELECT services.id\n   FROM services\n  WHERE (services.org_id = current_org())))"
+        .' AND ((visit_id IS NULL) OR visit_in_current_org(visit_id))'
+        .' AND ((depends_on_item_id IS NULL) OR care_plan_item_in_current_org(depends_on_item_id)))';
     expect($policy('care_plan_items'))->toBe([['care_plan_items_scope', 'ALL', $expected, $expected]]);
 });
 

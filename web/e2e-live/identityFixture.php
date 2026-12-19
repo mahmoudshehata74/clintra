@@ -37,7 +37,7 @@ $db->transaction(function () use ($db, $organization, $action, $org) {
     $assistant = (string) Str::uuid();
     $user = (string) Str::uuid();
     $db->table('users')->insert([
-        'id' => $user, 'full_name' => 'Live Identity Assistant', 'phone' => '+2011'.random_int(10000000, 99999999), 'is_active' => true,
+        'id' => $user, 'org_id' => $org, 'full_name' => 'Live Identity Assistant', 'phone' => '+2011'.random_int(10000000, 99999999), 'is_active' => true,
     ]);
     $db->table('memberships')->insert([
         'id' => $assistant, 'user_id' => $user, 'org_id' => $org, 'role' => 'assistant', 'is_active' => true,

@@ -200,7 +200,7 @@ test('adding another active member for a linked doctor refuses before inserting 
     expectNothingAdded($direct);
 });
 
-test('an existing phone (another organization\'s staff) links that user and exposes nothing about the other organization', function () {
+test('a phone another organization\'s staff uses gets a new user of the caller\'s organization and exposes nothing about the other', function () {
     $credential = makeAuthenticatedDevice();
 
     $otherOrgId = $this->makeOrganization('other-org-'.Str::random(6));
@@ -214,18 +214,20 @@ test('an existing phone (another organization\'s staff) links that user and expo
     $response = postStaff($credential['token'], $payload);
 
     $response->assertCreated();
-    expect($response->json('membership.user_id'))->toBe($otherUserId);
+    expect($response->json('membership.user_id'))->toBe($payload['user_id']);
     expect($response->json('membership.display_name'))->toBe('د. منى');
     expect(array_keys($response->json()))->toBe(['membership', 'membership_locations', 'membership_practitioners']);
 
     $body = json_encode($response->json(), JSON_UNESCAPED_UNICODE);
-    foreach ([$otherOrgId, $otherMembershipId, $otherPatientId, 'اسم في عيادة تانية', 'مريض في عيادة تانية'] as $foreign) {
+    foreach ([$otherOrgId, $otherUserId, $otherMembershipId, $otherPatientId, 'اسم في عيادة تانية', 'مريض في عيادة تانية'] as $foreign) {
         expect(str_contains($body, $foreign))->toBeFalse();
     }
 
-    // The existing user is linked, not created again, and keeps its own name.
-    expect($this->fx()->table('users')->where('id', $payload['user_id'])->exists())->toBeFalse();
-    expect($this->fx()->table('users')->where('id', $otherUserId)->value('full_name'))->toBe('اسم في عيادة تانية');
+    // A new user of the caller's organization, exactly as for a new phone; the other is untouched.
+    expect((array) $this->fx()->table('users')->where('id', $payload['user_id'])->first(['org_id', 'phone', 'full_name']))
+        ->toBe(['org_id' => $credential['orgId'], 'phone' => $phone, 'full_name' => 'د. منى']);
+    expect((array) $this->fx()->table('users')->where('id', $otherUserId)->first(['org_id', 'full_name']))
+        ->toBe(['org_id' => $otherOrgId, 'full_name' => 'اسم في عيادة تانية']);
 
     // The caller's session still sees nothing of the other organization.
     $seen = $this->withMembership($this->asApp(), $credential['membershipId'], fn ($connection) => [

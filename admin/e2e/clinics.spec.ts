@@ -189,7 +189,7 @@ test('Arabic clinic provisioning shows its activation code only once', async ({ 
   await screens(page, 'new-clinic-detail');
 });
 
-test('existing owner phone asks for explicit confirmation', async ({ page }) => {
+test('an owner phone another clinic uses provisions straight away', async ({ page }) => {
   const phone = '+2010' + Math.floor(Math.random() * 100_000_000).toString().padStart(8, '0');
   await signIn(page);
   async function fillClinic(name: string, ownerName: string) {
@@ -214,14 +214,8 @@ test('existing owner phone asks for explicit confirmation', async ({ page }) => 
   await expect(page.locator('[data-minted-code]')).toBeVisible();
   await fillClinic('عيادة تانية', 'اسم مختلف');
   await submit(0);
-  await expect(page.getByRole('alert')).toHaveText('الرقم ده مسجّل باسم أمينة عبد الرؤوف في Clintra. لو هو نفس الشخص، أكّد عشان يبقى مالك العيادة الجديدة كمان.');
-  await expect(page.getByLabel('اسم العيادة', { exact: true })).toHaveValue('عيادة تانية');
-  await expect(page.getByLabel('رقم موبايل المالك', { exact: true })).toHaveValue(phone);
-  await expect(page.getByRole('checkbox', { name: 'أكّد إن ده نفس الشخص' })).toBeVisible();
-  await screens(page, 'new-clinic-owner-confirmation');
-  await page.getByRole('checkbox', { name: 'أكّد إن ده نفس الشخص' }).check();
-  await submit(1);
   await expect(page.locator('[data-minted-code]')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('invalid-period-and-unknown-clinic-refusals', async ({ page }) => {

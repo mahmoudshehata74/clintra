@@ -77,7 +77,7 @@ test('panel provisions Arabic clinic and owner details and shows its activation 
     clinicPage('/panel/admin-log')->assertOk()->assertDontSee($code);
 });
 
-test('panel asks for confirmation before reusing an existing owner phone', function () {
+test('an owner phone another clinic already uses provisions the new clinic straight away', function () {
     $phone = '+2010'.sprintf('%08d', random_int(0, 99999999));
     $payload = [
         'org_specialty' => 'general', 'location_name' => 'الفرع الرئيسي',
@@ -86,32 +86,25 @@ test('panel asks for confirmation before reusing an existing owner phone', funct
         'practitioner_syndicate_number' => '', 'owner_name' => 'أمينة عبد الرؤوف',
         'owner_phone' => $phone,
     ];
-    DB::transaction(function () use ($payload, $phone): void {
-        // PostgreSQL now() is fixed for this transaction, so all three
-        // accepted TOTP steps remain valid even across a wall-clock boundary.
+    DB::transaction(function () use ($payload): void {
+        // PostgreSQL now() is fixed for this transaction, so both accepted
+        // TOTP steps remain valid even across a wall-clock boundary.
         $step = (int) DB::selectOne('SELECT floor(extract(epoch FROM now()) / 30) AS step')->step;
-        $this->withSession(['platform_session_id' => $this->fixture['session']])
-            ->post('/clinics', $payload + ['org_name' => 'عيادة أولى', 'otp' => panelOtpAt($this->fixture, $step - 1)])
-            ->assertOk();
+        $first = $this->withSession(['platform_session_id' => $this->fixture['session']])
+            ->post('/clinics', $payload + ['org_name' => 'عيادة أولى', 'otp' => panelOtpAt($this->fixture, $step - 1)]);
+        $first->assertOk()->assertViewIs('pages.minted-code');
 
-        $second = $payload + ['org_name' => 'عيادة تانية', 'owner_name' => 'اسم مختلف'];
-        $this->withSession(['platform_session_id' => $this->fixture['session']])
-            ->post('/clinics', $second + ['otp' => panelOtpAt($this->fixture, $step)])
-            ->assertRedirect(route('filament.admin.pages.new-clinic'))
-            ->assertSessionHasErrors(['auth' => 'الرقم ده مسجّل باسم أمينة عبد الرؤوف في Clintra. لو هو نفس الشخص، أكّد عشان يبقى مالك العيادة الجديدة كمان.']);
-        $page = clinicPage('/panel/new-clinic')->assertOk();
-        $xpath = logPresentationDocument($page);
-        expect($xpath->query('//*[@name="owner_existing_confirmed"]')->length)->toBe(1);
-        expect($xpath->query('//*[@name="org_name"]')->item(0)->getAttribute('value'))->toBe('عيادة تانية');
-        expect($xpath->query('//*[@name="owner_phone"]')->item(0)->getAttribute('value'))->toBe($phone);
-        expect($xpath->query('//*[@name="otp"]')->item(0)->getAttribute('value'))->toBe('');
+        // Users belong to one clinic each: the phone is new to this clinic, so it is handled as a new phone.
+        $second = $this->withSession(['platform_session_id' => $this->fixture['session']])
+            ->post('/clinics', $payload + ['org_name' => 'عيادة تانية', 'owner_name' => 'اسم مختلف', 'otp' => panelOtpAt($this->fixture, $step)]);
+        $second->assertOk()->assertViewIs('pages.minted-code');
+        expect($second->viewData('org'))->not->toBe($first->viewData('org'));
 
-        $this->withSession(['platform_session_id' => $this->fixture['session']])
-            ->post('/clinics', $second + ['owner_existing_confirmed' => '1', 'otp' => panelOtpAt($this->fixture, $step + 1)])
-            ->assertOk();
         $logs = app(\App\Support\Platform::class)->logs($this->fixture['session'], ['action' => 'org.provision']);
         expect($logs['ok'])->toBeTrue();
-        expect(collect($logs['rows'])->pluck('reason')->all())->toContain('owner_phone_exists');
+        $rows = collect($logs['rows'])->whereIn('org_id', [$first->viewData('org'), $second->viewData('org')]);
+        expect($rows)->toHaveCount(2);
+        expect($rows->pluck('reason')->filter()->all())->toBe([]);
     });
 });
 

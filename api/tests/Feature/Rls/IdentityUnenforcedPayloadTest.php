@@ -77,8 +77,8 @@ function unenforcedFixture(): string
         'specialty_id' => $ids['template'], 'title' => 'Dr.', 'is_active' => true, 'syndicate_number' => '12345',
     ]);
     $fx->table('users')->insert([
-        ['id' => $ids['owner_user'], 'full_name' => 'صاحب', 'phone' => '+201000000901', 'email' => null, 'is_active' => true],
-        ['id' => $ids['staff_user'], 'full_name' => 'مساعد', 'phone' => '+201000000902', 'email' => null, 'is_active' => true],
+        ['id' => $ids['owner_user'], 'org_id' => $ids['org'], 'full_name' => 'صاحب', 'phone' => '+201000000901', 'email' => null, 'is_active' => true],
+        ['id' => $ids['staff_user'], 'org_id' => $ids['org'], 'full_name' => 'مساعد', 'phone' => '+201000000902', 'email' => null, 'is_active' => true],
     ]);
     $fx->table('memberships')->insert([
         [
