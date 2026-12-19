@@ -610,7 +610,7 @@ trait RlsFixtures
     {
         return [
             'migrations', 'sessions', 'cache', 'cache_locks', 'jobs',
-            'job_batches', 'failed_jobs', 'personal_access_tokens',
+            'job_batches', 'failed_jobs', 'personal_access_tokens', 'proof_nonces',
         ];
     }
 }

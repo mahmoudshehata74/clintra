@@ -3,7 +3,6 @@
 namespace App\Support\Identity;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
@@ -19,8 +18,8 @@ use Illuminate\Support\Str;
  * good within ±5 minutes of the server's clock, and each nonce once per
  * device (or per credential). A spent nonce is kept for the whole span its
  * proof can still be inside the window — up to 10 minutes after first use —
- * plus a margin for the cache's whole-second expiry. A nonce is spent only by
- * a proof whose signature verified, so garbage never fills the cache.
+ * plus a margin for whole-second expiry times (ProofNonces). A nonce is spent
+ * only by a proof whose signature verified, so garbage is never stored.
  */
 final class RequestProof
 {
@@ -74,7 +73,7 @@ final class RequestProof
         return abs(now()->getTimestampMs() - $unixMs) <= self::WINDOW_MS;
     }
 
-    private static function verify(Request $request, int $unixMs, string $nonce, string $signature, mixed $publicKey, string $noncePrefix): bool
+    private static function verify(Request $request, int $unixMs, string $nonce, string $signature, mixed $publicKey, string $nonceScope): bool
     {
         if (! self::withinWindow($unixMs)) {
             return false;
@@ -86,6 +85,6 @@ final class RequestProof
             return false;
         }
 
-        return Cache::add($noncePrefix.':'.$nonce, true, self::NONCE_TTL_SECONDS);
+        return ProofNonces::spend($nonceScope, $nonce, self::NONCE_TTL_SECONDS);
     }
 }

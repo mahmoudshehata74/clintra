@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('clintra:enforce-ready-identity')->everyMinute()->withoutOverlapping();
+Schedule::command('clintra:prune-proof-nonces')->everyMinute()->withoutOverlapping();

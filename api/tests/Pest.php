@@ -28,7 +28,7 @@ pest()->extend(TestCase::class)
     ->afterEach(function () {
         $this->cleanupFixtures();
 
-        foreach (['pgsql', 'pgsql_owner', 'pgsql_fixtures'] as $connection) {
+        foreach (['pgsql', 'pgsql_nonce', 'pgsql_owner', 'pgsql_fixtures'] as $connection) {
             DB::disconnect($connection);
         }
     })

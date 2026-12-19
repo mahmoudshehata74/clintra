@@ -67,7 +67,8 @@ Enable `clintra-scheduler.timer`, which runs `schedule:run` every minute as
 `clintra` with the API CLI environment.
 
 Run it under the CLI environment. Laravel invokes
-`clintra:enforce-ready-identity` every minute using `pgsql_owner`.
+`clintra:enforce-ready-identity` and `clintra:prune-proof-nonces` every
+minute using `pgsql_owner`.
 Verify the host job runs, then set `SCHEDULER_CONFIGURED=true` in the
 environment used by preflight and refresh its cached config. Preflight
 checks this operator declaration and the Laravel schedule definition.

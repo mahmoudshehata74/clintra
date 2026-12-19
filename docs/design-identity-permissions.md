@@ -107,8 +107,10 @@ clintra-req-v1
 
 `ApplyMembership` verifies it after the token resolves: the device has a
 bound key, `|server_now - unix_ms| <= 300 000`, the nonce was not seen for
-this device in the last 10 minutes (cache key `device-nonce:<device>:<nonce>`,
-10-minute TTL), and the signature verifies (`openssl_verify` on the DER
+this device while its proof could still be accepted (`proof_nonces`, scope
+`device-nonce:<device>`, kept 11 minutes and then deleted by the scheduled
+`clintra:prune-proof-nonces`; a table and not the cache, so `cache:clear`
+never makes a proof usable again), and the signature verifies (`openssl_verify` on the DER
 form, `OPENSSL_ALGO_SHA256`). Any failure is the existing generic 401. The
 device takes `unix_ms` from its clock corrected by the offset to
 `GET /api/health`'s `time`, which it already fetches, so a wrong device
