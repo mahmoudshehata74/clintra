@@ -1,28 +1,25 @@
 <?php
 
 use App\Support\ActivationCode;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
 /**
- * The third registration rate-limiting layer — see
- * 2026_09_12_000022_add_resolve_registration_org_function.php and
- * App\Http\Controllers\DeviceRegistrationController for the design.
- * Keyed by org (resolved from the phone, since these attempts use a
- * fresh wrong code every time — never the code, which is exactly the
- * point: the code-keyed limiter above only ever bounds repeats against
- * *one* code, never many different ones against the same org).
+ * Failed registrations per organization (App\Http\Controllers\DeviceRegistrationController).
+ * They are counted and reported, never used to refuse: the 79-bit activation
+ * code is what stops guessing, and a per-organization lockout let anyone who
+ * knows an owner's phone block that clinic's registration for a day. The org
+ * is resolved server-side from the phone or code (resolve_registration_org),
+ * never from anything the caller merely claims.
  */
 function attemptRegistrationWithFakeSource(array $fixture, string $fakeIp): TestResponse
 {
     return test()->withHeaders(['X-Forwarded-For' => $fakeIp])->postJson('/api/devices/register', [
         'phone' => $fixture['phone'],
-        // A fresh, real-format, but never-actually-issued code every call —
-        // never repeats, so the code-keyed limiter (5/15min) never trips on
-        // its own here; only the org-keyed one (30/day) can.
+        // A fresh, real-format, never-issued code every call, so the
+        // per-code limiter never trips on its own here.
         'activation_code' => ActivationCode::generate(),
         'device_id' => (string) Str::uuid(),
     ]);
@@ -36,9 +33,7 @@ beforeEach(function () {
 /**
  * A real, successful POST /api/devices/register writes rows
  * (device/activation_codes.used_by_device_id/audit_log) that
- * makeRegistrationFixture()'s own fixture tracking never sees — matches
- * the identical cleanup DeviceRegistrationTest.php's own successful-path
- * tests already do.
+ * makeRegistrationFixture()'s own fixture tracking never sees.
  */
 function cleanupSuccessfulRegistration(string $orgId, string $codeId, string $deviceId): void
 {
@@ -47,71 +42,39 @@ function cleanupSuccessfulRegistration(string $orgId, string $codeId, string $de
     test()->fx()->table('audit_log')->where('org_id', $orgId)->delete();
 }
 
-test('the org limit trips after 30 failed attempts, each from a different (forged) source IP and a different code', function () {
+test('thirty-one failed attempts against a known owner phone do not lock the clinic out of registration', function () {
     $fixture = makeRegistrationFixture();
 
-    for ($i = 0; $i < 30; $i++) {
-        $response = attemptRegistrationWithFakeSource($fixture, "10.0.0.{$i}");
-        $response->assertStatus(401);
+    for ($i = 0; $i < 31; $i++) {
+        attemptRegistrationWithFakeSource($fixture, "10.0.0.{$i}")->assertStatus(401)
+            ->assertJsonPath('error', 'registration_failed');
     }
 
-    // The 31st, from yet another fresh IP through the explicitly trusted test proxy,
-    // proving the org layer isn't relying on IP identity at all.
-    $response = attemptRegistrationWithFakeSource($fixture, '10.0.0.99');
+    // The clinic's real device, with its real code, from yet another address.
+    $deviceId = (string) Str::uuid();
+    test()->withHeaders(['X-Forwarded-For' => '10.0.0.99'])->postJson('/api/devices/register', [
+        'phone' => $fixture['phone'],
+        'activation_code' => $fixture['plainCode'],
+        'device_id' => $deviceId,
+    ])->assertOk();
 
-    $response->assertStatus(429);
-    $response->assertJson(['error' => 'too_many_attempts']);
+    cleanupSuccessfulRegistration($fixture['orgId'], $fixture['codeId'], $deviceId);
 });
 
-test('the org-limited response is byte-identical in shape to the IP/code-limited one — never "this org is locked"', function () {
-    $fixture = makeRegistrationFixture();
-
-    for ($i = 0; $i < 30; $i++) {
-        attemptRegistrationWithFakeSource($fixture, "10.0.1.{$i}");
-    }
-    $orgLimited = attemptRegistrationWithFakeSource($fixture, '10.0.1.99');
-
-    $ipLimitedFixture = makeRegistrationFixture();
-    for ($i = 0; $i < 5; $i++) {
-        test()->postJson('/api/devices/register', [
-            'phone' => $ipLimitedFixture['phone'],
-            'activation_code' => 'CLT-ZZZZ-ZZZZ-ZZZZ-ZZZZ',
-            'device_id' => (string) Str::uuid(),
-        ]);
-    }
-    $ipLimited = test()->postJson('/api/devices/register', [
-        'phone' => $ipLimitedFixture['phone'],
-        'activation_code' => 'CLT-ZZZZ-ZZZZ-ZZZZ-ZZZZ',
-        'device_id' => (string) Str::uuid(),
-    ]);
-
-    $orgLimited->assertStatus(429);
-    $ipLimited->assertStatus(429);
-    // Byte-identical response bodies — a distinct "this org is locked"
-    // message would itself confirm the org exists, the exact oracle this
-    // endpoint's generic-failure design refuses to open anywhere else.
-    expect($orgLimited->json())->toEqual($ipLimited->json());
-});
-
-test('a legitimate install-day sequence of several successful registrations for one org never trips the org limit', function () {
+test('a legitimate install-day sequence of several successful registrations for one org is never refused', function () {
     $fixture = makeRegistrationFixture();
     $registered = [];
 
-    // The clinic's own owner registering several real devices in a row —
-    // front desk tablet, a second tablet, the doctor's phone — each with
-    // its own freshly minted, genuinely valid code.
     for ($i = 0; $i < 6; $i++) {
         $code = ActivationCode::generate();
         $codeId = test()->makeActivationCode($fixture['orgId'], $fixture['locationId'], $code);
         $deviceId = (string) Str::uuid();
 
-        $response = test()->postJson('/api/devices/register', [
+        test()->postJson('/api/devices/register', [
             'phone' => $fixture['phone'],
             'activation_code' => $code,
             'device_id' => $deviceId,
-        ]);
-
-        $response->assertOk();
+        ])->assertOk();
         $registered[] = [$codeId, $deviceId];
     }
 
@@ -120,62 +83,44 @@ test('a legitimate install-day sequence of several successful registrations for 
     }
 });
 
-test('a few mistyped codes on install day, mixed with real successes, still stay far under the org ceiling', function () {
+test('more than thirty failures for one organization in a day log one warning with the org id, never the phone or a code', function () {
     $fixture = makeRegistrationFixture();
-
-    // Two typo'd attempts, then a real one succeeds — a realistic single
-    // device's worth of install-day friction.
-    for ($i = 0; $i < 2; $i++) {
-        attemptRegistrationWithFakeSource($fixture, "10.0.2.{$i}")->assertStatus(401);
-    }
-
-    $deviceId = (string) Str::uuid();
-    $response = test()->postJson('/api/devices/register', [
-        'phone' => $fixture['phone'],
-        'activation_code' => $fixture['plainCode'],
-        'device_id' => $deviceId,
-    ]);
-
-    $response->assertOk();
-    cleanupSuccessfulRegistration($fixture['orgId'], $fixture['codeId'], $deviceId);
-});
-
-test('the org lockout clears via the artisan command, without waiting 24 hours', function () {
-    $fixture = makeRegistrationFixture();
-
-    for ($i = 0; $i < 30; $i++) {
-        attemptRegistrationWithFakeSource($fixture, "10.0.3.{$i}");
-    }
-    attemptRegistrationWithFakeSource($fixture, '10.0.3.99')->assertStatus(429);
-
-    Artisan::call('clintra:clear-registration-lockout', ['org_id' => $fixture['orgId']]);
-
-    // A genuinely valid registration for the same org, from yet another
-    // fresh IP, now succeeds — the lockout is gone, not just delayed.
-    $deviceId = (string) Str::uuid();
-    $response = test()->withHeaders(['X-Forwarded-For' => '10.0.3.100'])->postJson('/api/devices/register', [
-        'phone' => $fixture['phone'],
-        'activation_code' => $fixture['plainCode'],
-        'device_id' => $deviceId,
-    ]);
-
-    $response->assertOk();
-    cleanupSuccessfulRegistration($fixture['orgId'], $fixture['codeId'], $deviceId);
-});
-
-test('tripping the org limit logs a security event with the org id, never the phone or the code', function () {
-    $fixture = makeRegistrationFixture();
+    $codes = [];
     Log::spy();
 
     for ($i = 0; $i < 30; $i++) {
-        attemptRegistrationWithFakeSource($fixture, "10.0.4.{$i}");
+        attemptRegistrationWithFakeSource($fixture, "10.0.4.{$i}")->assertStatus(401);
     }
-    attemptRegistrationWithFakeSource($fixture, '10.0.4.99')->assertStatus(429);
+    Log::shouldNotHaveReceived('warning');
 
-    Log::shouldHaveReceived('warning')->withArgs(function (string $message, array $context) use ($fixture) {
-        return $message === 'registration_org_rate_limited'
-            && $context['org_id'] === $fixture['orgId']
-            && ! str_contains(json_encode($context), $fixture['phone'])
-            && ! str_contains(json_encode($context), $fixture['plainCode']);
-    })->atLeast()->once();
+    for ($i = 30; $i < 34; $i++) {
+        $code = ActivationCode::generate();
+        $codes[] = $code;
+        test()->withHeaders(['X-Forwarded-For' => "10.0.4.{$i}"])->postJson('/api/devices/register', [
+            'phone' => $fixture['phone'], 'activation_code' => $code, 'device_id' => (string) Str::uuid(),
+        ])->assertStatus(401);
+    }
+
+    Log::shouldHaveReceived('warning')->withArgs(function (string $message, array $context) use ($fixture, $codes) {
+        $logged = $message.json_encode($context);
+        foreach ([...$codes, $fixture['plainCode'], $fixture['phone'], substr($fixture['phone'], 3)] as $secret) {
+            if (str_contains($logged, $secret)) {
+                return false;
+            }
+        }
+
+        return $message === 'registration_org_failures' && $context['org_id'] === $fixture['orgId'];
+    })->once();
+});
+
+test('a failure whose phone and code resolve no organization is still refused generically and counts for no clinic', function () {
+    Log::spy();
+
+    for ($i = 0; $i < 3; $i++) {
+        $this->withHeaders(['X-Forwarded-For' => "10.0.5.{$i}"])->postJson('/api/devices/register', [
+            'phone' => '+201099999999', 'activation_code' => ActivationCode::generate(), 'device_id' => (string) Str::uuid(),
+        ])->assertStatus(401)->assertJsonPath('error', 'registration_failed');
+    }
+
+    Log::shouldNotHaveReceived('warning');
 });

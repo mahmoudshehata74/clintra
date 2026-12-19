@@ -16,9 +16,10 @@ use Illuminate\Support\Facades\Route;
 
 // No auth middleware: this endpoint IS how a device gets its first
 // credential — see App\Http\Controllers\DeviceRegistrationController.
-// Already rate-limited inside the controller itself (dual-keyed by IP and
-// by the submitted activation code, 5 failures/15 minutes, cleared on
-// success) — deliberately not also wrapped in a throttle: middleware
+// Already rate-limited inside the controller itself (per address — IPv6 by
+// /64 — and per keyed hash of the submitted code, 5 failures/15 minutes,
+// cleared on success, plus a global cap per minute; docs/deployment.md's
+// "Rate limiting") — deliberately not also wrapped in a throttle: middleware
 // here, which would be a second, cruder limiter stacked in front of a
 // more specific one, and could shadow its distinct
 // {"error":"too_many_attempts",...} response with Laravel's own generic
@@ -80,12 +81,13 @@ Route::middleware(['membership', 'throttle:sync'])->get('/audit/pull', [DeviceAu
 
 Route::get('/health', [DeploymentProbeController::class, 'health']);
 
-Route::get('/user', [DeploymentProbeController::class, 'user'])->middleware('auth:sanctum');
-
 // Verification-only route for the RLS isolation model (see
 // api/docs/rls.md). Not a real entity endpoint — it exists so a human (or
 // a verification script/test) can confirm the ApplyMembership middleware
 // and current_setting('app.membership_id') round-trip correctly, and that
 // a real RLS-scoped read through this connection sees only the caller's
-// own org, end to end over HTTP.
-Route::middleware('membership')->get('/isolation-probe', [DeploymentProbeController::class, 'isolationProbe']);
+// own org, end to end over HTTP. Answers 404 unless
+// config('deployment.isolation_probe') turns it on (off in production env
+// templates), and is throttled per token like sync.
+Route::middleware(['isolation.probe', 'membership', 'throttle:sync'])
+    ->get('/isolation-probe', [DeploymentProbeController::class, 'isolationProbe']);
