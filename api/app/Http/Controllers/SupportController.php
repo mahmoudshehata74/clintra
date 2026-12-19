@@ -7,6 +7,7 @@ use App\Support\ActivationCode;
 use App\Support\DatabaseSession;
 use App\Support\Identity\Es256;
 use App\Support\Identity\Identity;
+use App\Support\RateLimitKey;
 use App\Support\Sync\SupportAccess;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -59,15 +60,20 @@ class SupportController extends Controller
 
         $code = $request->input('exchange_code');
         $key = $request->input('device_public_key');
-        $ipKey = 'support-exchange:ip:'.$request->ip();
-        $codeKey = 'support-exchange:code:'.hash('sha256', is_string($code) ? $code : '');
+        $ipKey = RateLimitKey::address('support-exchange', $request->ip());
+        $codeKey = RateLimitKey::secret('support-exchange', is_string($code) ? $code : '');
+        $globalKey = 'support-exchange:global';
 
-        if (RateLimiter::tooManyAttempts($ipKey, 5) || RateLimiter::tooManyAttempts($codeKey, 5)) {
+        if (RateLimiter::tooManyAttempts($ipKey, 5) || RateLimiter::tooManyAttempts($codeKey, 5)
+            || RateLimiter::tooManyAttempts($globalKey, (int) config('identity.global_attempts_per_minute.support_exchange'))) {
             return response()->json([
                 'error' => 'too_many_attempts',
                 'message' => 'محاولات كثيرة جدًا — حاول لاحقًا',
             ], 429);
         }
+        // Across every caller, counted only for requests the per-address and
+        // per-code limits let through.
+        RateLimiter::hit($globalKey, 60);
 
         if (! is_string($code) || $code === '' || strlen($code) > 200 || ! Es256::isPublicJwk($key)) {
             return $this->exchangeFailure($ipKey, $codeKey);

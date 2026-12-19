@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Support\DatabaseSession;
 use App\Support\Identity\Identity;
+use App\Support\Identity\IdentityStrings;
 use App\Support\Identity\RequestProof;
 use App\Support\OrganizationSuspension;
 use App\Support\Sync\SyncSeqLock;
@@ -38,7 +39,9 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * This class carries the entire isolation guarantee for every
  * membership-gated route, so every rejection path below returns the exact
- * same generic 401 body — never a distinguishing message, and never an
+ * same generic 401 body — never a distinguishing message (except to a live
+ * device with a valid token that has yet to sign in on an enforced
+ * organization, which is told exactly that), and never an
  * uncaught exception that could render as a 500 (confirmed empirically:
  * a token whose id segment wasn't numeric used to reach a raw
  * `WHERE id = 'abc'` query against a bigint column and throw a real
@@ -70,6 +73,15 @@ class ApplyMembership
             if ($credential['device_id'] !== null && DB::selectOne('select device_org_disabled(?) as disabled', [$credential['device_id']])->disabled) {
                 if (! $request->routeIs('identity.recovery')) {
                     return OrganizationSuspension::response();
+                }
+                // The device row is hidden while the organization is disabled,
+                // so device.proof finds no key: a bound key is checked here.
+                $publicKey = DB::selectOne('select device_bound_key(?)::text as key', [$credential['device_id']])->key;
+                if ($publicKey !== null) {
+                    if (! RequestProof::verifyDevice($request, $credential['device_id'], json_decode($publicKey, associative: true))) {
+                        return $this->unauthenticated();
+                    }
+                    $request->attributes->set('device_proof_verified', true);
                 }
                 // Recovery validates its own credentials and rate limits before
                 // disclosing suspension. check_only prevents every write even
@@ -133,7 +145,13 @@ class ApplyMembership
                         }
                         $request->attributes->set('device_proof_verified', true);
                     } elseif (! $request->routeIs('identity.login', 'identity.recovery')) {
-                        return $this->unauthenticated();
+                        // The one 401 that says why: the token and its device
+                        // are good, and a password sign-in here is the way on.
+                        return response()->json([
+                            'error' => 'sign_in_required',
+                            'message' => IdentityStrings::get('enforcedDevice'),
+                            'identity_enforced_at' => $enforcedAt,
+                        ], 401);
                     }
                 }
             }

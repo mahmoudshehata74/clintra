@@ -6,6 +6,7 @@ use App\Http\Requests\RegisterDeviceRequest;
 use App\Models\Device;
 use App\Support\ActivationCode;
 use App\Support\EgyptianPhone;
+use App\Support\RateLimitKey;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -35,18 +36,13 @@ class DeviceRegistrationController extends Controller
     private const DECAY_SECONDS = 900;
 
     /**
-     * A third layer, independent of the caller's claimed identity — see
-     * 2026_09_12_000022_add_resolve_registration_org_function.php's own
-     * doc comment for why the IP-keyed and code-keyed limits above aren't
-     * enough on their own (docs/deployment.md's "HTTPS and reverse
-     * proxies"). 30 failures per 24 hours: generous enough that a real
-     * install day — several devices, a couple of mistyped codes each,
-     * maybe a replacement device the same week — never comes close,
-     * while still bounding sustained guessing against one specific,
-     * targeted org even if every attempt arrives from a different
-     * (possibly forged) source IP.
+     * Failed attempts whose phone or code resolves an organization are
+     * counted per organization for a day and reported once past this many —
+     * never refused on: a lockout keyed by the organization let anyone who
+     * knew an owner's phone block that clinic's registration for a day, while
+     * the ~79-bit activation code is what actually stops guessing.
      */
-    private const MAX_ORG_ATTEMPTS = 30;
+    private const ORG_FAILURES_REPORTED_AFTER = 30;
 
     private const ORG_DECAY_SECONDS = 86400;
 
@@ -63,25 +59,18 @@ class DeviceRegistrationController extends Controller
         $activationCode = $request->string('activation_code')->toString();
         $codeHash = ActivationCode::hash($activationCode);
 
-        $ipKey = 'device-register:ip:'.$request->ip();
-        $codeKey = 'device-register:code:'.$activationCode;
-        $orgId = $this->resolveOrgForRateLimit($phone, $codeHash);
-        $orgKey = $orgId !== null ? 'device-register:org:'.$orgId : null;
-
-        if ($orgKey !== null && RateLimiter::tooManyAttempts($orgKey, self::MAX_ORG_ATTEMPTS)) {
-            // A security event worth its own log line, deliberately
-            // without the phone or the code that triggered it — org_id
-            // and the (possibly forged) source IP are what an operator
-            // investigating this actually needs; the credential itself
-            // is exactly what must never end up in a log.
-            Log::warning('registration_org_rate_limited', ['org_id' => $orgId, 'ip' => $request->ip()]);
-
-            return $this->tooManyAttempts();
-        }
+        $ipKey = RateLimitKey::address('device-register', $request->ip());
+        $codeKey = RateLimitKey::secret('device-register', $activationCode);
+        $globalKey = 'device-register:global';
 
         if (RateLimiter::tooManyAttempts($ipKey, self::MAX_ATTEMPTS) || RateLimiter::tooManyAttempts($codeKey, self::MAX_ATTEMPTS)) {
             return $this->tooManyAttempts();
         }
+        // Across every caller, counted only for requests that reach the database.
+        if (RateLimiter::tooManyAttempts($globalKey, (int) config('identity.global_attempts_per_minute.registration'))) {
+            return $this->tooManyAttempts();
+        }
+        RateLimiter::hit($globalKey, 60);
 
         $payload = [
             'device_id' => $request->string('device_id')->toString(),
@@ -103,18 +92,13 @@ class DeviceRegistrationController extends Controller
             }
             RateLimiter::hit($ipKey, self::DECAY_SECONDS);
             RateLimiter::hit($codeKey, self::DECAY_SECONDS);
-            if ($orgKey !== null) {
-                RateLimiter::hit($orgKey, self::ORG_DECAY_SECONDS);
-            }
+            $this->countOrgFailure($phone, $codeHash);
 
             return $this->genericFailure();
         }
 
         RateLimiter::clear($ipKey);
         RateLimiter::clear($codeKey);
-        if ($orgKey !== null) {
-            RateLimiter::clear($orgKey);
-        }
 
         $result = json_decode($row->result, associative: true, flags: JSON_THROW_ON_ERROR);
 
@@ -143,22 +127,28 @@ class DeviceRegistrationController extends Controller
     }
 
     /**
-     * Best-effort only: a failure here (a bad deploy where the function
-     * doesn't exist yet, an unexpected DB error) must never break
-     * registration itself over a rate-limiting refinement — it just means
-     * this one attempt isn't org-limited, falling back to the IP/code
-     * layers exactly as before this existed.
+     * Counts a failure against the organization the phone or code resolves
+     * (resolve_registration_org, server-side, never from anything the caller
+     * merely claims) and logs one warning when the day's count passes the
+     * threshold — the org id only, never the phone or the code. Best effort:
+     * a failure here never changes the response.
      */
-    private function resolveOrgForRateLimit(string $phone, string $codeHash): ?string
+    private function countOrgFailure(string $phone, string $codeHash): void
     {
         try {
-            $row = DB::selectOne('select resolve_registration_org(?::jsonb) as org_id', [
+            $orgId = DB::selectOne('select resolve_registration_org(?::jsonb) as org_id', [
                 json_encode(['phone' => $phone, 'code_hash' => $codeHash], JSON_THROW_ON_ERROR),
-            ]);
-
-            return $row->org_id ?? null;
+            ])->org_id ?? null;
         } catch (Throwable) {
-            return null;
+            return;
+        }
+        if ($orgId === null) {
+            return;
+        }
+
+        $failures = RateLimiter::hit('device-register:org-failures:'.$orgId, self::ORG_DECAY_SECONDS);
+        if ($failures === self::ORG_FAILURES_REPORTED_AFTER + 1) {
+            Log::warning('registration_org_failures', ['org_id' => $orgId, 'failures_24h' => $failures]);
         }
     }
 

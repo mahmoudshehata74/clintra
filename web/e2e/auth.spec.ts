@@ -140,6 +140,41 @@ test("the idle timeout re-locks the app without a reload", async ({ page }) => {
   await expect(lockOverlay(page)).toBeVisible();
 });
 
+/** Flips document.visibilityState and fires visibilitychange, as backgrounding the tab does. */
+async function setVisibility(page: Page, state: "hidden" | "visible"): Promise<void> {
+  await page.evaluate((next) => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => next });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, state);
+}
+
+// docs/auth-plan.md, decision 3: the first foreground after the clinic's
+// calendar day changed needs the PIN again. setSystemTime moves the clock
+// without firing timers, like a tab frozen in the background overnight.
+for (const [label, minutes, locked] of [
+  ["re-locks on the first foreground after the clinic's day changed", 10, true],
+  ["stays unlocked on a foreground within the same clinic day", 3, false],
+] as const) {
+  test(`backgrounding the app ${label}`, async ({ page }) => {
+    // 23:55 in Cairo (UTC+2 in December).
+    const start = Date.parse("2026-12-14T21:55:00Z");
+    await page.clock.install({ time: start });
+    await gotoSeededDay(page); // logs in
+    await expect(lockOverlay(page)).toBeHidden();
+
+    await setVisibility(page, "hidden");
+    await page.clock.setSystemTime(start + minutes * 60_000);
+    await setVisibility(page, "visible");
+
+    if (locked) {
+      await expect(lockOverlay(page)).toBeVisible();
+    } else {
+      await expect(page.getByRole("button", { name: SLOTS_DR, exact: true })).toBeVisible();
+      await expect(lockOverlay(page)).toBeHidden();
+    }
+  });
+}
+
 test("the PIN pad exposes exactly the keys 1-9, 0 and delete, by accessible name", async ({ page }) => {
   await openLocked(page);
   await pickAssistant(page);

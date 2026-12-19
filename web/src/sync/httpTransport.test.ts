@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { id } from "../domain/id";
 import { AuditAction, type SyncOp } from "../db/types";
 import { HttpTransport, selectSyncTransport } from "./httpTransport";
-import { SyncAuthError } from "./transport";
+import { SyncAuthError, SyncSignInRequiredError } from "./transport";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -103,6 +103,31 @@ describe("HttpTransport.pushOps", () => {
     const transport = new HttpTransport({ token: "expired-token", fetchImpl });
 
     await expect(transport.pushOps([makeOp()])).rejects.toBeInstanceOf(SyncAuthError);
+  });
+
+  it("tells a device that still needs its first password sign-in apart from a refused one", async () => {
+    const enforcedAt = "2026-12-20T10:00:00.000Z";
+    const fetchImpl = fetchMock();
+    fetchImpl.mockImplementation(async () => jsonResponse(401, { error: "sign_in_required", identity_enforced_at: enforcedAt }));
+    const transport = new HttpTransport({ token: "test-token", fetchImpl });
+
+    for (const call of [transport.pushOps([makeOp()]), transport.pullSince(null), transport.pullAuditSince(null)]) {
+      const problem: unknown = await call.catch((error: unknown) => error);
+      expect(problem).toBeInstanceOf(SyncSignInRequiredError);
+      expect((problem as SyncSignInRequiredError).enforcedAt).toBe(enforcedAt);
+    }
+  });
+
+  it("carries what blocks enforcement, and clears it with the announcement", async () => {
+    const rollout = { enforce_at: "2026-12-27T10:00:00.000Z", members: ["member-2"], devices: [{ id: "device-2", location_id: "location-1", series: 2 }] };
+    const fetchImpl = fetchMock();
+    const page = { cursor: "1", has_more: false, rows: [] };
+    fetchImpl.mockImplementationOnce(async () => jsonResponse(200, { ...page, identity_rollout_auto_at: "2026-12-20T10:00:00.000Z", identity_rollout: rollout }));
+    fetchImpl.mockImplementationOnce(async () => jsonResponse(200, { ...page, identity_enforced_at: "2026-12-27T10:00:00.000Z" }));
+    const transport = new HttpTransport({ token: "test-token", fetchImpl });
+
+    expect((await transport.pullSince(null)).identityRollout).toEqual(rollout);
+    expect((await transport.pullBootstrap(null)).identityRollout).toBeNull();
   });
 
   it("throws a generic error on a non-401 failure without leaking the response body", async () => {

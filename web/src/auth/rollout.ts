@@ -1,6 +1,6 @@
 import { db } from "../db/database";
 import type { ClintraDatabase } from "../db/database";
-import type { SyncOp } from "../db/types";
+import type { PersonCredential, SyncOp } from "../db/types";
 import { useLiveQuery } from "../db/useLiveQuery";
 
 export interface RolloutMember {
@@ -15,6 +15,8 @@ export interface RolloutMember {
 export interface RolloutStatus {
   identity_enforced_at: string | null;
   auto_at: string | null;
+  /** When enforcement starts even if something below is still missing. */
+  enforce_at?: string | null;
   waiting: boolean;
   ready: boolean;
   blockers: ("rolloutOwnerMissing" | "rolloutUsernamesMissing" | "rolloutDevicesUnbound")[];
@@ -32,6 +34,14 @@ export function memberNextStep(member: RolloutMember) {
 
 export function showRolloutWarning(enforcedAt?: string | null, automaticAt?: string | null): boolean {
   return !enforcedAt && Boolean(automaticAt);
+}
+
+/** Why a member can no longer write from this device once enforced, or null while they can. */
+export function enforcedMemberProblem(
+  enforced: boolean, credential: Pick<PersonCredential, "must_change_password"> | undefined, username: string | null | undefined,
+): "enforcedActingUnnamed" | "enforcedActingSignIn" | null {
+  if (!enforced || (credential && !credential.must_change_password)) return null;
+  return username === null ? "enforcedActingUnnamed" : "enforcedActingSignIn";
 }
 
 export function needsAuthorSignIn(op: Pick<SyncOp, "device_id" | "synced_at" | "actor_membership_id">, deviceId: string, signedIn: ReadonlySet<string>): boolean {

@@ -3,7 +3,6 @@
 namespace App\Support\Identity;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
@@ -17,8 +16,10 @@ use Illuminate\Support\Str;
  * sent, the time, the nonce and the SHA-256 of the raw body — the first with
  * the device key, the second with a person's key on that device. A proof is
  * good within ±5 minutes of the server's clock, and each nonce once per
- * device (or per credential) for 10 minutes. A nonce is spent only by a proof
- * whose signature verified, so garbage never fills the cache.
+ * device (or per credential). A spent nonce is kept for the whole span its
+ * proof can still be inside the window — up to 10 minutes after first use —
+ * plus a margin for whole-second expiry times (ProofNonces). A nonce is spent
+ * only by a proof whose signature verified, so garbage is never stored.
  */
 final class RequestProof
 {
@@ -28,7 +29,7 @@ final class RequestProof
 
     public const WINDOW_MS = 300000;
 
-    public const NONCE_TTL_SECONDS = 600;
+    public const NONCE_TTL_SECONDS = 2 * self::WINDOW_MS / 1000 + 60;
 
     public static function verifyDevice(Request $request, string $deviceId, mixed $publicKey): bool
     {
@@ -72,7 +73,7 @@ final class RequestProof
         return abs(now()->getTimestampMs() - $unixMs) <= self::WINDOW_MS;
     }
 
-    private static function verify(Request $request, int $unixMs, string $nonce, string $signature, mixed $publicKey, string $noncePrefix): bool
+    private static function verify(Request $request, int $unixMs, string $nonce, string $signature, mixed $publicKey, string $nonceScope): bool
     {
         if (! self::withinWindow($unixMs)) {
             return false;
@@ -84,6 +85,6 @@ final class RequestProof
             return false;
         }
 
-        return Cache::add($noncePrefix.':'.$nonce, true, self::NONCE_TTL_SECONDS);
+        return ProofNonces::spend($nonceScope, $nonce, self::NONCE_TTL_SECONDS);
     }
 }

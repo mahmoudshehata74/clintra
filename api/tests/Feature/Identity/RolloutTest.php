@@ -1,7 +1,10 @@
 <?php
 
+use App\Models\Device;
 use App\Support\Identity\Identity;
+use App\Support\Identity\IdentityStrings;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Tests\Support\IdentityHarness;
 use Tests\Support\TestKey;
@@ -118,4 +121,91 @@ test('automatic rollout waits for the deadline and readiness and uses the first 
     expect(json_decode($this->fx()->table('audit_log')->where('org_id', $org['orgId'])->where('entity', 'memberships')->sole()->after, true)['identity_rollout'])
         ->toBe('automatic');
     IdentityHarness::send($org, 'GET', '/api/sync/pull')->assertOk()->assertJsonMissingPath('identity_rollout_auto_at')->assertJsonStructure(['identity_enforced_at']);
+});
+
+/** Puts the organization's first owner password $days days back: automatic enforcement is due 30 days after it. */
+function rolloutFirstPassword(array $org, float $days): void
+{
+    test()->fx()->table('member_passwords')->where('membership_id', $org['ownerId'])
+        ->update(['set_at' => now()->subSeconds((int) round($days * 86400))->toIso8601String()]);
+}
+
+test('a week past the deadline an unnamed member or an unbound device no longer holds automatic enforcement back', function () {
+    $org = IdentityHarness::org();
+    IdentityHarness::credential($org, $org['ownerId']);
+    IdentityHarness::member($org, 'assistant');
+    $this->makeDevice($org['orgId'], $org['locationId'], $org['ownerId']);
+    $enforcedAt = fn () => $this->fx()->table('organizations')->where('id', $org['orgId'])->value('identity_enforced_at');
+
+    rolloutFirstPassword($org, 36.99);
+    $this->artisan('clintra:enforce-ready-identity')->assertSuccessful();
+    expect($enforcedAt())->toBeNull();
+
+    rolloutFirstPassword($org, 37.01);
+    $this->artisan('clintra:enforce-ready-identity')->assertSuccessful();
+    expect($enforcedAt())->not->toBeNull();
+});
+
+test('a week past the deadline enforcement still waits for an owner who can sign in, and the owner\'s own button still needs everyone ready', function () {
+    $org = IdentityHarness::org();
+    $owner = IdentityHarness::credential($org, $org['ownerId']);
+    IdentityHarness::member($org, 'assistant');
+    rolloutFirstPassword($org, 60);
+
+    IdentityHarness::send($org, 'POST', '/api/auth/rollout/enable', ['password' => 'owner password 1'], $owner)
+        ->assertStatus(409)->assertJsonPath('blockers', ['rolloutUsernamesMissing']);
+    $this->fx()->table('memberships')->where('id', $org['ownerId'])->update(['username' => null]);
+    $this->artisan('clintra:enforce-ready-identity')->assertSuccessful();
+    expect($this->fx()->table('organizations')->where('id', $org['orgId'])->value('identity_enforced_at'))->toBeNull();
+    IdentityHarness::send($org, 'GET', '/api/sync/pull')->assertOk()->assertJsonPath('identity_rollout.enforce_at', null);
+});
+
+test('the pull names what blocks enforcement and the moment it starts, from a week before the deadline', function () {
+    $org = IdentityHarness::org();
+    $owner = IdentityHarness::credential($org, $org['ownerId']);
+    $unnamed = IdentityHarness::member($org, 'assistant');
+    IdentityHarness::member($org, 'assistant', [], overrides: ['is_active' => false]);
+    $unbound = $this->makeDevice($org['orgId'], $org['locationId'], $org['ownerId']);
+    $firstPasswordAt = fn () => Carbon::parse($this->fx()->table('member_passwords')->where('membership_id', $org['ownerId'])->value('set_at'));
+
+    rolloutFirstPassword($org, 22.9);
+    IdentityHarness::send($org, 'GET', '/api/sync/pull')->assertOk()
+        ->assertJsonMissingPath('identity_rollout')->assertJsonMissingPath('identity_rollout_auto_at');
+
+    rolloutFirstPassword($org, 31);
+    $enforceAt = $firstPasswordAt()->addHours(37 * 24)->toISOString();
+    foreach (['/api/sync/pull', '/api/sync/bootstrap'] as $uri) {
+        IdentityHarness::send($org, 'GET', $uri)->assertOk()->assertJsonPath('identity_rollout', [
+            'enforce_at' => $enforceAt, 'members' => [$unnamed],
+            'devices' => [['id' => $unbound, 'location_id' => $org['locationId'], 'series' => 2]],
+        ]);
+    }
+    IdentityHarness::send($org, 'GET', '/api/auth/rollout', credential: $owner)->assertOk()->assertJsonPath('enforce_at', $enforceAt);
+
+    // Nothing left: the deadline itself.
+    $this->fx()->table('memberships')->where('id', $unnamed)->update(['username' => 'named']);
+    $this->fx()->table('device')->where('id', $unbound)->update(['revoked_at' => now()->toIso8601String()]);
+    IdentityHarness::send($org, 'GET', '/api/sync/pull')->assertOk()->assertJsonPath('identity_rollout', [
+        'enforce_at' => $firstPasswordAt()->addHours(30 * 24)->toISOString(), 'members' => [], 'devices' => [],
+    ]);
+
+    // A device whose token is not the owner's gets the date only.
+    $staffToken = (new Device(['id' => $org['deviceId']]))->createToken('staff', ['membership:'.$unnamed])->plainTextToken;
+    IdentityHarness::send([...$org, 'token' => $staffToken], 'GET', '/api/sync/pull')->assertOk()
+        ->assertJsonStructure(['identity_rollout_auto_at'])->assertJsonMissingPath('identity_rollout');
+});
+
+test('an unbound device of an enforced organization is told to sign in, until it has', function () {
+    $org = IdentityHarness::org(enforced: true, bindDeviceKey: false);
+    $enforcedAt = Carbon::parse($this->fx()->table('organizations')->where('id', $org['orgId'])->value('identity_enforced_at'))->toISOString();
+
+    foreach ([['GET', '/api/sync/pull'], ['GET', '/api/audit/pull'], ['POST', '/api/sync/push']] as [$method, $uri]) {
+        IdentityHarness::send($org, $method, $uri)->assertUnauthorized()->assertExactJson([
+            'error' => 'sign_in_required', 'message' => IdentityStrings::get('enforcedDevice'), 'identity_enforced_at' => $enforcedAt,
+        ]);
+    }
+    // Only a live device with a valid token learns it.
+    $this->fx()->table('device')->where('id', $org['deviceId'])->update(['revoked_at' => now()->toIso8601String()]);
+    IdentityHarness::send($org, 'GET', '/api/sync/pull')->assertUnauthorized()->assertJsonPath('error', 'unauthenticated');
+    IdentityHarness::send([...$org, 'token' => $org['token'].'x'], 'GET', '/api/sync/pull')->assertUnauthorized()->assertJsonPath('error', 'unauthenticated');
 });

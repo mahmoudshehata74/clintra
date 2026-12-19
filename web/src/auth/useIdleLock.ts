@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { todayInCairo } from "../domain/time";
 
 /**
  * Locks the app after a period with no user interaction. "Idle" is defined per
@@ -9,7 +10,10 @@ import { useEffect } from "react";
  *
  * Only runs while `enabled` (a session exists). Uses a single timer reset by any
  * qualifying event; a tab returning to the foreground also resets it, so time
- * spent backgrounded does not silently burn the window.
+ * spent backgrounded does not silently burn the window — unless the clinic's
+ * calendar day changed since the app was last seen, which locks at once
+ * (docs/auth-plan.md, decision 3: the first foreground after a day rollover
+ * needs the PIN).
  */
 export function useIdleLock(enabled: boolean, timeoutMs: number, onIdle: () => void): void {
   useEffect(() => {
@@ -18,7 +22,9 @@ export function useIdleLock(enabled: boolean, timeoutMs: number, onIdle: () => v
     }
 
     let timer: ReturnType<typeof setTimeout>;
+    let lastSeenAt = Date.now();
     function reset() {
+      lastSeenAt = Date.now();
       clearTimeout(timer);
       timer = setTimeout(onIdle, timeoutMs);
     }
@@ -30,9 +36,16 @@ export function useIdleLock(enabled: boolean, timeoutMs: number, onIdle: () => v
       window.addEventListener(name, reset, { passive: true });
     }
     function onVisible() {
-      if (document.visibilityState === "visible") {
-        reset();
+      if (document.visibilityState === "hidden") {
+        lastSeenAt = Date.now();
+        return;
       }
+      if (crossedClinicDay(lastSeenAt, Date.now())) {
+        clearTimeout(timer);
+        onIdle();
+        return;
+      }
+      reset();
     }
     document.addEventListener("visibilitychange", onVisible);
 
@@ -45,4 +58,9 @@ export function useIdleLock(enabled: boolean, timeoutMs: number, onIdle: () => v
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [enabled, timeoutMs, onIdle]);
+}
+
+/** Whether the clinic's calendar day (Cairo) differs between two instants. */
+export function crossedClinicDay(sinceMs: number, nowMs: number): boolean {
+  return todayInCairo(new Date(sinceMs)) !== todayInCairo(new Date(nowMs));
 }

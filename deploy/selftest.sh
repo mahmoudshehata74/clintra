@@ -40,6 +40,8 @@ else
 fi
 check 'timer apt-daily-upgrade active' systemctl is-active --quiet apt-daily-upgrade.timer
 # shellcheck disable=SC2016
+check 'PostgreSQL error log omits row data' bash -c '[[ $(sudo -u postgres psql -XAtqc "SHOW log_error_verbosity") == terse ]]'
+# shellcheck disable=SC2016
 check 'PostgreSQL listens on localhost only' bash -c '
     addresses=$(ss -ltn "( sport = :5432 )" | awk "NR>1 {print \$4}")
     [[ -n $addresses ]] && ! grep -Ev "^(127\\.0\\.0\\.1|\\[::1\\]):5432$" <<<"$addresses"

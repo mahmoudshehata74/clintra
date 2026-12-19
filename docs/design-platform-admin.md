@@ -17,8 +17,7 @@ authorises with a time-limited code.
 
 Everything the team does goes through CLI commands on the API host, as
 `clintra_owner`: `clintra:provision`, `clintra:mint-activation-code`,
-`clintra:revoke-device`, `clintra:clear-registration-lockout`
-(`docs/deployment.md`). There is no way to stop an organization, no
+`clintra:revoke-device` (`docs/deployment.md`). There is no way to stop an organization, no
 cross-clinic view, no record of who on the team did what, and supporting a
 clinic means asking the owner for their device.
 

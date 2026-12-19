@@ -3,10 +3,11 @@ import { identityClock } from "../auth/identityClient";
 import { requestProof } from "../auth/proof";
 import { remoteAuditRowOf } from "../db/auditEntries";
 import { setOrganizationSuspended } from "./organizationSuspension";
-import type { RemoteAuditLog, SyncOp } from "../db/types";
+import type { IdentityRolloutNotice, RemoteAuditLog, SyncOp } from "../db/types";
 import {
   SyncAuthError,
   SyncOrganizationSuspendedError,
+  SyncSignInRequiredError,
   type AuditTransport,
   type PullAuditResult,
   type PullSinceResult,
@@ -115,6 +116,7 @@ export class HttpTransport implements SyncTransport, AuditTransport {
       support_sessions?: PullSinceResult["supportSessions"];
       identity_enforced_at?: string;
       identity_rollout_auto_at?: string;
+      identity_rollout?: IdentityRolloutNotice;
       identity_memberships?: PullSinceResult["identityMemberships"];
     };
 
@@ -126,7 +128,7 @@ export class HttpTransport implements SyncTransport, AuditTransport {
       ...(body.support_sessions === undefined ? {} : { supportSessions: body.support_sessions }),
       identityEnforcedAt: body.identity_enforced_at ?? null,
       ...(body.identity_rollout_auto_at === undefined && body.identity_enforced_at === undefined
-        ? {} : { identityRolloutAutoAt: body.identity_rollout_auto_at ?? null }),
+        ? {} : { identityRolloutAutoAt: body.identity_rollout_auto_at ?? null, identityRollout: body.identity_rollout ?? null }),
       ...(body.identity_memberships === undefined ? {} : { identityMemberships: body.identity_memberships }),
       changes: body.rows.map((row) => ({
         entity: row.entity,
@@ -148,6 +150,7 @@ export class HttpTransport implements SyncTransport, AuditTransport {
       support_sessions?: PullSinceResult["supportSessions"];
       identity_enforced_at?: string;
       identity_rollout_auto_at?: string;
+      identity_rollout?: IdentityRolloutNotice;
       identity_memberships?: PullSinceResult["identityMemberships"];
     };
 
@@ -159,7 +162,7 @@ export class HttpTransport implements SyncTransport, AuditTransport {
       ...(body.support_sessions === undefined ? {} : { supportSessions: body.support_sessions }),
       identityEnforcedAt: body.identity_enforced_at ?? null,
       ...(body.identity_rollout_auto_at === undefined && body.identity_enforced_at === undefined
-        ? {} : { identityRolloutAutoAt: body.identity_rollout_auto_at ?? null }),
+        ? {} : { identityRolloutAutoAt: body.identity_rollout_auto_at ?? null, identityRollout: body.identity_rollout ?? null }),
       ...(body.identity_memberships === undefined ? {} : { identityMemberships: body.identity_memberships }),
       changes: body.rows.map((row) => ({
         entity: row.entity,
@@ -207,6 +210,8 @@ export class HttpTransport implements SyncTransport, AuditTransport {
     });
 
     if (response.status === 401) {
+      const body = await response.json().catch(() => null) as { error?: string; identity_enforced_at?: string } | null;
+      if (body?.error === "sign_in_required" && body.identity_enforced_at) throw new SyncSignInRequiredError(body.identity_enforced_at);
       throw new SyncAuthError();
     }
     if (response.status === 403) {

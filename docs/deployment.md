@@ -67,7 +67,8 @@ Enable `clintra-scheduler.timer`, which runs `schedule:run` every minute as
 `clintra` with the API CLI environment.
 
 Run it under the CLI environment. Laravel invokes
-`clintra:enforce-ready-identity` every minute using `pgsql_owner`.
+`clintra:enforce-ready-identity` and `clintra:prune-proof-nonces` every
+minute using `pgsql_owner`.
 Verify the host job runs, then set `SCHEDULER_CONFIGURED=true` in the
 environment used by preflight and refresh its cached config. Preflight
 checks this operator declaration and the Laravel schedule definition.
@@ -156,8 +157,9 @@ the production environment. Laravel schedules
 `pgsql_owner`, using `DB_OWNER_USERNAME=clintra_owner`,
 `DB_OWNER_PASSWORD`, and the production `DB_DATABASE`. The web process
 uses the separate `pgsql` connection as `clintra_app`.
-The command activates organizations after the 30-day grace period only
-when their current readiness checks pass.
+The command activates organizations 30 days after the first owner password
+when their readiness checks pass, and 7 days later whenever the owner account
+itself is ready.
 
 ## Backups
 
@@ -258,33 +260,32 @@ external load balancer requires an explicit range and an operator review of
 its forwarding behavior.
 ## Rate limiting
 
-- **`POST /api/devices/register`** (no auth — the phone + activation code
-  it verifies *is* the credential): three independent layers inside the
-  controller itself, not a `throttle:` middleware (see `routes/api.php`'s
-  comment on that route for why stacking one on top would risk shadowing
-  this endpoint's own, more specific `429` response):
-  - IP-keyed and code-keyed, 5 failures per 15 minutes each, cleared on
-    success — the original two, both identity-dependent (IP) or
-    single-code-scoped.
-  - **Org-keyed, 30 failures per 24 hours, independent of source IP
-    entirely.** Resolved server-side from the submitted phone or
-    activation code (`resolve_registration_org(jsonb)`,
-    `2026_09_12_000022_add_resolve_registration_org_function.php`) —
-    never from anything the caller merely claims, so a forged
-    `X-Forwarded-For` cannot reset it the way it resets the IP-keyed
-    layer. 30/24h was sized against a real install day (several devices,
-    a couple of mistyped codes each, maybe a replacement device the same
-    week) staying nowhere close, while still bounding sustained guessing
-    against one specific, targeted org. Trips return the exact same
-    generic `429` body as the other two layers — never a distinct "this
-    org is locked" message, which would itself confirm the org exists.
-    Clears automatically after 24 hours (needs nobody), or immediately
-    via `php artisan clintra:clear-registration-lockout {org_id}` for
-    whoever operates the deployment, if a real install day ever hits it
-    and 24 hours is too long to wait. Tripping it logs a
-    `registration_org_rate_limited` warning with the org id and the
-    (possibly forged) source IP — deliberately never the phone or the
-    activation code.
+- **`POST /api/devices/register`** and **`POST /api/support/exchange`**
+  (no auth — the code they verify *is* the credential): limits inside the
+  controllers, not a `throttle:` middleware (see `routes/api.php`'s comment
+  for why a stacked middleware would shadow the endpoint's own `429`):
+  - Per address, 5 failures per 15 minutes, cleared on success. An IPv4
+    address is its own key; an IPv6 address is keyed by its /64, so one
+    subscriber line cannot rotate through addresses; an IPv4-mapped IPv6
+    address counts as its IPv4 address.
+  - Per submitted code, 5 failures per 15 minutes. The cache key is an HMAC
+    of the code under `APP_KEY` — never the code or its plain SHA-256 (the
+    stored `code_hash`), since the `cache` table is readable by
+    `clintra_app` and lands in backups. Owner recovery keys its code the
+    same way.
+  - A global cap across every caller, 60 requests per minute per endpoint
+    by default (`REGISTRATION_GLOBAL_PER_MINUTE`,
+    `SUPPORT_EXCHANGE_GLOBAL_PER_MINUTE`). Only requests the per-address
+    and per-code limits let through count, so one address cannot spend it.
+    Codes carry about 79 bits; this cap bounds database load, not guessing.
+  - **No per-organization lockout.** One keyed by the organization let
+    anyone who knew an owner's phone block that clinic's registration for
+    24 hours. Failures are still counted per organization (resolved
+    server-side by `resolve_registration_org(jsonb)` from the phone or
+    code, never from anything the caller claims), and the first failure
+    past 30 in 24 hours logs one `registration_org_failures` warning with
+    the org id — never the phone or the code.
+  Every trip returns the same generic `429` body.
 - **`POST /api/sync/push`, `GET /api/sync/pull`, `GET /api/sync/bootstrap`**
   (all authenticated): `throttle:sync`, 120 requests/minute, keyed by the
   bearer token — not IP, deliberately: a clinic's several tablets
@@ -341,9 +342,13 @@ environment variables:
    deployed).
 5. **A request with no token is rejected, cleanly:**
    ```sh
-   curl -i https://api.example.com/api/isolation-probe
+   curl -i https://api.example.com/api/sync/pull
    # expect: HTTP/1.1 401, body {"error":"unauthenticated","message":"..."}
    ```
+   `GET /api/isolation-probe` answers 404 unless `ISOLATION_PROBE_ENABLED=true`
+   is set in the API's HTTP env file (the bootstrap template writes `false`).
+   Turn it on only for a deployment check, with a device token, then off
+   again; it is throttled per token like sync.
 
 ## Testing notes
 

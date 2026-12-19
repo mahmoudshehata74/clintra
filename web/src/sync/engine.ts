@@ -11,7 +11,7 @@ import { applyPulledRow, familyTables, foldChildOpsOfRejectedCreate } from "./pu
 import { backOffGroup, GROUP_REJECTED_REASON, recordRefusedGroup } from "./syncGroups";
 import { CorrectionReason, settleRefusedLateEdit } from "./correctionReview";
 import { pruneRemoteAuditRows, runAuditPull, runAuditPush, type AuditSyncOutcome } from "./auditSync";
-import { hasAuditEndpoints, SyncAuthError, type PulledChange, type PullSinceResult, type PushOpResult, type SyncTransport } from "./transport";
+import { hasAuditEndpoints, SyncAuthError, SyncSignInRequiredError, type PulledChange, type PullSinceResult, type PushOpResult, type SyncTransport } from "./transport";
 import { SyncOrganizationSuspendedError } from "./transport";
 import { isOrganizationSuspended, setOrganizationSuspended } from "./organizationSuspension";
 import { setCodeNotices } from "./codeNotices";
@@ -66,6 +66,22 @@ function resolveTable(db: ClintraDatabase, entity: string): Table<unknown, strin
  * something to attach to rather than needing engine.ts changed again.
  */
 export const SYNC_AUTH_ERROR_EVENT_NAME = "clintra:sync-auth-error";
+
+/**
+ * A refused credential asks for a re-activation; a device that only lacks
+ * its first password sign-in since enforcement records the enforcement
+ * instead, and the lock screen says what to do (auth/EnforcementNotice.tsx).
+ */
+async function handleAuthError(db: ClintraDatabase, error: SyncAuthError): Promise<void> {
+  if (!(error instanceof SyncSignInRequiredError)) {
+    notifySyncAuthError();
+    return;
+  }
+  const deviceId = getDeviceId();
+  if ((await db.device.get(deviceId))?.identity_enforced_at !== error.enforcedAt) {
+    await db.device.update(deviceId, { identity_enforced_at: error.enforcedAt });
+  }
+}
 
 function notifySyncAuthError(): void {
   if (typeof window !== "undefined") {
@@ -234,7 +250,7 @@ export async function runSyncCycle(db: ClintraDatabase, transport: SyncTransport
         return;
       }
       if (error instanceof SyncAuthError) {
-        notifySyncAuthError();
+        await handleAuthError(db, error);
         return;
       }
       recordTransportFailure();
@@ -505,7 +521,7 @@ async function runBootstrapWindow(db: ClintraDatabase, transport: SyncTransport,
         return;
       }
       if (error instanceof SyncAuthError) {
-        notifySyncAuthError();
+        await handleAuthError(db, error);
       } else {
         recordTransportFailure();
       }
@@ -519,6 +535,7 @@ async function runBootstrapWindow(db: ClintraDatabase, transport: SyncTransport,
     await db.device.update(deviceId, {
       ...(result.identityEnforcedAt === undefined ? {} : { identity_enforced_at: result.identityEnforcedAt }),
       ...(result.identityRolloutAutoAt === undefined ? {} : { identity_rollout_auto_at: result.identityRolloutAutoAt }),
+      ...(result.identityRollout === undefined ? {} : { identity_rollout: result.identityRollout }),
     });
 
     cursor = result.cursor;
@@ -573,7 +590,7 @@ export async function runPullCycle(db: ClintraDatabase, transport: SyncTransport
         return;
       }
       if (error instanceof SyncAuthError) {
-        notifySyncAuthError();
+        await handleAuthError(db, error);
         return;
       }
       recordTransportFailure();
@@ -592,6 +609,7 @@ export async function runPullCycle(db: ClintraDatabase, transport: SyncTransport
       pull_has_more: hasMore,
       ...(result.identityEnforcedAt === undefined ? {} : { identity_enforced_at: result.identityEnforcedAt }),
       ...(result.identityRolloutAutoAt === undefined ? {} : { identity_rollout_auto_at: result.identityRolloutAutoAt }),
+      ...(result.identityRollout === undefined ? {} : { identity_rollout: result.identityRollout }),
     });
   }
 }
@@ -602,6 +620,8 @@ function recordAuditOutcome(outcome: AuditSyncOutcome): void {
     setOrganizationSuspended(true);
   } else if (outcome === "unauthenticated") {
     notifySyncAuthError();
+  } else if (outcome === "sign_in_required") {
+    recordTransportSuccess(); // reachable; the pull before it recorded the enforcement
   } else if (outcome === "unreachable") {
     recordTransportFailure();
   } else {

@@ -81,7 +81,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    // Serves the already-built dist/. The test:e2e script runs `pnpm build`
+    // Serves the already-built dist/. The test:e2e script runs `pnpm build:e2e`
     // before invoking Playwright, so dist/ is always fresh for a local run;
     // CI builds in its own step before this server starts.
     command: `pnpm exec vite preview --port ${PORT} --strictPort`,

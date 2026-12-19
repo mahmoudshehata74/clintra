@@ -107,8 +107,10 @@ clintra-req-v1
 
 `ApplyMembership` verifies it after the token resolves: the device has a
 bound key, `|server_now - unix_ms| <= 300 000`, the nonce was not seen for
-this device in the last 10 minutes (cache key `device-nonce:<device>:<nonce>`,
-10-minute TTL), and the signature verifies (`openssl_verify` on the DER
+this device while its proof could still be accepted (`proof_nonces`, scope
+`device-nonce:<device>`, kept 11 minutes and then deleted by the scheduled
+`clintra:prune-proof-nonces`; a table and not the cache, so `cache:clear`
+never makes a proof usable again), and the signature verifies (`openssl_verify` on the DER
 form, `OPENSSL_ALGO_SHA256`). Any failure is the existing generic 401. The
 device takes `unix_ms` from its clock corrected by the offset to
 `GET /api/health`'s `time`, which it already fetches, so a wrong device
@@ -230,7 +232,10 @@ copied token cannot read (open question 2).
   - per organization and username, existing or not: 5 failures in 15
     minutes, then refused until 15 minutes after the fifth;
   - per device: 20 failures in an hour;
-  - per organization: 100 failures in 24 hours;
+  - no limit per organization: one device could lock every other device of
+    the clinic out for a day. Wrong passwords are counted per organization
+    and the first past 100 in 24 hours logs one `login_org_failures` warning
+    with the org id only;
   - plus a Laravel limiter `auth`, 30 requests per 15 minutes per device
     token.
 
@@ -750,8 +755,14 @@ caller as `current_membership()`.
    sign-ins are shown as progress. Starting at day 23, the sync responses
    carry the scheduled date for a warning on every device. The scheduler
    applies the same activation transaction at day 30 when these conditions
-   hold. Otherwise it leaves enforcement off and checks again on its next
-   run. The readiness panel shows why it is waiting. The first owner recovery
+   hold. Otherwise it waits up to 7 more days, then activates as soon as an
+   active owner has a username and password, whatever else is missing: an
+   unnamed member or an unbound device would otherwise hold it back forever.
+   During the warning the owner sees which members and devices still block it
+   and the date it starts (`identity_rollout` in the pull). Afterwards an
+   unbound device gets a 401 `sign_in_required` until someone signs in on it
+   with a password, and the lock screen names the members who still need a
+   username. The readiness panel shows why it is waiting. The first owner recovery
    event fixes the deadline even when an owner later changes or recovers
    their password. The day thresholds are elapsed 24-hour days.
 7. **PIN hashes.** From the update on, `register_device` stops returning
@@ -996,7 +1007,7 @@ ordinary RLS-bound connection.
    sign-in) or person (a step-up), only within 2 minutes of the attempt,
    only once. `auth_login_complete` and every step-up call it on success.
    The rate limits count failed attempts only: 5 per person per 15 minutes,
-   plus the per-device and per-organization limits of 3.7. Six successful
+   plus the per-device limit of 3.7. Six successful
    step-ups in 15 minutes do not lock; five wrong ones do.
 4. **`username` and `permissions` are not in the pull or the bootstrap**
    for an organization whose `identity_enforced_at` is null. A Pest test

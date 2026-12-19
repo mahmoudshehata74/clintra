@@ -67,8 +67,10 @@ class Preflight extends Command
         $this->check('scheduler configured', function (): bool {
             $events = app(\Illuminate\Console\Scheduling\Schedule::class)->events();
 
-            return config('deployment.scheduler_configured') === true && collect($events)->contains(
-                fn ($event) => str_contains($event->command ?? '', 'clintra:enforce-ready-identity') && $event->expression === '* * * * *',
+            return config('deployment.scheduler_configured') === true && collect(['clintra:enforce-ready-identity', 'clintra:prune-proof-nonces'])->every(
+                fn (string $command) => collect($events)->contains(
+                    fn ($event) => str_contains($event->command ?? '', $command) && $event->expression === '* * * * *',
+                ),
             );
         });
         $this->check('CORS origins configured', function (): bool {

@@ -9,10 +9,12 @@ use App\Support\Identity\AuthCallFailed;
 use App\Support\Identity\Es256;
 use App\Support\Identity\Identity;
 use App\Support\Identity\IdentityStrings;
+use App\Support\Identity\LoginFailures;
 use App\Support\Identity\Password;
 use App\Support\Identity\RequestProof;
 use App\Support\Identity\StepUp;
 use App\Support\Identity\Username;
+use App\Support\RateLimitKey;
 use App\Support\Sync\SyncSeqLock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -90,6 +92,8 @@ class AuthController extends Controller
         }
 
         if (! Password::verify($input['password'], $begin['password_hash'])) {
+            LoginFailures::count();
+
             return $this->wrongCredentials();
         }
 
@@ -178,8 +182,8 @@ class AuthController extends Controller
         }
 
         $codeHash = ActivationCode::hash(strtoupper(trim($input['code'])));
-        $ipKey = 'owner-recovery:ip:'.$request->ip();
-        $codeKey = 'owner-recovery:code:'.$codeHash;
+        $ipKey = RateLimitKey::address('owner-recovery', $request->ip());
+        $codeKey = RateLimitKey::secret('owner-recovery', $codeHash);
         $orgId = $this->registrationOrg($phone, $codeHash);
         $orgKey = $orgId === null ? null : 'owner-recovery:org:'.$orgId;
 

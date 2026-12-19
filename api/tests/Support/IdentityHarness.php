@@ -186,6 +186,11 @@ final class IdentityHarness
         $fx->table('sync_ledger')->whereIn('org_id', $orgIds)->delete();
         $fx->table('audit_log')->whereIn('org_id', $orgIds)->delete();
         $fx->table('login_attempts')->whereIn('org_id', $orgIds)->delete();
+        $scopes = [
+            ...$fx->table('device')->whereIn('org_id', $orgIds)->pluck('id')->map(fn (string $id) => 'device-nonce:'.$id),
+            ...$fx->table('member_credentials')->whereIn('org_id', $orgIds)->pluck('id')->map(fn (string $id) => 'person-nonce:'.$id),
+        ];
+        $fx->table('proof_nonces')->whereIn('scope', $scopes)->delete();
         $fx->table('member_credentials')->whereIn('org_id', $orgIds)->delete();
         $fx->table('member_passwords')->whereIn('org_id', $orgIds)->delete();
         $invoiceIds = $fx->table('invoices')->whereIn('org_id', $orgIds)->pluck('id')->all();

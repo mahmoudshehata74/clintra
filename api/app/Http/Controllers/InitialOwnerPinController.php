@@ -24,6 +24,8 @@ final class InitialOwnerPinController extends Controller
             'pin_hash' => $input['pin_hash'],
             'pin_salt' => $input['pin_salt'],
             'audit_id' => (string) Str::uuid(),
+            // The token's own device: only the clinic's first one is accepted.
+            'device_id' => $request->attributes->get('device_id'),
         ];
 
         try {

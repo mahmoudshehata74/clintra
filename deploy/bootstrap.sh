@@ -214,7 +214,8 @@ DB_USERNAME=clintra_app
 DB_PASSWORD=$APP_PASSWORD
 CORS_ALLOWED_ORIGINS=https://$APP_HOST
 TRUSTED_PROXIES=
-SCHEDULER_CONFIGURED=true"
+SCHEDULER_CONFIGURED=true
+ISOLATION_PROBE_ENABLED=false"
 write_env_once "$SECRETS/api-http.env" clintra-api "$api_common
 LOG_PATH=$BASE/shared/api/storage/logs/http.log"
 write_env_once "$SECRETS/api-cli.env" clintra "$api_common
@@ -251,6 +252,9 @@ work_mb=$((ram_kb / 1024 / 64))
 if [[ $recover == 0 ]]; then
 sudo -u postgres psql -XAtqc "ALTER SYSTEM SET listen_addresses = 'localhost'"
 sudo -u postgres psql -XAtqc "ALTER SYSTEM SET password_encryption = 'scram-sha-256'"
+# A constraint error's DETAIL ("Failing row contains (...)") prints the whole
+# row, hashes included (pin_hash, code_hash, password_hash). Terse drops it.
+sudo -u postgres psql -XAtqc "ALTER SYSTEM SET log_error_verbosity = 'terse'"
 sudo -u postgres psql -XAtqc "ALTER SYSTEM SET shared_buffers = '${shared_mb}MB'"
 sudo -u postgres psql -XAtqc "ALTER SYSTEM SET effective_cache_size = '${effective_mb}MB'"
 sudo -u postgres psql -XAtqc "ALTER SYSTEM SET work_mem = '${work_mb}MB'"

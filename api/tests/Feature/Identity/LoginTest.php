@@ -7,6 +7,8 @@ use Illuminate\Database\QueryException;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Tests\Support\IdentityHarness;
 use Tests\Support\TestKey;
@@ -131,7 +133,7 @@ test('twenty failures from one device in an hour lock the device, whatever the u
     IdentityHarness::send($org, 'POST', '/api/auth/login', loginBody('owner', 'owner password 1'))->assertStatus(429);
 });
 
-test('a hundred failures in a day lock the organization on every device', function () {
+test('a hundred failures in a day on one device lock no other device of the organization', function () {
     $org = IdentityHarness::org();
     $otherDevice = $this->makeDevice($org['orgId'], $org['locationId'], $org['ownerId']);
 
@@ -141,9 +143,28 @@ test('a hundred failures in a day lock the organization on every device', functi
     }
     $this->fx()->table('login_attempts')->insert($rows);
 
-    IdentityHarness::send($org, 'POST', '/api/auth/login', loginBody('owner', 'owner password 1'))->assertStatus(429);
+    IdentityHarness::send($org, 'POST', '/api/auth/login', loginBody('owner', 'owner password 1'))->assertOk();
 
     $this->fx()->table('login_attempts')->where('device_id', $otherDevice)->delete();
+});
+
+test('the first failure past a hundred in a day logs one warning with the organization id only, for sign-ins and step-ups alike', function () {
+    $org = IdentityHarness::org();
+    $owner = IdentityHarness::credential($org, $org['ownerId']);
+    $key = 'login:org-failures:'.$org['orgId'];
+    RateLimiter::clear($key);
+    RateLimiter::increment($key, 86400, 99);
+    Log::spy();
+
+    IdentityHarness::send($org, 'POST', '/api/auth/login', loginBody('owner', 'a wrong password'))->assertUnauthorized();
+    Log::shouldNotHaveReceived('warning');
+    IdentityHarness::send($org, 'POST', '/api/auth/rollout/enable', ['password' => 'a wrong password'], $owner)->assertForbidden();
+    IdentityHarness::send($org, 'POST', '/api/auth/login', loginBody('nobody', 'a wrong password'))->assertUnauthorized();
+    IdentityHarness::send($org, 'POST', '/api/auth/login', loginBody('owner', 'owner password 1'))->assertOk();
+
+    Log::shouldHaveReceived('warning')->once()->with('login_org_failures', ['org_id' => $org['orgId']]);
+    expect((int) RateLimiter::attempts($key))->toBe(102);
+    RateLimiter::clear($key);
 });
 
 test('a stored hash with old parameters is rehashed on the next sign-in', function () {

@@ -24,10 +24,34 @@ function callInitialPin(string $memberId, array $payload): array
     });
 }
 
+/** A live clinic device of $org that registered with one of its device codes, made $minutesAgo. */
+function deviceWithUsedCode(string $org, string $location, string $owner, int $minutesAgo = 60): string
+{
+    $device = test()->makeDevice($org, $location, $owner);
+    $at = now()->subMinutes($minutesAgo);
+    test()->makeActivationCode($org, $location, \App\Support\ActivationCode::generate(), [
+        'created_at' => $at, 'used_at' => $at, 'used_by_device_id' => $device,
+    ]);
+
+    return $device;
+}
+
+function initialPinRefusal(string $memberId, array $payload): string
+{
+    try {
+        callInitialPin($memberId, $payload);
+    } catch (QueryException $e) {
+        return (string) $e->getCode();
+    }
+
+    return 'accepted';
+}
+
 test('owner sets an initial PIN once with a redacted audit row and a pullable ledger row', function () {
     $org = $this->makeOrganization();
     $owner = $this->makeMembership($this->makeUser(), $org, ['role' => 'owner', 'pin_hash' => null, 'pin_salt' => null]);
-    $payload = initialPinPayload();
+    $device = deviceWithUsedCode($org, $this->makeLocation($org), $owner);
+    $payload = initialPinPayload(['device_id' => $device]);
     $this->cleanupFirst(fn () => $this->fx()->table('sync_ledger')->where('org_id', $org)->delete());
     $this->cleanupFirst(fn () => $this->fx()->table('audit_log')->where('org_id', $org)->delete());
 
@@ -46,7 +70,7 @@ test('owner sets an initial PIN once with a redacted audit row and a pullable le
     expect($ledger->rev)->toBe($stored->rev);
 
     try {
-        callInitialPin($owner, initialPinPayload());
+        callInitialPin($owner, initialPinPayload(['device_id' => $device]));
         test()->fail('second call should refuse');
     } catch (QueryException $e) {
         expect($e->getCode())->toBe('CL409');
@@ -59,24 +83,27 @@ test('initial PIN refuses non-owner and cannot change another organization', fun
     $assistant = $this->makeMembership($this->makeUser(), $org);
     $owner = $this->makeMembership($this->makeUser(), $other, ['role' => 'owner', 'pin_hash' => null, 'pin_salt' => null]);
 
+    $device = deviceWithUsedCode($other, $this->makeLocation($other), $owner);
+
     try {
-        callInitialPin($assistant, initialPinPayload());
+        callInitialPin($assistant, initialPinPayload(['device_id' => $device]));
         test()->fail('non-owner should refuse');
     } catch (QueryException $e) {
         expect($e->getCode())->toBe('CL403');
     }
     $this->cleanupFirst(fn () => $this->fx()->table('sync_ledger')->where('org_id', $other)->delete());
     $this->cleanupFirst(fn () => $this->fx()->table('audit_log')->where('org_id', $other)->delete());
-    callInitialPin($owner, initialPinPayload());
+    callInitialPin($owner, initialPinPayload(['device_id' => $device]));
     expect($this->fx()->table('memberships')->where('id', $assistant)->value('pin_hash'))->toBe('test-hash');
 });
 
 test('initial PIN rejects malformed hashes and the database checks reject a staff member without a PIN', function () {
     $org = $this->makeOrganization();
     $owner = $this->makeMembership($this->makeUser(), $org, ['role' => 'owner', 'pin_hash' => null, 'pin_salt' => null]);
-    foreach ([['pin_hash' => 'not-a-hash'], ['pin_salt' => str_repeat('A', 32)]] as $bad) {
+    $device = deviceWithUsedCode($org, $this->makeLocation($org), $owner);
+    foreach ([['pin_hash' => 'not-a-hash'], ['pin_salt' => str_repeat('A', 32)], ['device_id' => 'not-a-uuid'], ['device_id' => null]] as $bad) {
         try {
-            callInitialPin($owner, initialPinPayload($bad));
+            callInitialPin($owner, initialPinPayload(['device_id' => $device, ...$bad]));
             test()->fail('invalid hash should refuse');
         } catch (QueryException $e) {
             expect($e->getCode())->toBe('22023');
@@ -115,8 +142,8 @@ test('first owner PIN endpoint writes once and a second device pulls its hash fo
     $org = $this->makeOrganization();
     $location = $this->makeLocation($org);
     $owner = $this->makeMembership($this->makeUser(), $org, ['role' => 'owner', 'pin_hash' => null, 'pin_salt' => null]);
-    $first = $this->makeDevice($org, $location, $owner);
-    $second = $this->makeDevice($org, $location, $owner);
+    $first = deviceWithUsedCode($org, $location, $owner, 60);
+    $second = deviceWithUsedCode($org, $location, $owner, 30);
     $firstToken = (new Device(['id' => $first]))->createToken('first', ['membership:'.$owner])->plainTextToken;
     $secondToken = (new Device(['id' => $second]))->createToken('second', ['membership:'.$owner])->plainTextToken;
     $this->cleanupFirst(function () use ($org, $first, $second) {
@@ -126,6 +153,9 @@ test('first owner PIN endpoint writes once and a second device pulls its hash fo
     });
 
     $payload = ['pin_hash' => str_repeat('c', 64), 'pin_salt' => str_repeat('d', 32)];
+    $this->withToken($secondToken)->postJson('/api/auth/initial-pin', $payload)->assertNotFound()
+        ->assertJsonPath('error', 'not_found');
+    expect($this->fx()->table('memberships')->where('id', $owner)->value('pin_hash'))->toBeNull();
     $this->withToken($firstToken)->postJson('/api/auth/initial-pin', $payload)->assertOk()
         ->assertJsonPath('membership.pin_hash', $payload['pin_hash']);
     $pull = $this->withToken($secondToken)->getJson('/api/sync/pull')->assertOk()->json('rows');
@@ -134,6 +164,33 @@ test('first owner PIN endpoint writes once and a second device pulls its hash fo
     expect($membershipRow['payload']['pin_salt'])->toBe($payload['pin_salt']);
     $this->withToken($firstToken)->postJson('/api/auth/initial-pin', $payload)->assertStatus(409)
         ->assertJsonPath('error', 'pin_already_set');
+});
+
+test('only the live clinic device that used the earliest used device code sets the first owner PIN', function () {
+    $org = $this->makeOrganization();
+    $location = $this->makeLocation($org);
+    $owner = $this->makeMembership($this->makeUser(), $org, ['role' => 'owner', 'pin_hash' => null, 'pin_salt' => null]);
+    $this->cleanupFirst(fn () => $this->fx()->table('sync_ledger')->where('org_id', $org)->delete());
+    $this->cleanupFirst(fn () => $this->fx()->table('audit_log')->where('org_id', $org)->delete());
+    // The provisioning code expired unused; a recovery code was used earlier than any device code.
+    $this->makeActivationCode($org, $location, \App\Support\ActivationCode::generate(), ['created_at' => now()->subDays(9), 'expires_at' => now()->subDays(6)]);
+    $later = deviceWithUsedCode($org, $location, $owner, 30);
+    $recovery = $this->makeActivationCode($org, $location, \App\Support\ActivationCode::generate(), [
+        'created_at' => now()->subHours(5), 'used_at' => now()->subHours(5), 'used_by_device_id' => $later,
+    ]);
+    $this->fx()->table('activation_codes')->where('id', $recovery)->update(['purpose' => 'owner_recovery']);
+    $first = deviceWithUsedCode($org, $location, $owner, 60);
+    $noCode = $this->makeDevice($org, $location, $owner);
+    $other = $this->makeOrganization();
+    $foreign = deviceWithUsedCode($other, $this->makeLocation($other), $this->makeMembership($this->makeUser(), $other), 600);
+
+    foreach ([$later, $noCode, $foreign, (string) Str::uuid()] as $device) {
+        expect(initialPinRefusal($owner, initialPinPayload(['device_id' => $device])))->toBe('CL403');
+    }
+    $this->fx()->table('device')->where('id', $first)->update(['revoked_at' => now()->toIso8601String()]);
+    expect(initialPinRefusal($owner, initialPinPayload(['device_id' => $first])))->toBe('CL403');
+    $this->fx()->table('device')->where('id', $first)->update(['revoked_at' => null]);
+    expect(initialPinRefusal($owner, initialPinPayload(['device_id' => $first])))->toBe('accepted');
 });
 
 test('enforced device registration distinguishes the pending owner PIN from redacted staff PINs', function () {
