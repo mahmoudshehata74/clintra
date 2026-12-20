@@ -85,8 +85,7 @@ test('provision CLI records exactly one immutable operator log on success', func
             ->expectsQuestion('Location address', 'Test address')
             ->expectsQuestion('Location phone', '01001234567')
             ->expectsQuestion("Doctor's full name", 'B1 owner')
-            ->expectsQuestion("Doctor's phone", '01000000991')
-            ->expectsQuestion('PIN (4 digits)', '1234')->expectsQuestion('Confirm PIN', '1234')->assertSuccessful();
+            ->expectsQuestion("Doctor's phone", '01000000991')->assertSuccessful();
         $log = assertOnePlatformCliLog('cli.provision', $before, true);
         expect($log->target_id)->not->toBeNull()->and(json_decode($log->detail, true)['org_id'])->toBe($log->target_id);
     } finally {

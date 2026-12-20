@@ -19,10 +19,17 @@ use InvalidArgumentException;
  * the install tool acting as a client, so — unlike the app at request
  * time — it generates every id itself and calls provision_organization()
  * once with all of them.
+ *
+ * The clinic starts with identity enforced: the owner chooses a username,
+ * password and PIN on the clinic's first device (POST /api/auth/owner-setup),
+ * so no PIN is asked here. --legacy provisions the older way — nothing
+ * enforced, the owner's PIN set here — for an installation whose devices
+ * still run an app that cannot set up an account.
  */
 class ProvisionOrganization extends Command
 {
-    protected $signature = 'clintra:provision {--specialty=general : Clinic specialty key}';
+    protected $signature = 'clintra:provision {--specialty=general : Clinic specialty key}
+        {--legacy : Older mode: nothing enforced, the owner\'s PIN is set here}';
 
     protected $description = 'Provisions the first organization, location, owner user, practitioner, and owner membership';
 
@@ -55,13 +62,17 @@ class ProvisionOrganization extends Command
         $doctorFullName = $this->ask("Doctor's full name");
         $doctorPhone = $this->promptForPhone("Doctor's phone");
 
-        $pin = $this->promptForPin();
+        $legacy = (bool) $this->option('legacy');
+        $pinHash = null;
+        $pinSalt = null;
+        if ($legacy) {
+            $pin = $this->promptForPin();
+            $pinSalt = PinHash::generateSalt();
+            $pinHash = PinHash::hash($pin, $pinSalt);
+            unset($pin);
+        }
 
         $specialtyId = $this->generalSpecialtyTemplateId();
-
-        $pinSalt = PinHash::generateSalt();
-        $pinHash = PinHash::hash($pin, $pinSalt);
-        unset($pin);
 
         $activationCode = ActivationCode::generate();
         $activationCodeHash = ActivationCode::hash($activationCode);
@@ -93,6 +104,7 @@ class ProvisionOrganization extends Command
             'practitioner_scope' => 'all',
             'pin_hash' => $pinHash,
             'pin_salt' => $pinSalt,
+            'identity_enforced' => ! $legacy,
             'activation_code_id' => (string) Str::uuid(),
             'activation_code_hash' => $activationCodeHash,
             'activation_code_expires_at' => now()->addHours(ActivationCode::LIFETIME_HOURS)->toIso8601String(),
@@ -128,6 +140,11 @@ class ProvisionOrganization extends Command
         $this->line("    {$activationCode}");
         $this->warn('Expires in '.ActivationCode::LIFETIME_HOURS.' hours. It will not be shown again — '.
             'use `php artisan clintra:mint-activation-code` to generate a new one if it is lost.');
+        if (! $legacy) {
+            $this->newLine();
+            $this->line('The owner creates their account (username, password and PIN) on the clinic\'s first device, '.
+                'right after activating it with this code. Be there with them.');
+        }
 
         return self::SUCCESS;
     }
