@@ -200,6 +200,15 @@ try {
                     $fx->table('practitioner_locations')->whereIn('practitioner_id', $doctorIds)->delete();
                     $deviceIds = $fx->table('device')->where('org_id', $retiringOrg)->pluck('id')->all();
                     $db->table('platform.support_exchanges')->whereIn('device_id', $deviceIds)->delete();
+                    // A clinic enforced from provisioning: the owner's account and sign-ins.
+                    $credentialIds = $fx->table('member_credentials')->where('org_id', $retiringOrg)->pluck('id')->all();
+                    $fx->table('proof_nonces')->whereIn('scope', [
+                        ...array_map(fn (string $device) => 'device-nonce:'.$device, $deviceIds),
+                        ...array_map(fn (string $credential) => 'person-nonce:'.$credential, $credentialIds),
+                    ])->delete();
+                    $fx->table('member_credentials')->where('org_id', $retiringOrg)->delete();
+                    $fx->table('member_passwords')->where('org_id', $retiringOrg)->delete();
+                    $fx->table('login_attempts')->where('org_id', $retiringOrg)->delete();
                     $fx->table('activation_codes')->where('org_id', $retiringOrg)->update(['used_by_device_id' => null]);
                     $fx->table('device')->where('org_id', $retiringOrg)->delete();
                     $fx->table('activation_codes')->where('org_id', $retiringOrg)->delete();

@@ -727,7 +727,13 @@ no account, registration answers `owner_setup`: `this_device` on the device
 that used the clinic's earliest device code, `first_device` on any other.
 The first device then calls `POST /api/auth/owner-setup` once
 (username, password, PIN, its credential); a lost first device is covered
-by owner recovery (3.7) from another registered device.
+by owner recovery (3.7) from another registered device. A device told
+`this_device` whose setup the server refuses (codes used out of the order
+they were made) moves to the waiting screen, which offers recovery.
+
+The panel (`platform.admin_provision_organization`) and `clintra:provision`
+create every clinic this way; `clintra:provision --legacy` creates one the
+older way (nothing enforced, the owner's PIN asked by the CLI).
 
 ## 7. Migration of existing devices and data
 

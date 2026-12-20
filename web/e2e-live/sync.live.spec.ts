@@ -19,7 +19,7 @@ import {
   SIDEBAR,
 } from "../e2e/support";
 import { addDaysToClinicDay, cairoInstant, todayInCairo, weekdayOf } from "../src/domain/time";
-import { bookDirect, bookNew, eventually, firstEmptySlotTime, firstPullLanded, nudge, queueOrderOf, queueToday, walkIn, openDevice, pushed, rowCount, rowStatus, seriesLetter, setUpClinic, type Device } from "./liveSupport";
+import { accountSignIn, bookDirect, bookNew, eventually, giveStaffAccount, linkOwnerToDoctor, firstEmptySlotTime, firstPullLanded, nudge, queueOrderOf, queueToday, walkIn, openDevice, pushed, rowCount, rowStatus, seriesLetter, setUpClinic, type Device } from "./liveSupport";
 import { CORRECTION_STALE_LABEL, MODE_SWITCH_REFUSED_LABEL, QUEUE_REORDER_REFUSED_LABEL } from "../src/sync/reviewSummary";
 import { provisionOrg, removeLiveOrgs, startApi, stopApi, type LiveOrg } from "./liveServer";
 
@@ -30,6 +30,27 @@ import { provisionOrg, removeLiveOrgs, startApi, stopApi, type LiveOrg } from ".
 const STATUSES = [S.statusBooked, S.statusArrived, S.statusInRoom, S.statusCompleted, S.statusCancelled, S.statusNoShow];
 
 let org: LiveOrg;
+
+/**
+ * The assistant scenario 8 adds. Its account is a username and the temporary
+ * password the owner hands over; the first sign-in replaces it.
+ */
+const assistant = { name: "Live Assistant", pin: "1357", username: "live.assistant", password: "", changed: false };
+const ASSISTANT_PASSWORD = "Assistant password for this live run";
+
+/** Switches `device` to the assistant: a sign-in with the assistant's account on a device it has not used yet. */
+async function signInAssistant(device: Device) {
+  // Only the owner holds a credential on this device, so the lock screen
+  // offers the account sign-in beside the owner's PIN pad.
+  await device.page.getByRole("button", { name: AUTH.lockButtonLabel, exact: true }).click();
+  await accountSignIn(device.page, {
+    username: assistant.username,
+    password: assistant.changed ? ASSISTANT_PASSWORD : assistant.password,
+    ...(assistant.changed ? {} : { newPassword: ASSISTANT_PASSWORD }),
+  });
+  assistant.changed = true;
+  await expect(lockOverlay(device.page)).toBeHidden();
+}
 
 test.describe.configure({ mode: "serial" });
 
@@ -86,6 +107,7 @@ async function closeAll(...devices: Device[]) {
 test("set up the clinic; a booking on A appears on B, a status on B appears on A", async ({ browser }) => {
   const [a, b] = await twoDevices(browser);
   await setUpClinic(a);
+  await linkOwnerToDoctor(a, org);
   await eventually([a, b], async () => (await b.page.locator("button[data-slot-time]").count()) > 0, true, "B gets the schedule");
   await bookNew(a, "مريض أول");
   await eventually([a, b], () => rowCount(b, "مريض أول"), 1, "the booking reaches B once");
@@ -162,17 +184,21 @@ test("a backlog larger than one push batch reaches the API and the other device"
     const path = "/src/";
     const { db } = await import(`${path}db/database.ts`) as typeof import("../src/db/database");
     const { getDeviceId } = await import(`${path}db/deviceRegistration.ts`) as typeof import("../src/db/deviceRegistration");
+    const { getActiveMembershipId } = await import(`${path}auth/session.ts`) as typeof import("../src/auth/session");
     const { runSyncCycle } = await import(`${path}sync/engine.ts`) as typeof import("../src/sync/engine");
     const { HttpTransport } = await import(`${path}sync/httpTransport.ts`) as typeof import("../src/sync/httpTransport");
     const deviceId = getDeviceId();
     const device = await db.device.get(deviceId);
-    if (!device?.token) throw new Error("Registered device token missing");
+    const deviceKey = await db.device_keys.get(deviceId);
+    const actor = getActiveMembershipId();
+    if (!device?.token || !deviceKey || !actor) throw new Error("Registered, signed-in device missing");
     const ids = Array.from({ length: 230 }, () => crypto.randomUUID());
     const createdAt = new Date().toISOString();
     await db.sync_ops.bulkAdd(ids.map((entityId, index) => ({
       op_id: crypto.randomUUID(), entity: "patients", entity_id: entityId, action: "create" as const,
       payload: { id: entityId, org_id: orgId, full_name: `Batch patient ${index}`, created_at: createdAt },
-      device_id: deviceId, created_at: new Date(Date.now() + index).toISOString(),
+      // The signed-in owner's ops: the engine signs each with their key on this device.
+      actor_membership_id: actor, device_id: deviceId, created_at: new Date(Date.now() + index).toISOString(),
       synced_at: null, base_rev: null, failure_count: 0, next_retry_at: null,
     })));
     let requests = 0;
@@ -182,7 +208,7 @@ test("a backlog larger than one push batch reaches the API and the other device"
         return super.pushOps(ops);
       }
     }
-    await runSyncCycle(db, new CountingTransport({ token: device.token }));
+    await runSyncCycle(db, new CountingTransport({ token: device.token, deviceKey: async () => deviceKey.private_key }));
     return { ids, requests, pending: (await db.sync_ops.toArray()).filter((item) => ids.includes(item.entity_id) && item.synced_at === null).length };
   }, org.orgId);
   expect(outcome.requests).toBe(2);
@@ -286,11 +312,14 @@ test("adding staff online creates them on the server, and the other device gets 
   const settings = a.page.getByRole("dialog");
   await settings.getByRole("button", { name: S.settingsStaffTab, exact: true }).click();
   await settings.getByRole("button", { name: S.staffNewAction, exact: true }).click();
-  await settings.getByLabel(S.staffNameLabel, { exact: true }).fill("Live Assistant");
+  await settings.getByLabel(S.staffNameLabel, { exact: true }).fill(assistant.name);
   await settings.getByLabel(S.staffPhoneLabel, { exact: true }).fill(`011${String(Date.now()).slice(-8)}`);
-  await settings.getByLabel(S.staffPinLabel, { exact: true }).fill("1357");
+  await settings.getByLabel(S.staffPinLabel, { exact: true }).fill(assistant.pin);
   await settings.getByRole("button", { name: S.settingsSaveAction, exact: true }).click();
-  await expect(settings.getByRole("listitem").filter({ hasText: "Live Assistant" })).toBeVisible();
+  await expect(settings.getByRole("listitem").filter({ hasText: assistant.name })).toBeVisible();
+  await a.page.keyboard.press("Escape");
+  // On an enforced clinic the assistant signs in with an account the owner gives them.
+  assistant.password = await giveStaffAccount(a, org, assistant.name, assistant.username);
   await eventually(
     [a, b],
     async () => (await readStore<{ display_name: string | null }>(b.page, "memberships")).some((row) => row.display_name === "Live Assistant"),
@@ -320,12 +349,9 @@ async function auditRowCount(device: Device, ...texts: string[]): Promise<number
 
 test("the assistant's actions on A appear in B's audit log under the assistant's name, and B's invoice names its creator", async ({ browser }) => {
   // The assistant scenario 8 added; signed in on A, the owner on B.
-  const assistant = { name: "Live Assistant", pin: "1357" };
   const [a, b] = await twoDevices(browser);
   await eventually([a, b], async () => (await readStore<{ display_name: string | null }>(a.page, "memberships")).some((row) => row.display_name === assistant.name), true);
-  await a.page.getByRole("button", { name: AUTH.lockButtonLabel, exact: true }).click();
-  await lockOverlay(a.page).getByRole("button", { name: AUTH.lockSwitchUser, exact: true }).click();
-  await login(a.page, assistant);
+  await signInAssistant(a);
 
   await bookNew(a, "مريض سجل");
   await completeVisit(a, "مريض سجل");
@@ -357,12 +383,9 @@ async function recordedBy(device: Device, name: string): Promise<string | null> 
 }
 
 test("the assistant's booking on A reads as the assistant's on B", async ({ browser }) => {
-  const assistant = { name: "Live Assistant", pin: "1357" };
   const [a, b] = await twoDevices(browser);
   await eventually([a, b], async () => (await readStore<{ display_name: string | null }>(a.page, "memberships")).some((row) => row.display_name === assistant.name), true);
-  await a.page.getByRole("button", { name: AUTH.lockButtonLabel, exact: true }).click();
-  await lockOverlay(a.page).getByRole("button", { name: AUTH.lockSwitchUser, exact: true }).click();
-  await login(a.page, assistant);
+  await signInAssistant(a);
 
   await bookNew(a, "مريض بتوقيع");
   await eventually([a, b], () => rowCount(b, "مريض بتوقيع"), 1, "B receives A's booking");

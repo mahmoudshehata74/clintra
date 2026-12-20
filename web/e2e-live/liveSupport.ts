@@ -1,7 +1,8 @@
 import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { registrationStrings } from "../src/auth/registrationStrings";
 import { cairoInstant, todayInCairo, weekdayOf, type ClinicDay } from "../src/domain/time";
-import { login, putRows, readStore, rowFor, S, sidebar, SIDEBAR } from "../e2e/support";
+import { lockOverlay, login, putRows, readStore, rowFor, S, sidebar, SIDEBAR } from "../e2e/support";
 import { mintCode, type LiveOrg } from "./liveServer";
 
 export interface Device {
@@ -12,7 +13,80 @@ export interface Device {
   errors: string[];
 }
 
-/** A new browser context registered as one more device of `org`, unlocked as its owner. */
+const identityText = JSON.parse(readFileSync(new URL("../../contract/identity-strings.json", import.meta.url), "utf8")) as Record<string, string>;
+
+/**
+ * On an enforced clinic's first device: "إنشاء حسابك" with the owner's
+ * username, password and PIN, then the confirmation with the username.
+ */
+export async function createOwnerAccount(page: Page, org: LiveOrg): Promise<void> {
+  const dialog = page.getByRole("dialog", { name: identityText.ownerSetupTitle });
+  await dialog.getByLabel(identityText.username).fill(org.ownerUsername);
+  await dialog.getByLabel(identityText.password, { exact: true }).fill(org.ownerPassword);
+  await dialog.getByLabel(identityText.confirmPassword).fill(org.ownerPassword);
+  await dialog.getByLabel(identityText.pin, { exact: true }).fill(org.ownerPin);
+  await dialog.getByLabel(identityText.confirmPin).fill(org.ownerPin);
+  await dialog.getByRole("button", { name: identityText.save }).click();
+  await expect(dialog.locator("[data-owner-username]")).toHaveText(org.ownerUsername);
+  await dialog.getByRole("button", { name: identityText.ownerSetupContinue }).click();
+  await expect(dialog).toHaveCount(0);
+  org.ownerReady = true;
+}
+
+/**
+ * Signs in on this device's lock screen with an account; `pin` is asked for
+ * when the account has none for this device yet, and `newPassword` when the
+ * password is a temporary one.
+ */
+export async function accountSignIn(page: Page, account: { username: string; password: string; pin?: string; newPassword?: string }): Promise<void> {
+  const lock = lockOverlay(page);
+  await lock.getByRole("button", { name: identityText.signIn }).click();
+  await lock.getByLabel(identityText.username).fill(account.username);
+  await lock.getByLabel(identityText.password, { exact: true }).fill(account.password);
+  await lock.getByRole("button", { name: identityText.submitSignIn, exact: true }).click();
+  if (account.newPassword) {
+    await lock.getByLabel(identityText.currentPassword).fill(account.password);
+    await lock.getByLabel(identityText.newPassword).fill(account.newPassword);
+    await lock.getByLabel(identityText.confirmPassword).fill(account.newPassword);
+    await lock.getByRole("button", { name: identityText.save }).click();
+  }
+  if (account.pin) {
+    await lock.getByLabel(identityText.pin, { exact: true }).fill(account.pin);
+    await lock.getByLabel(identityText.confirmPin).fill(account.pin);
+    await lock.getByRole("button", { name: identityText.save }).click();
+  }
+}
+
+/**
+ * From the owner's settings on `device`: gives the staff member `staffName` a
+ * username and a temporary password (each confirmed with the owner's
+ * password), and returns the temporary password the screen shows once.
+ */
+export async function giveStaffAccount(device: Device, org: LiveOrg, staffName: string, username: string): Promise<string> {
+  const { page } = device;
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navSettings, exact: true }).click();
+  const settings = page.getByRole("dialog");
+  await settings.getByRole("button", { name: S.settingsStaffTab, exact: true }).click();
+  const row = settings.getByRole("listitem").filter({ hasText: staffName });
+  await row.getByRole("button", { name: identityText.username, exact: true }).click();
+  await row.getByLabel(identityText.username, { exact: true }).fill(username);
+  await row.getByLabel(identityText.stepUpPassword).fill(org.ownerPassword);
+  await row.getByRole("button", { name: identityText.confirm, exact: true }).click();
+  await row.getByRole("button", { name: identityText.reset, exact: true }).click();
+  await row.getByLabel(identityText.stepUpPassword).fill(org.ownerPassword);
+  await row.getByRole("button", { name: identityText.confirm, exact: true }).click();
+  const temporary = await row.getByLabel(identityText.temporary).inputValue();
+  expect(temporary).not.toBe("");
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+  return temporary;
+}
+
+/**
+ * A new browser context registered as one more device of `org`, unlocked as
+ * its owner: with the PIN on a legacy clinic; on an enforced one the first
+ * device creates the owner's account and every later one signs in with it.
+ */
 export async function openDevice(browser: Browser, org: LiveOrg, name: string): Promise<Device> {
   const code = await mintCode(org);
   const context = await browser.newContext();
@@ -26,7 +100,13 @@ export async function openDevice(browser: Browser, org: LiveOrg, name: string): 
   await card.getByRole("button", { name: registrationStrings.submitLabel, exact: true }).click();
   await expect(page.getByText(`${registrationStrings.confirmationPrefix} ${org.clinicName}`)).toBeVisible();
   await page.getByRole("button", { name: registrationStrings.startLabel, exact: true }).click();
-  await login(page, { name: org.ownerName, pin: org.ownerPin });
+  if (org.legacy) {
+    await login(page, { name: org.ownerName, pin: org.ownerPin });
+  } else if (!org.ownerReady) {
+    await createOwnerAccount(page, org);
+  } else {
+    await accountSignIn(page, { username: org.ownerUsername, password: org.ownerPassword });
+  }
   await expect(page.getByRole("banner").getByText(org.ownerName, { exact: true })).toBeVisible();
   await sidebar(page).getByRole("button", { name: SIDEBAR.navDay, exact: true }).click();
   return { name, context, page, errors };
@@ -93,6 +173,25 @@ export async function seriesLetter(device: Device): Promise<string> {
  * today a working day (09:00–17:00, 30-minute slots — the editor's
  * defaults) and one service, both through the owner's settings.
  */
+/**
+ * The owner, who is the clinic's doctor, links their membership to their
+ * doctor in settings ("الطبيب المرتبط"): on an enforced clinic only a
+ * visit's own doctor writes its clinical form.
+ */
+export async function linkOwnerToDoctor(device: Device, org: LiveOrg): Promise<void> {
+  const { page } = device;
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navSettings, exact: true }).click();
+  const settings = page.getByRole("dialog");
+  await settings.getByRole("button", { name: S.settingsStaffTab, exact: true }).click();
+  const row = settings.getByRole("listitem").filter({ hasText: org.ownerName });
+  await row.getByRole("button", { name: "الطبيب المرتبط", exact: true }).click();
+  await row.getByLabel("الطبيب المرتبط", { exact: true }).selectOption({ label: org.ownerName });
+  await row.getByRole("button", { name: "حفظ الطبيب المرتبط", exact: true }).click();
+  await expect(row.locator("[data-member-practitioner-editor]")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+}
+
 export async function setUpClinic(device: Device): Promise<void> {
   const { page } = device;
   await sidebar(page).getByRole("button", { name: SIDEBAR.navSettings, exact: true }).click();
@@ -156,7 +255,7 @@ export async function firstEmptySlotTime(device: Device): Promise<string> {
  */
 export async function queueToday(device: Device, org: LiveOrg): Promise<void> {
   const weekday = weekdayOf(todayInCairo());
-  const [deviceRow] = await readStore<{ id: string }>(device.page, "device");
+  const [deviceRow] = await readStore<{ id: string; membership_id: string }>(device.page, "device");
   const schedules = (await readStore<Record<string, unknown> & { id: string; weekday: number; rev: number }>(device.page, "schedules")).filter(
     (row) => row.weekday === weekday,
   );
@@ -177,6 +276,8 @@ export async function queueToday(device: Device, org: LiveOrg): Promise<void> {
             action: "update",
             payload: after,
             device_id: deviceRow.id,
+          // The owner's write, signed by the engine with the owner's key after the reload's sign-in.
+          actor_membership_id: deviceRow.membership_id,
             created_at: new Date(now + index).toISOString(),
             synced_at: null,
             base_rev: row.rev,
@@ -224,7 +325,7 @@ export async function queueOrderOf(device: Device, names: readonly string[]): Pr
  * by pull. Resolves to the new visits' ids, in the order given.
  */
 export async function bookDirect(device: Device, org: LiveOrg, date: ClinicDay, times: readonly string[]): Promise<string[]> {
-  const [deviceRow] = await readStore<{ id: string }>(device.page, "device");
+  const [deviceRow] = await readStore<{ id: string; membership_id: string }>(device.page, "device");
   const visits = await readStore<Record<string, unknown> & { id: string; visit_date: string; practitioner_id: string; position: number }>(device.page, "visits");
   const template = visits.find((visit) => visit.visit_date === todayInCairo());
   expect(template, "a visit today to copy").toBeDefined();
@@ -268,6 +369,8 @@ export async function bookDirect(device: Device, org: LiveOrg, date: ClinicDay, 
           action: "create",
           payload: value,
           device_id: deviceRow.id,
+          // The owner's write, signed by the engine with the owner's key after the reload's sign-in.
+          actor_membership_id: deviceRow.membership_id,
           created_at: new Date(now + index).toISOString(),
           synced_at: null,
           base_rev: null,

@@ -1,12 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import { login, readStore } from "../e2e/support";
+import { AUTH, lockOverlay, login } from "../e2e/support";
 import { registrationStrings } from "../src/auth/registrationStrings";
+import { accountSignIn, createOwnerAccount } from "./liveSupport";
 import { ADMIN_PORT, mintCode, removeLiveOrgs, startAdmin, startApi, stopAdmin, stopApi, type LiveOrg } from "./liveServer";
 
 const api = fileURLToPath(new URL("../../api/", import.meta.url));
+const text = JSON.parse(readFileSync(new URL("../../contract/identity-strings.json", import.meta.url), "utf8")) as Record<string, string>;
 function fixture(command: string, id = "", extra = "") {
   return JSON.parse(execFileSync("php", [api + "scripts/panel-test-fixtures.php", command, id, extra], {
     cwd: api, env: { ...process.env, APP_ENV: "testing", DB_DATABASE: "clintra_test" }, encoding: "utf8", windowsHide: true,
@@ -29,7 +32,7 @@ async function register(page: Page, code: string, phone: string, clinic: string)
   await page.getByRole("button", { name: registrationStrings.startLabel, exact: true }).click();
 }
 
-test("panel clinic owner creates the first PIN and another device unlocks after pull", async ({ browser }) => {
+test("panel clinic owner creates their account on the first device; another device waits, then signs in", async ({ browser }) => {
   await startApi();
   await startAdmin();
   let orgId: string | undefined;
@@ -71,7 +74,10 @@ test("panel clinic owner creates the first PIN and another device unlocks after 
     await page.goto(detailLink);
     const locationId = await page.locator('[name="location_ids[]"]').first().getAttribute("value");
     if (!locationId) throw new Error("clinic detail has no branch ID");
-    const org: LiveOrg = { orgId, locationId, clinicName: clinic, ownerName, ownerPhone, ownerPin: "2468" };
+    const org: LiveOrg = {
+      orgId, locationId, clinicName: clinic, ownerName, ownerPhone, ownerPin: "2468", legacy: false,
+      ownerUsername: "panel.owner", ownerPassword: "Owner password for this live run", ownerReady: false,
+    };
     expect(fixture("inspect-registration", admin.id, JSON.stringify({ org: orgId, phone: ownerPhone,
       code_hash: createHash("sha256").update(firstCode).digest("hex") }))).toEqual({
         owner_found: true, phone_matches: true, pin_empty: true,
@@ -83,24 +89,29 @@ test("panel clinic owner creates the first PIN and another device unlocks after 
     contexts.push(firstContext, secondContext);
     const first = await firstContext.newPage();
     const second = await secondContext.newPage();
+    // The first device creates the owner's account; the second waits for it
+    // instead of offering a PIN nobody has.
     await register(first, firstCode, ownerPhone, clinic);
-    await expect(first.getByRole("heading", { name: "اعمل رقمك السري" })).toBeVisible();
+    await expect(first.getByRole("dialog", { name: text.ownerSetupTitle })).toBeVisible();
     await register(second, await mintCode(org), ownerPhone, clinic);
-    await second.getByRole("button", { name: `${ownerName} (المالك)` }).click();
-    await expect(second.getByText("المالك لسه ماعملش رقمه السري — فعّل أول جهاز الأول")).toBeVisible();
-    await first.getByLabel("الرقم السري", { exact: true }).fill(org.ownerPin);
-    await first.getByLabel("اكتب الرقم السري تاني", { exact: true }).fill(org.ownerPin);
-    await first.getByRole("button", { name: "حفظ الرقم السري" }).click();
-    await expect(first.getByRole("heading", { name: "اعمل رقمك السري" })).toBeHidden();
-    await login(first, { name: ownerName, pin: org.ownerPin });
+    const waiting = second.getByRole("dialog", { name: text.ownerSetupTitle });
+    await expect(waiting.getByRole("status")).toHaveText(text.ownerSetupElsewhere);
+    await createOwnerAccount(first, org);
+    await expect(lockOverlay(first)).toHaveCount(0);
+
+    // The second device pulls the account and offers sign-in.
     await expect.poll(async () => {
       await second.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-      return (await readStore<{ role: string; pin_hash: string | null }>(second, "memberships"))
-        .find((member) => member.role === "owner")?.pin_hash !== null;
-    }, { timeout: 60_000 }).toBe(true);
+      return waiting.count();
+    }, { timeout: 60_000 }).toBe(0);
+    await accountSignIn(second, { username: org.ownerUsername, password: org.ownerPassword });
+    await expect(lockOverlay(second)).toBeHidden();
+
+    // Each device unlocks offline with the PIN the owner chose at setup.
     await secondContext.setOffline(true);
+    await second.getByRole("button", { name: AUTH.lockButtonLabel, exact: true }).click();
     await login(second, { name: ownerName, pin: org.ownerPin });
-    await first.getByRole("button", { name: "قفل الشاشة" }).click();
+    await first.getByRole("button", { name: AUTH.lockButtonLabel, exact: true }).click();
     await login(first, { name: ownerName, pin: org.ownerPin });
     await expect(page.locator("[data-minted-code]")).toHaveCount(0);
   } finally {

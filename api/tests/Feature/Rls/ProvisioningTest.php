@@ -19,7 +19,7 @@ function provisionViaCommand(
     string $locationPhone,
     string $doctorFullName,
     string $doctorPhone,
-    string $pin = '1234',
+    ?string $legacyPin = null,
 ): array {
     $keys = [
         'org', 'location', 'user', 'practitioner', 'practitionerLocation', 'membership', 'activationCode',
@@ -35,16 +35,22 @@ function provisionViaCommand(
     });
 
     try {
-        test()->artisan('clintra:provision')
+        // A clinic starts enforced and the owner chooses a PIN on its first
+        // device; --legacy provisions the older way, with the PIN asked here.
+        $command = test()->artisan('clintra:provision', $legacyPin === null ? [] : ['--legacy' => true])
             ->expectsQuestion('Organization name', $orgName)
             ->expectsQuestion('Location name', $locationName)
             ->expectsQuestion('Location address', $locationAddress)
             ->expectsQuestion('Location phone', $locationPhone)
             ->expectsQuestion("Doctor's full name", $doctorFullName)
-            ->expectsQuestion("Doctor's phone", $doctorPhone)
-            ->expectsQuestion('PIN (4 digits)', $pin)
-            ->expectsQuestion('Confirm PIN', $pin)
-            ->assertExitCode(0);
+            ->expectsQuestion("Doctor's phone", $doctorPhone);
+        if ($legacyPin !== null) {
+            $command->expectsQuestion('PIN (4 digits)', $legacyPin)->expectsQuestion('Confirm PIN', $legacyPin);
+        } else {
+            $command->expectsOutputToContain('creates their account');
+        }
+        // Run it here, while the ids above are the ones handed out.
+        $command->assertExitCode(0)->run();
     } finally {
         Str::createUuidsNormally();
     }
@@ -91,6 +97,27 @@ test('provisioning creates exactly the expected rows, visible only to the new ow
 
     cleanupProvisioned($orgA);
     $this->fx()->table('users')->where('id', $orgA['user'])->delete();
+});
+
+test('a clinic starts enforced: the owner holds the owner\'s permissions and no PIN, and nothing is asked for one', function () {
+    $ids = provisionViaCommand('Enforced CLI clinic', 'Main', 'Address', '01001234570', 'Dr Enforced', '01000000003');
+
+    expect($this->fx()->table('organizations')->where('id', $ids['org'])->value('identity_enforced_at'))->not->toBeNull();
+    $owner = $this->fx()->table('memberships')->where('id', $ids['membership'])->first();
+    expect([$owner->pin_hash, $owner->pin_salt, $owner->username])->toBe([null, null, null]);
+    expect($owner->permissions)->toBe('{reports.view,services.manage,invoices.edit_items,invoices.void,cash.close,staff.manage,schedules.manage,clinical.view,patients.archive,messages.send}');
+
+    cleanupProvisioned($ids);
+});
+
+test('--legacy provisions a clinic the older way: a PIN asked here, nothing enforced', function () {
+    $ids = provisionViaCommand('Legacy CLI clinic', 'Main', 'Address', '01001234571', 'Dr Legacy', '01000000004', legacyPin: '2468');
+
+    expect($this->fx()->table('organizations')->where('id', $ids['org'])->value('identity_enforced_at'))->toBeNull();
+    $owner = $this->fx()->table('memberships')->where('id', $ids['membership'])->first();
+    expect($owner->pin_hash)->toMatch('/^[0-9a-f]{64}$/')->and($owner->permissions)->toBe('{}');
+
+    cleanupProvisioned($ids);
 });
 
 test('clintra_app cannot execute provision_organization directly', function () {
@@ -140,10 +167,10 @@ test('a phone another clinic already uses gets a new user of the new clinic, eac
     cleanupProvisioned($orgB);
 });
 
-test('audit rows exist for every created row, attributed to the new owner membership', function () {
+test('audit rows exist for every created row, attributed to the new owner membership', function (?string $legacyPin) {
     $org = provisionViaCommand(
         'عيادة الاختبار ج', 'فرع ج', 'عنوان ج', '01001234570',
-        'د. اختبار ج', '01000000003',
+        'د. اختبار ج', '01000000003', $legacyPin,
     );
 
     $auditRows = $this->fx()->table('audit_log')->where('org_id', $org['org'])->orderBy('seq')->get();
@@ -178,4 +205,4 @@ test('audit rows exist for every created row, attributed to the new owner member
 
     cleanupProvisioned($org);
     $this->fx()->table('users')->where('id', $org['user'])->delete();
-});
+})->with(['enforced' => [null], 'legacy, the mode that stores a PIN' => ['2468']]);

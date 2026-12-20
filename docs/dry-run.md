@@ -97,8 +97,9 @@ empty database that has already been migrated
 **Steps:**
 1. On the API host, run `php artisan clintra:provision`.
 2. Answer the prompts: organization name, location name/address/phone,
-   doctor's full name and phone (Egyptian format), a 4-digit PIN (entered
-   twice).
+   doctor's full name and phone (Egyptian format). With `--legacy`, also a
+   4-digit PIN (entered twice); without it the clinic starts with identity
+   enforced and the owner creates their account on the first device.
 3. Copy down every printed id (`organization_id`, `location_id`,
    `user_id`, `practitioner_id`, `practitioner_location_id`,
    `membership_id`) and the activation code. **The code is shown exactly

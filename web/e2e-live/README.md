@@ -111,6 +111,12 @@ The run:
   answering its prompts on stdin, and mints a fresh activation code per
   device with `clintra:mint-activation-code`. Each run therefore works on
   its own clinic and never shares slots with an earlier run.
+  The clinic starts enforced, as every new one does: the first device
+  creates the owner's account ("إنشاء حسابك", `createOwnerAccount`) and
+  every later device signs in with it (`accountSignIn`); staff get an
+  account from the owner's settings (`giveStaffAccount`). The identity and
+  visit-vitals specs provision with `--legacy` (`provisionOrg({ legacy: true })`)
+  so clinics from before enforcement stay covered.
 - removes that organization, with every row hanging off it, when it ends,
   and first any "Live Clinic …" an interrupted run left
   (`removeLiveOrgs.php`, through the local-only `clintra_fixtures` role,
@@ -123,7 +129,7 @@ The provisioned names are Latin ("Live Clinic 1234", "Live Owner") on
 purpose: on Windows, the console layer reads piped answers in the OEM code
 page, which has no Arabic, so an Arabic answer would be stored garbled.
 The answers are written one at a time, each only after its prompt shows,
-because the hidden PIN prompt reads straight from the inherited stdin.
+because the hidden PIN prompt (`--legacy` only) reads straight from the inherited stdin.
 
 Browser captures use a fresh timestamped subfolder of each ignored shot folder
 for every invocation, including `web/e2e/admin-shots/<run>/` for suspension
