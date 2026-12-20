@@ -142,6 +142,25 @@ test('an enforced clinic tells an app that sends no key to update, and writes no
     registerDevice($clinic, key: TestKey::make())['response']->assertOk();
 });
 
+test('the update answer uses up no registration attempt', function () {
+    $clinic = provisionedClinic();
+
+    registerDevice($clinic)['response']->assertStatus(426);
+
+    expect(RateLimiter::attempts('device-register:ip:127.0.0.1'))->toBe(0);
+});
+
+test('a clinic enforced later, whose owner has an account, still takes an older app\'s keyless device', function () {
+    $clinic = provisionedClinic();
+    $this->fx()->table('memberships')->where('id', $clinic['ownerId'])->update(['username' => 'owner']);
+
+    $registration = registerDevice($clinic);
+
+    $registration['response']->assertOk();
+    expect($registration['response']->json())->not->toHaveKey('owner_setup');
+    expect($this->fx()->table('device')->where('id', $registration['deviceId'])->value('public_key'))->toBeNull();
+});
+
 test('an app that sends no key and a wrong code gets the generic failure, not the update answer', function () {
     $clinic = provisionedClinic();
     $clinic['codes'][0] = ActivationCode::generate();
@@ -331,6 +350,27 @@ test('owner setup is refused to a member who is not the owner', function () {
     $device['token'] = (new Device(['id' => $device['deviceId']]))->createToken('x', ['membership:'.$assistant])->plainTextToken;
 
     IdentityHarness::send($device, 'POST', '/api/auth/owner-setup', ownerSetupBody())->assertStatus(403);
+    expect($this->fx()->table('member_passwords')->where('org_id', $clinic['orgId'])->exists())->toBeFalse();
+});
+
+test('owner setup is refused once the first device is revoked, and on a suspended clinic', function () {
+    $clinic = provisionedClinic();
+    $device = asDevice($clinic, registerDevice($clinic, key: TestKey::make()));
+    $payload = fn () => [
+        'device_id' => $device['deviceId'], 'username' => 'owner', 'password_hash' => Password::hash('a long owner password'),
+        'pin_hash' => str_repeat('ab', 32), 'pin_salt' => str_repeat('cd', 16), 'credential_id' => (string) Str::uuid(),
+        'credential_public_key' => TestKey::make()->jwk, 'audit_membership_id' => (string) Str::uuid(),
+        'audit_password_id' => (string) Str::uuid(), 'audit_credential_id' => (string) Str::uuid(),
+    ];
+    $call = fn () => $this->withMembership($this->asApp(), $clinic['ownerId'],
+        fn ($db) => $db->select('select auth_set_first_owner_account(?::jsonb)', [json_encode($payload())]));
+
+    $this->fx()->table('organizations')->where('id', $clinic['orgId'])->update(['disabled_at' => now()->toIso8601String(), 'disabled_reason' => 'test']);
+    expect($call)->toThrow(QueryException::class);
+    $this->fx()->table('organizations')->where('id', $clinic['orgId'])->update(['disabled_at' => null, 'disabled_reason' => null]);
+
+    $this->fx()->table('device')->where('id', $device['deviceId'])->update(['revoked_at' => now()->toIso8601String()]);
+    expect($call)->toThrow(QueryException::class, 'unavailable');
     expect($this->fx()->table('member_passwords')->where('org_id', $clinic['orgId'])->exists())->toBeFalse();
 });
 
