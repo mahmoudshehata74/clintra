@@ -70,7 +70,7 @@ test("an enforced organization accepts signed operations and shows the three ide
   await startApi();
   let orgId: string | undefined;
   try {
-    const org = await provisionOrg();
+    const org = await provisionOrg({ legacy: true });
     orgId = org.orgId;
     await fixture("prepare", orgId);
     const { page, context, errors } = await openDevice(browser, org, "identity");
@@ -107,7 +107,7 @@ test("an owner activates identity while two devices sync, and a pre-sign-in oper
   await startApi();
   let orgId: string | undefined;
   try {
-    const org = await provisionOrg();
+    const org = await provisionOrg({ legacy: true });
     orgId = org.orgId;
     await fixture("prepare-rollout", orgId);
     const recoveryCode = await mintCode(org, "owner-recovery");
@@ -208,7 +208,7 @@ test("a permission removed on A closes the gated action on B and rejects B's off
   await startApi();
   let orgId: string | undefined;
   try {
-    const org = await provisionOrg();
+    const org = await provisionOrg({ legacy: true });
     orgId = org.orgId;
     await fixture("prepare", orgId);
     const a = await openDevice(browser, org, "A");

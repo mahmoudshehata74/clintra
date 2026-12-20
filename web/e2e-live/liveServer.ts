@@ -131,10 +131,22 @@ export interface LiveOrg {
   ownerName: string;
   ownerPhone: string;
   ownerPin: string;
+  /** Provisioned the older way (`--legacy`): nothing enforced, the owner's PIN set by the CLI. */
+  legacy: boolean;
+  /** The account the owner creates on the clinic's first device (enforced clinics). */
+  ownerUsername: string;
+  ownerPassword: string;
+  /** Whether the owner has created that account yet (liveSupport's openDevice does, on the first device). */
+  ownerReady: boolean;
 }
 
-/** Provisions a fresh organization for this run (its own owner phone), so no run shares data with another. */
-export async function provisionOrg(): Promise<LiveOrg> {
+/**
+ * Provisions a fresh organization for this run (its own owner phone), so no
+ * run shares data with another. It starts enforced, as every new clinic does:
+ * the owner creates their account on its first device. `legacy` provisions
+ * the older way, for the specs that cover clinics from before that.
+ */
+export async function provisionOrg({ legacy = false }: { legacy?: boolean } = {}): Promise<LiveOrg> {
   const suffix = String(Date.now()).slice(-8);
   const org = {
     // Latin on purpose: on Windows the console layer reads piped answers as
@@ -143,9 +155,13 @@ export async function provisionOrg(): Promise<LiveOrg> {
     ownerName: "Live Owner",
     ownerPhone: `010${suffix}`,
     ownerPin: "2468",
+    legacy,
+    ownerUsername: "live.owner",
+    ownerPassword: "Owner password for this live run",
+    ownerReady: legacy,
   };
   const output = await artisan(
-    ["clintra:provision"],
+    ["clintra:provision", ...(legacy ? ["--legacy"] : [])],
     [
       ["Organization name", org.clinicName],
       ["Location name", "Main branch"],
@@ -153,8 +169,7 @@ export async function provisionOrg(): Promise<LiveOrg> {
       ["Location phone", "0222345678"],
       ["full name", org.ownerName],
       ["Doctor's phone", org.ownerPhone],
-      ["PIN (4 digits)", org.ownerPin],
-      ["Confirm PIN", org.ownerPin],
+      ...(legacy ? [["PIN (4 digits)", org.ownerPin], ["Confirm PIN", org.ownerPin]] as [string, string][] : []),
     ],
   );
   const id = (field: string) => output.match(new RegExp(`${field}\\s*\\|\\s*([0-9a-f-]{36})`))?.[1];

@@ -7,7 +7,7 @@ test("A records arrival vitals and B pulls and shows them", async ({ browser }) 
   await startApi();
   let orgId: string | undefined;
   try {
-    const org = await provisionOrg();
+    const org = await provisionOrg({ legacy: true });
     orgId = org.orgId;
     const a = await openDevice(browser, org, "A");
     const b = await openDevice(browser, org, "B");
