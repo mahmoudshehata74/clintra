@@ -104,12 +104,25 @@ with SPA fallback. Configure the API's CORS origin to that exact HTTPS origin.
 
 From the CLI environment run `php artisan clintra:provision`. Record
 the organization and location IDs and deliver the displayed device code
-through the established clinic onboarding process. Open the web app,
-enter the owner's phone and device code, and verify synchronization.
-Mint the owner's setup code with
-`php artisan clintra:mint-activation-code ORG_ID LOCATION_ID --purpose=owner-recovery`.
-Deliver it to the verified owner for "إنشاء حسابك". The readiness panel
-guides staff and device setup before activation.
+through the established clinic onboarding process. The clinic starts with
+identity enforced, so be there with the owner for the first device: open
+the web app, enter the owner's phone and device code, and the owner
+chooses a username, a password and a four-digit PIN on "إنشاء حسابك". The
+screen shows the username once more; the owner keeps username and
+password. Every later device is registered with its own code
+(`php artisan clintra:mint-activation-code ORG_ID LOCATION_ID`) and the
+owner signs in on it with that username and password. Until the first
+device has created the account, any other device says the owner is still
+setting it up from the first device.
+
+If the first device is lost or cleared before the account exists, mint
+an owner-recovery code
+(`php artisan clintra:mint-activation-code ORG_ID LOCATION_ID --purpose=owner-recovery`,
+valid 24 hours) and the owner uses "استرداد حساب مالك العيادة" on another
+registered device. The same code covers a forgotten owner password.
+`clintra:provision --legacy` provisions a clinic the older way (nothing
+enforced, the owner's PIN asked by the CLI) for an installation whose
+devices still run an older app.
 
 ## 10. Roll back a release
 
@@ -494,10 +507,11 @@ script and runs build → e2e → API → admin sequentially.
 Use **عيادة جديدة** in the admin panel, enter clinic, specialty, branch, first
 doctor and owner details, and confirm with a fresh TOTP. Deliver the displayed
 activation code to the owner at once; it is shown only on that response. The
-owner activates the first device, sets their four-digit PIN online, then
-creates their account when prompted by identity enforcement. A second device
-cannot unlock that owner before the PIN is set and pulled. `clintra:provision`
-remains the break-glass CLI route and continues to ask for the owner's PIN;
+clinic starts with identity enforced: the owner activates the first device
+online and creates their account there ("إنشاء حسابك": username, password,
+four-digit PIN). A second device waits until that account exists, then the
+owner signs in on it. `clintra:provision` is the break-glass CLI route and
+provisions the same way (`--legacy` for the older mode);
 `--specialty` defaults to `general`. To stop a doctor, clear or move upcoming
 visits first and keep another active doctor, then use the clinic page's
 step-up **إيقاف الطبيب** action.
