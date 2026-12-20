@@ -75,6 +75,7 @@ test('clinic A cannot read or change clinic B\'s person, nor its own users rows,
     $this->fx()->table('users')->where('id', $aUser)->update(['phone' => $phone]);
     $this->makeMembership($aUser, $a['org']['orgId']);
     $owner = $a['org']['ownerId'];
+    $ownerUser = $this->fx()->table('memberships')->where('id', $owner)->value('user_id');
     $before = $this->fx()->table('users')->whereIn('id', [$bUser, $aUser])->orderBy('id')->get()->map(fn ($r) => (array) $r)->all();
 
     $read = $this->withMembership($this->asApp(), $owner, fn ($db) => [
@@ -100,14 +101,17 @@ test('clinic A cannot read or change clinic B\'s person, nor its own users rows,
     }
     expect(array_filter($attempts, fn ($r) => $r !== '42501'))->toBe([]);
 
-    // Nor can A point a membership of its own at B's person.
+    // Nor can A point a membership of its own at B's person: clintra_app may
+    // not change a membership's user at all (before the foreign key to the
+    // user's organization would refuse it).
     try {
         $repointed = $this->withMembership($this->asApp(), $owner,
             fn ($db) => $db->table('memberships')->where('id', $owner)->update(['user_id' => $bUser]));
     } catch (QueryException $e) {
         $repointed = $e->getCode();
     }
-    expect($repointed)->toBe('23503');
+    expect($repointed)->toBe('42501');
+    expect($this->fx()->table('memberships')->where('id', $owner)->value('user_id'))->toBe($ownerUser);
     expect($this->fx()->table('users')->whereIn('id', [$bUser, $aUser])->orderBy('id')->get()->map(fn ($r) => (array) $r)->all())->toBe($before);
 });
 

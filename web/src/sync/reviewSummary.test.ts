@@ -69,6 +69,21 @@ describe("describeSyncReview", () => {
     expect(describeSyncReview(makeReview({ entity: "prescriptions", reason }))).toBe(`وصفة — ${label}`);
   });
 
+  it("labels a payment of zero or less in Arabic", () => {
+    expect(describeSyncReview(makeReview({ entity: "payments", reason: "payment_amount_invalid" })))
+      .toMatch(/ — مبلغ الدفعة لازم يكون أكبر من صفر$/);
+  });
+
+  it("labels a payment at another branch than its invoice in Arabic", () => {
+    expect(describeSyncReview(makeReview({ entity: "payments", reason: "payment_location_mismatch" })))
+      .toMatch(/ — الدفعة دي لازم تتسجّل في نفس فرع الفاتورة$/);
+  });
+
+  it("labels a change to a column the device may not write in Arabic", () => {
+    expect(describeSyncReview(makeReview({ entity: "memberships", reason: "column_not_writable" })))
+      .toMatch(/ — الجزء ده من البيانات مينفعش يتغيّر من الجهاز، فالتغيير ده مش هيوصل$/);
+  });
+
   it("labels unknown_entity in Arabic, without the raw table name", () => {
     expect(describeSyncReview(makeReview({ entity: "users", reason: "unknown_entity" }))).toBe(
       "بيانات — السيرفر مبيستقبلش النوع ده من البيانات، فالتغيير ده مش هيوصل",

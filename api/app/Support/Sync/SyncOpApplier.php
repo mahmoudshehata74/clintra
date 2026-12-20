@@ -181,6 +181,12 @@ class SyncOpApplier
             return $carePlanRule;
         }
 
+        $paymentBranchRule = $this->applyPaymentBranchRule($op, $table);
+
+        if ($paymentBranchRule !== null) {
+            return $paymentBranchRule;
+        }
+
         $invoicePaymentRule = $this->applyInvoicePaymentRule($op, $table);
 
         if ($invoicePaymentRule !== null) {
@@ -327,6 +333,11 @@ class SyncOpApplier
         $attributes = $this->buildAttributes($op, $table, $membershipId, $deviceId);
         unset($attributes['id']);
 
+        $attributes = $this->writableAttributes($table, $op['entity_id'], $attributes);
+        if ($attributes === null) {
+            return $this->rejected($op, 'column_not_writable');
+        }
+
         if ($table === 'memberships' && $before !== null
             && (int) $before->rev === (int) $op['base_rev']
             && $this->doctorLinkTaken($orgId, $attributes['practitioner_id'] ?? $before->practitioner_id,
@@ -365,6 +376,63 @@ class SyncOpApplier
         $this->recordAcceptedWrite($op, $table, $rev, $membershipId, $deviceId, $orgId, before: $before);
 
         return ['op_id' => $op['op_id'], 'status' => 'accepted', 'rev' => $rev];
+    }
+
+    /**
+     * The payload's columns as the UPDATE writes them. A device sends the
+     * whole row it holds; clintra_app may update only some columns of some
+     * tables. A column it may not update is dropped when the op carries its
+     * stored value — compared by Postgres in the column's own type, so the
+     * same instant, uuid or JSON spelled differently is no change — and makes
+     * the op unwritable (null) when it would change it. A column the table
+     * does not have stays in, and the UPDATE refuses it as before.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @return array<string, mixed>|null
+     */
+    private function writableAttributes(string $table, string $id, array $attributes): ?array
+    {
+        if ($attributes === []) {
+            return $attributes;
+        }
+
+        $fixed = DB::select(
+            "SELECT c.name, format_type(a.atttypid, a.atttypmod) AS type
+             FROM jsonb_array_elements_text(?::jsonb) AS c(name)
+             JOIN pg_attribute a ON a.attrelid = ?::regclass AND a.attname = c.name AND a.attnum > 0 AND NOT a.attisdropped
+             WHERE NOT has_column_privilege(?::regclass, c.name, 'UPDATE')",
+            [json_encode(array_keys($attributes), JSON_THROW_ON_ERROR), $table, $table],
+        );
+        if ($fixed === []) {
+            return $attributes;
+        }
+
+        $comparisons = [];
+        $bindings = [];
+        foreach ($fixed as $index => $column) {
+            $comparisons[] = '("'.str_replace('"', '""', $column->name).'" IS DISTINCT FROM ?::'.$column->type.") AS c{$index}";
+            $value = $attributes[$column->name];
+            $bindings[] = is_bool($value) ? ($value ? 'true' : 'false') : $value;
+        }
+        $bindings[] = $id;
+
+        try {
+            // In its own savepoint: a value that cannot even be cast to the
+            // column's type is a change, and the transaction stays usable.
+            $differs = DB::transaction(fn () => DB::selectOne(
+                'SELECT '.implode(', ', $comparisons)." FROM {$table} WHERE id = ?", $bindings));
+        } catch (QueryException) {
+            return null;
+        }
+
+        foreach ($fixed as $index => $column) {
+            if ($differs !== null && $differs->{"c{$index}"}) {
+                return null;
+            }
+            unset($attributes[$column->name]);
+        }
+
+        return $attributes;
     }
 
     private function doctorLinkTaken(string $orgId, mixed $practitionerId, mixed $isActive,
@@ -800,6 +868,38 @@ class SyncOpApplier
      *
      * @return array{op_id: string, status: string, reason: string}|null null means the op is not affected by the rule.
      */
+    /**
+     * A payment's amount is above zero, and it is recorded at its invoice's
+     * branch (payments reference invoices by id and location_id). Refused
+     * here by name; the database constraints would otherwise end each as an
+     * unexpected failure.
+     */
+    private function applyPaymentBranchRule(array $op, string $table): ?array
+    {
+        $payload = $op['payload'] ?? [];
+
+        // A payment's amount is a whole number of piastres above zero; the app
+        // records no refunds (payments_amount_positive).
+        if ($table === 'payments' && $op['action'] !== 'delete' && array_key_exists('amount', $payload)
+            && (! is_int($payload['amount']) || $payload['amount'] <= 0)) {
+            return $this->rejected($op, 'payment_amount_invalid');
+        }
+
+        if ($table !== 'payments' || $op['action'] === 'delete'
+            || ! is_string($payload['invoice_id'] ?? null) || ! is_string($payload['location_id'] ?? null)
+            || ! Str::isUuid($payload['invoice_id']) || ! Str::isUuid($payload['location_id'])) {
+            return null;
+        }
+
+        $invoiceLocation = DB::table('invoices')->where('id', $payload['invoice_id'])->value('location_id');
+
+        if ($invoiceLocation !== null && strtolower($invoiceLocation) !== strtolower($payload['location_id'])) {
+            return $this->rejected($op, 'payment_location_mismatch');
+        }
+
+        return null;
+    }
+
     private function applyInvoicePaymentRule(array $op, string $table): ?array
     {
         $payload = $op['payload'] ?? [];

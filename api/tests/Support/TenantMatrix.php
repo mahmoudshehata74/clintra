@@ -36,8 +36,10 @@ final class TenantMatrix
         JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
         LEFT JOIN pg_constraint k ON k.conrelid = c.oid AND k.contype = 'f' AND (cardinality(k.conkey) = 1
             OR (cardinality(k.conkey) = 2
-                AND (SELECT o.attname FROM pg_attribute o WHERE o.attrelid = c.oid AND o.attnum = k.conkey[2]) = 'org_id'
-                AND (SELECT o.attname FROM pg_attribute o WHERE o.attrelid = k.confrelid AND o.attnum = k.confkey[2]) = 'org_id'))
+                -- Bound to the organization, or to a branch of it (payments to their invoice's).
+                AND (SELECT o.attname FROM pg_attribute o WHERE o.attrelid = c.oid AND o.attnum = k.conkey[2]) IN ('org_id', 'location_id')
+                AND (SELECT o.attname FROM pg_attribute o WHERE o.attrelid = k.confrelid AND o.attnum = k.confkey[2])
+                    = (SELECT o.attname FROM pg_attribute o WHERE o.attrelid = c.oid AND o.attnum = k.conkey[2])))
         LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.conkey[1]
         LEFT JOIN pg_class p ON p.oid = k.confrelid
         WHERE c.relkind = 'r' AND c.relrowsecurity
