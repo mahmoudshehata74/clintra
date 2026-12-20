@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ClintraDatabase } from "./database";
 import { resetDeviceIdCacheForTests } from "./deviceRegistration";
+import { requestMessage } from "../auth/proof";
 import { isDeviceRegistered, registerDevice } from "./registration";
 
 let db: ClintraDatabase;
@@ -106,6 +107,71 @@ describe("registerDevice", () => {
     expect(sentBody.phone).toBe("+201001234567");
     expect(sentBody.activation_code).toBe("CLT-7F3K-9QRT-4XWM-2BCD");
     expect(sentBody.device_id).toBeTruthy();
+  });
+
+  it("sends this device's key with a proof it signed over the exact body, and marks the key bound once registered", async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    fetchImpl.mockImplementation(async () => jsonResponse(200, makeSuccessBody()));
+
+    await registerDevice(db, { phone: "01001234567", activationCode: "CLT-7F3K-9QRT-4XWM-2BCD" }, fetchImpl);
+
+    const [url, init] = fetchImpl.mock.calls[0];
+    const sentBody = JSON.parse(init?.body as string);
+    const stored = await db.device_keys.get(sentBody.device_id);
+    expect(stored?.bound).toBe(true);
+    expect(sentBody.device_public_key).toEqual(stored?.public_key);
+    const proof = new Headers(init?.headers).get("X-Clintra-Device-Proof") ?? "";
+    const [version, unixMs, nonce, signature] = proof.split(".");
+    expect(version).toBe("v1");
+    const { pathname } = new URL(String(url), "http://localhost");
+    const message = await requestMessage("POST", pathname, Number(unixMs), nonce, init?.body as string);
+    const publicKey = await crypto.subtle.importKey("jwk", sentBody.device_public_key, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    const raw = Uint8Array.from(atob(signature.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
+    expect(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, publicKey, raw, new TextEncoder().encode(message))).toBe(true);
+  });
+
+  it("keeps the same key for a retry after a failure, unbound until a registration succeeds", async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    fetchImpl.mockImplementationOnce(async () => jsonResponse(401, { error: "registration_failed", message: "فشل التفعيل" }));
+    fetchImpl.mockImplementationOnce(async () => jsonResponse(200, makeSuccessBody()));
+
+    await registerDevice(db, { phone: "01001234567", activationCode: "CLT-7F3K-9QRT-4XWM-2BCD" }, fetchImpl);
+    const first = JSON.parse(fetchImpl.mock.calls[0][1]?.body as string);
+    expect((await db.device_keys.get(first.device_id))?.bound).not.toBe(true);
+    await registerDevice(db, { phone: "01001234567", activationCode: "CLT-7F3K-9QRT-4XWM-2BCD" }, fetchImpl);
+    const second = JSON.parse(fetchImpl.mock.calls[1][1]?.body as string);
+
+    expect(second.device_public_key).toEqual(first.device_public_key);
+    expect((await db.device_keys.get(second.device_id))?.bound).toBe(true);
+  });
+
+  it("an enforced clinic's answer to an old app is shown as sent", async () => {
+    const message = "نسخة التطبيق على هذا الجهاز قديمة. حدّث الصفحة ثم حاول مرة أخرى.";
+    const fetchImpl = vi.fn(async () => jsonResponse(426, { error: "app_update_required", message }));
+
+    const result = await registerDevice(db, { phone: "01001234567", activationCode: "CLT-7F3K-9QRT-4XWM-2BCD" }, fetchImpl);
+
+    expect(result).toEqual({ ok: false, message });
+    expect(await db.device.count()).toBe(0);
+  });
+
+  it("stores which device creates the owner's account on an enforced clinic", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(200, makeSuccessBody({
+      identity_enforced_at: "2026-12-20T10:00:00.000Z", owner_setup: "first_device",
+    })));
+
+    await registerDevice(db, { phone: "01001234567", activationCode: "CLT-7F3K-9QRT-4XWM-2BCD" }, fetchImpl);
+
+    const [device] = await db.device.toArray();
+    expect(device.owner_setup).toBe("first_device");
+    expect(device.identity_enforced_at).toBe("2026-12-20T10:00:00.000Z");
+  });
+
+  it("leaves owner_setup unset when the server does not send it", async () => {
+    await registerDevice(db, { phone: "01001234567", activationCode: "CLT-7F3K-9QRT-4XWM-2BCD" }, vi.fn(async () => jsonResponse(200, makeSuccessBody())));
+
+    const [device] = await db.device.toArray();
+    expect(device).not.toHaveProperty("owner_setup");
   });
 
   it("an invalid phone fails locally with a generic Arabic message, without ever calling the network", async () => {

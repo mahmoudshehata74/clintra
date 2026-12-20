@@ -10,8 +10,12 @@ const password = "a fixture password";
 const autoAt = "2027-01-03T10:00:00.000Z";
 const enforceAt = "2027-01-10T10:00:00.000Z";
 
-/** A registered clinic with a PIN for both members, whose server moves from the grace period to enforcement. */
-async function clinic(page: Page) {
+/**
+ * A registered clinic with a PIN for both members, whose server moves from the
+ * grace period to enforcement. `olderApp`: the device was registered by an app
+ * that sent no key, so its key is still unbound until a sign-in binds it.
+ */
+async function clinic(page: Page, { olderApp = false } = {}) {
   const org_id = crypto.randomUUID();
   const location_id = crypto.randomUUID();
   const owner = {
@@ -22,12 +26,18 @@ async function clinic(page: Page) {
   const staff = { ...owner, id: crypto.randomUUID(), user_id: crypto.randomUUID(), role: "assistant", display_name: "سارة حسن" };
   const server = { enforced: false, bound: false, blocked: true };
 
-  await page.route("**/api/devices/register", (route) => route.fulfill({ json: {
+  await page.route("**/api/devices/register", (route) => {
+    // The device key travels at registration, with a proof it signed.
+    expect(route.request().postDataJSON().device_public_key).toMatchObject({ kty: "EC", crv: "P-256" });
+    expect(route.request().postDataJSON().device_public_key).not.toHaveProperty("d");
+    expect(route.request().headers()["x-clintra-device-proof"]).toMatch(/^v1\.\d+\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{86}$/);
+    return route.fulfill({ json: {
     token: "1|enforcement-fixture", device_id: route.request().postDataJSON().device_id, org_id, location_id, membership_id: owner.id, series: 1,
     organization: { id: org_id, name: "عيادة تجريبية", plan_tier: "small", created_at: "2026-11-20T10:00:00Z" },
     memberships: [owner, staff], users: [owner, staff].map((member) => ({ id: member.user_id, full_name: member.display_name, is_active: true })),
     locations: [{ id: location_id, org_id, name: "الفرع الرئيسي", is_active: true }], practitioners: [],
-  } }));
+  } });
+  });
   await page.route("**/api/health", (route) => route.fulfill({ json: { time: new Date().toISOString() } }));
   await page.route(/\/api\/(sync|audit)\/(bootstrap|pull|push)(\?.*)?$/, (route) => {
     if (server.enforced && !server.bound) {
@@ -46,7 +56,8 @@ async function clinic(page: Page) {
     } });
   });
   await page.route("**/api/auth/login", (route) => {
-    expect(route.request().postDataJSON()).toMatchObject({ username: "owner", password, device_public_key: { crv: "P-256" } });
+    // A key bound at registration is not sent again; an older app's device binds its key here.
+    expect(route.request().postDataJSON()).toMatchObject({ username: "owner", password, device_public_key: olderApp ? { crv: "P-256" } : null });
     server.bound = true;
     return route.fulfill({ json: { ...owner, membership_id: owner.id, username: "owner", permissions: [], must_change_password: false } });
   });
@@ -57,6 +68,26 @@ async function clinic(page: Page) {
   await registration.getByLabel(activation.codeLabel).fill("CLT-7F3K-9QRT-4XWM-2BCD");
   await registration.getByRole("button", { name: activation.submitLabel }).click();
   await registration.getByRole("button", { name: activation.startLabel, exact: true }).click();
+  if (olderApp) {
+    await page.evaluate(async () => {
+      const request = indexedDB.open("clintra");
+      const database: IDBDatabase = await new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const store = database.transaction("device_keys", "readwrite").objectStore("device_keys");
+      await new Promise<void>((resolve, reject) => {
+        const all = store.getAll();
+        all.onsuccess = () => {
+          for (const key of all.result) store.put({ ...key, bound: false });
+          resolve();
+        };
+        all.onerror = () => reject(all.error);
+      });
+      database.close();
+    });
+    await page.reload();
+  }
   return server;
 }
 
@@ -95,7 +126,7 @@ test("during the grace period staff see only the general notice", async ({ page 
 });
 
 test("after enforcement an unbound device and a member without a username are told what happened and what the owner must do", async ({ page }) => {
-  const server = await clinic(page);
+  const server = await clinic(page, { olderApp: true });
   await unlock(page, "سارة حسن");
   await expect(page.getByText(text.rolloutWarning)).toBeVisible();
 

@@ -38,6 +38,16 @@ interface StaffOption {
  * but must never be visible or interactable behind this, and is restored intact
  * on a correct PIN.
  */
+/**
+ * The owner has not finished first setup: no PIN yet, and on an enforced
+ * clinic no account either. Pull keeps an owner's locally stored PIN when an
+ * enforced clinic redacts it, so a device registered before the owner's
+ * account existed still holds null for them; the username tells.
+ */
+function isPendingOwner(membership: Membership, enforced: boolean | undefined): boolean {
+  return membership.role === "owner" && membership.pin_hash === null && (!enforced || membership.username == null);
+}
+
 export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
   const lockData = useLiveQuery(async () => {
     const device = (await db.device.toArray()).find((row) => row.token);
@@ -53,11 +63,11 @@ export default function LockScreen({ defaultMembershipId }: LockScreenProps) {
   }, []);
   const identity = lockData?.identity;
   const staff = lockData?.staff ?? [];
-  const pendingOwner = !identity?.device.support && staff.some(({ membership }) => membership.role === "owner" && membership.pin_hash === null);
+  const pendingOwner = !identity?.device.support && staff.some(({ membership }) => isPendingOwner(membership, identity?.enforced));
   const ownerNeedsAccount = staff.some(({ membership }) => membership.role === "owner" && membership.username == null);
   const eligibleStaff = staff.filter(({ membership }) => {
     const credential = identity?.credentials.find((row) => row.membership_id === membership.id);
-    const pendingOwnerPin = membership.role === "owner" && membership.pin_hash === null;
+    const pendingOwnerPin = isPendingOwner(membership, identity?.enforced);
     return !credential?.must_change_password && (!identity?.enforced || credential !== undefined || pendingOwnerPin);
   });
 

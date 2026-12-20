@@ -12,12 +12,14 @@ interface IdentityScreenProps {
   device: DeviceRegistration;
   changeFor?: PersonCredential;
   firstSetup?: boolean;
+  /** Opens on owner recovery (a recovery code from the Clintra team), "back" leaves. */
+  recovery?: boolean;
   onCancel: () => void;
   onComplete: (membershipId?: string) => void;
 }
 
-export default function IdentityScreen({ device, changeFor, firstSetup, onCancel, onComplete }: IdentityScreenProps) {
-  const [stage, setStage] = useState<"sign-in" | "password" | "pin" | "recovery">(firstSetup ? "recovery" : changeFor ? "password" : "sign-in");
+export default function IdentityScreen({ device, changeFor, firstSetup, recovery, onCancel, onComplete }: IdentityScreenProps) {
+  const [stage, setStage] = useState<"sign-in" | "password" | "pin" | "recovery">(firstSetup || recovery ? "recovery" : changeFor ? "password" : "sign-in");
   const [person, setPerson] = useState(changeFor);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -123,7 +125,7 @@ export default function IdentityScreen({ device, changeFor, firstSetup, onCancel
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div className="mt-2 flex gap-2">
         <Button disabled={busy} variant="primary" type="submit">{stage === "sign-in" ? text.submitSignIn : text.save}</Button>
-        <Button disabled={busy} variant="secondary" type="button" onClick={stage === "recovery" && !firstSetup ? () => { setError(undefined); setStage("sign-in"); } : onCancel}>{text.back}</Button>
+        <Button disabled={busy} variant="secondary" type="button" onClick={stage === "recovery" && !firstSetup && !recovery ? () => { setError(undefined); setStage("sign-in"); } : onCancel}>{text.back}</Button>
       </div>
       {stage === "sign-in" && (
         <a href="#owner-recovery" aria-disabled={busy} className="flex min-h-10 items-center text-start text-sm underline" onClick={(event) => {

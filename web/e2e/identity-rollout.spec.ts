@@ -32,6 +32,10 @@ async function rollout(page: Page, shot?: (screen: string) => Promise<void>) {
     };
   }
   await page.route("**/api/devices/register", (route) => {
+    // The device key travels at registration, with a proof it signed.
+    expect(route.request().postDataJSON().device_public_key).toMatchObject({ kty: "EC", crv: "P-256" });
+    expect(route.request().postDataJSON().device_public_key).not.toHaveProperty("d");
+    expect(route.request().headers()["x-clintra-device-proof"]).toMatch(/^v1\.\d+\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{86}$/);
     deviceId = route.request().postDataJSON().device_id;
     return route.fulfill({ json: {
       token: "1|rollout-fixture", device_id: deviceId, org_id, location_id, membership_id: owner.id, series: 1,
@@ -51,7 +55,7 @@ async function rollout(page: Page, shot?: (screen: string) => Promise<void>) {
     return route.fulfill({ json: { membership_id: owner.id, username: "owner" } });
   });
   await page.route("**/api/auth/login", (route) => {
-    expect(route.request().postDataJSON()).toMatchObject({ username: "owner", password, device_public_key: { crv: "P-256" } });
+    expect(route.request().postDataJSON()).toMatchObject({ username: "owner", password, device_public_key: null });
     return route.fulfill({ json: { ...owner, membership_id: owner.id, username: "owner", must_change_password: false } });
   });
   await page.route("**/api/auth/rollout", (route) => {
