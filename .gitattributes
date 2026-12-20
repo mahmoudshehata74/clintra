@@ -1,6 +1,16 @@
 ﻿# Normalize line endings across machines and CI
 * text=auto eol=lf
 
+# Source and docs are always text with LF, whatever detection would decide:
+# migrations match function bodies by their text.
+*.php text eol=lf
+*.sql text eol=lf
+*.sh text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+
 # Windows-only scripts keep CRLF
 *.ps1 text eol=crlf
 *.cmd text eol=crlf
