@@ -15,6 +15,10 @@ async function activate(page: Page) {
     location_scope: "all", practitioner_scope: "all", practitioner_id: null, pin_hash: "", pin_salt: null, is_active: true, rev: 1,
   };
   await page.route("**/api/devices/register", async (route) => {
+    // The device key travels at registration, with a proof it signed.
+    expect(route.request().postDataJSON().device_public_key).toMatchObject({ kty: "EC", crv: "P-256" });
+    expect(route.request().postDataJSON().device_public_key).not.toHaveProperty("d");
+    expect(route.request().headers()["x-clintra-device-proof"]).toMatch(/^v1\.\d+\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{86}$/);
     const { device_id } = route.request().postDataJSON() as { device_id: string };
     await route.fulfill({ json: {
       token: "1|identity-fixture", device_id, org_id: orgId, location_id: locationId, membership_id: membershipId, series: 1,
@@ -28,8 +32,8 @@ async function activate(page: Page) {
     const proof = route.request().headers()["x-clintra-device-proof"];
     expect(proof).toMatch(/^v1\.\d+\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{86}$/);
     const body = route.request().postDataJSON();
-    expect(body).toMatchObject({ username: "owner", device_public_key: { crv: "P-256" }, credential_public_key: { crv: "P-256" } });
-    expect(body.device_public_key).not.toHaveProperty("d");
+    // Bound at registration already: sign-in binds no device key.
+    expect(body).toMatchObject({ username: "owner", device_public_key: null, credential_public_key: { crv: "P-256" } });
     expect(body.credential_public_key).not.toHaveProperty("d");
     await route.fulfill({ json: { ...membership, membership_id: membershipId, credential_id: body.credential_id, must_change_password: true } });
   });

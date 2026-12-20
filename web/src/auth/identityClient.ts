@@ -4,7 +4,15 @@ import type { ClintraDatabase } from "../db/database";
 import type { DeviceRegistration, IdentityKeyPair, Membership, PersonCredential } from "../db/types";
 import { requestProof } from "./proof";
 
-export class IdentityRequestError extends Error {}
+export class IdentityRequestError extends Error {
+  /** The server's error code (`error` in the body), when it sent one. */
+  readonly code?: string;
+
+  constructor(message: string, code?: string) {
+    super(message);
+    this.code = code;
+  }
+}
 
 export async function generateIdentityKey(): Promise<IdentityKeyPair> {
   const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
@@ -55,8 +63,8 @@ async function identityRequest<T>(
   }
   const response = await fetch(url, { method, body, headers });
   if (!response.ok) {
-    const data = await response.json().catch(() => null) as { message?: string } | null;
-    throw new IdentityRequestError(data?.message ?? text.requestFailed);
+    const data = await response.json().catch(() => null) as { message?: string; error?: string } | null;
+    throw new IdentityRequestError(data?.message ?? text.requestFailed, data?.error);
   }
   return response.json();
 }
@@ -66,18 +74,23 @@ interface Login extends Pick<Membership, "role" | "display_name" | "pin_hash" | 
   must_change_password: boolean;
 }
 
-async function identityDeviceKey(db: ClintraDatabase, device: DeviceRegistration) {
-  let deviceKey = await db.device_keys.get(device.id);
+/** This device's key, made once and kept (db.device_keys); registration makes it before the device exists. */
+export async function deviceKeyFor(db: ClintraDatabase, deviceId: string) {
+  let deviceKey = await db.device_keys.get(deviceId);
   if (!deviceKey) {
-    const generated = { device_id: device.id, ...await generateIdentityKey() };
+    const generated = { device_id: deviceId, ...await generateIdentityKey() };
     deviceKey = await db.transaction("rw", db.device_keys, async () => {
-      const existing = await db.device_keys.get(device.id);
+      const existing = await db.device_keys.get(deviceId);
       if (existing) return existing;
       await db.device_keys.add(generated);
       return generated;
     });
   }
   return deviceKey;
+}
+
+function identityDeviceKey(db: ClintraDatabase, device: DeviceRegistration) {
+  return deviceKeyFor(db, device.id);
 }
 
 export async function signIn(db: ClintraDatabase, device: DeviceRegistration, username: string, password: string): Promise<PersonCredential> {
@@ -112,6 +125,60 @@ export async function signIn(db: ClintraDatabase, device: DeviceRegistration, us
     });
   });
   return credential;
+}
+
+/** The owner's account as POST /api/auth/owner-setup answers it (auth_set_first_owner_account). */
+export interface OwnerSetupInput {
+  username: string;
+  password: string;
+  /** The PIN as auth/pinHash.ts hashes it; the PIN itself never leaves the device. */
+  pinHash: string;
+  pinSalt: string;
+}
+
+/**
+ * Creates the owner's account from an enforced clinic's first device:
+ * username, password, PIN and this device's person credential at once. On
+ * success the credential (with the PIN, which stays on this device) and the
+ * owner's account fields are stored, and the device no longer waits for
+ * setup. Every refusal throws IdentityRequestError with the server's message.
+ */
+export async function setupOwnerAccount(
+  db: ClintraDatabase, device: DeviceRegistration, input: OwnerSetupInput,
+): Promise<{ credential: PersonCredential; username: string }> {
+  const deviceKey = await identityDeviceKey(db, device);
+  if (!deviceKey.bound) throw new IdentityRequestError(text.signInFirst);
+  const keys = await generateIdentityKey();
+  const id = crypto.randomUUID();
+  const { pinHash, pinSalt } = input;
+  let result: Login;
+  try {
+    result = await identityRequest<Login>(device, deviceKey.private_key, "/auth/owner-setup", {
+      username: input.username, password: input.password, pin_hash: pinHash, pin_salt: pinSalt,
+      credential_id: id, credential_public_key: keys.public_key,
+    });
+  } catch (problem) {
+    // The server takes setup only from the device that used the clinic's
+    // earliest device code; this one waits for it (or recovers) instead.
+    if (problem instanceof IdentityRequestError && problem.code === "owner_setup_unavailable") {
+      await db.device.update(device.id, { owner_setup: "first_device" });
+    }
+    throw problem;
+  }
+  const credential: PersonCredential = {
+    id, ...keys, device_id: device.id, membership_id: result.membership_id,
+    must_change_password: false, pin_hash: pinHash, pin_salt: pinSalt,
+  };
+  await db.transaction("rw", db.credentials, db.memberships, db.device, async () => {
+    await db.credentials.where("[device_id+membership_id]").equals([device.id, result.membership_id]).delete();
+    await db.credentials.add(credential);
+    await db.memberships.update(result.membership_id, {
+      role: result.role, display_name: result.display_name, username: result.username,
+      permissions: result.permissions, pin_hash: "", pin_salt: null, rev: result.rev,
+    });
+    await db.device.update(device.id, { owner_setup: undefined });
+  });
+  return { credential, username: result.username ?? input.username };
 }
 
 export async function recoverOwner(db: ClintraDatabase, device: DeviceRegistration, input: {

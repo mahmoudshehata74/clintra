@@ -1,12 +1,16 @@
 import { getApiBaseUrl } from "../config/apiBaseUrl";
 import { normalizeEgyptianPhone } from "../domain/phone";
 import type { ClintraDatabase } from "./database";
+import { deviceKeyFor, identityClock } from "../auth/identityClient";
+import { requestProof } from "../auth/proof";
 import { getDeviceId } from "./deviceRegistration";
 import type { Location, Membership, Organization, Practitioner, User } from "./types";
 
 /** Matches POST /api/devices/register's response exactly (DeviceRegistrationController::register). */
 export interface RegisterDeviceResponseBody {
   identity_enforced_at?: string;
+  /** An enforced clinic whose owner has no account yet: which device creates it. */
+  owner_setup?: "this_device" | "first_device";
   token: string;
   device_id: string;
   org_id: string;
@@ -68,16 +72,27 @@ export async function registerDevice(
     return { ok: false, message: "رقم الموبايل غير صالح" };
   }
 
+  // The device key is made before the device exists and sent with a proof
+  // it signed over this exact body, so the server binds it in the
+  // registration itself: the token never works without it.
+  const deviceId = getDeviceId();
+  const deviceKey = await deviceKeyFor(db, deviceId);
+  const baseUrl = getApiBaseUrl();
+  const url = `${baseUrl}/devices/register`;
+  const requestBody = JSON.stringify({
+    phone: normalizedPhone.value,
+    activation_code: input.activationCode,
+    device_id: deviceId,
+    device_public_key: deviceKey.public_key,
+  });
+
   let response: Response;
   try {
-    response = await fetchImpl(`${getApiBaseUrl()}/devices/register`, {
+    const proof = await requestProof(deviceKey.private_key, "POST", url, requestBody, await identityClock(baseUrl));
+    response = await fetchImpl(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({
-        phone: normalizedPhone.value,
-        activation_code: input.activationCode,
-        device_id: getDeviceId(),
-      }),
+      headers: { "Content-Type": "application/json", Accept: "application/json", "X-Clintra-Device-Proof": proof },
+      body: requestBody,
     });
   } catch {
     return { ok: false, message: "تعذر الاتصال بالخادم — تأكد من الإنترنت وحاول مرة أخرى" };
@@ -111,7 +126,7 @@ export async function registerDevice(
 export async function bootstrapFromRegistration(db: ClintraDatabase, response: RegisterDeviceResponseBody): Promise<void> {
   await db.transaction(
     "rw",
-    [db.organizations, db.locations, db.practitioners, db.memberships, db.users, db.device],
+    [db.organizations, db.locations, db.practitioners, db.memberships, db.users, db.device, db.device_keys],
     async () => {
       await db.organizations.put(response.organization);
       await db.locations.bulkPut(response.locations);
@@ -141,7 +156,11 @@ export async function bootstrapFromRegistration(db: ClintraDatabase, response: R
         // Null only if a server predating number series answered; the
         // next pull or bootstrap then supplies it (sync/engine.ts).
         series: response.series ?? null,
+        ...(response.owner_setup ? { owner_setup: response.owner_setup } : {}),
       });
+      // Registration bound this device's key, if the device sent one: in
+      // the same transaction as the token, so neither exists without the other.
+      await db.device_keys.update(response.device_id, { bound: true });
     },
   );
 }

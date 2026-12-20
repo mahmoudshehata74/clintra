@@ -44,7 +44,8 @@ export async function signProof(privateKey: CryptoKey, message: string): Promise
 export async function requestProof(
   privateKey: CryptoKey, method: string, url: string, body: string, unixMs: number, credentialId?: string,
 ): Promise<string> {
-  const { pathname, search } = new URL(url, location.href);
+  // Only the path and query are signed; a relative URL needs some base to parse.
+  const { pathname, search } = new URL(url, globalThis.location?.href ?? "http://localhost");
   const nonce = base64url(crypto.getRandomValues(new Uint8Array(16)));
   const signature = await signProof(privateKey, await requestMessage(method, pathname + search, unixMs, nonce, body));
   return ["v1", ...(credentialId ? [credentialId] : []), unixMs, nonce, signature].join(".");

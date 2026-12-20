@@ -718,8 +718,11 @@ with `identity_enforced_at` set, the owner's ten permissions and no PIN.
 Every device binds its key at registration: `POST /api/devices/register`
 takes `device_public_key` with a device proof signed by it, and
 `register_device` stores it in the registration's transaction. An enforced
-clinic refuses a device without a key with 426 `app_update_required` (only
-after the code and phone matched; nothing is written). While the owner has
+clinic whose owner has no account yet (only a clinic enforced from
+provisioning) refuses a device without a key with 426 `app_update_required`
+(only after the code and phone matched; nothing is written). A clinic
+enforced by the rollout still takes an older app's keyless device, which
+binds its key at its first sign-in. While the owner has
 no account, registration answers `owner_setup`: `this_device` on the device
 that used the clinic's earliest device code, `first_device` on any other.
 The first device then calls `POST /api/auth/owner-setup` once

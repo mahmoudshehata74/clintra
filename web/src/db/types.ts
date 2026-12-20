@@ -676,6 +676,14 @@ export interface DeviceRegistration {
    * the first, which starts 14 Cairo days back. Added in database version 23.
    */
   audit_pull_cursor?: string | null;
+  /**
+   * An enforced clinic whose owner had no account when this device
+   * registered: "this_device" creates it ("إنشاء حسابك", auth/OwnerSetup.tsx),
+   * "first_device" waits for the clinic's first device (or owner recovery).
+   * Cleared once this device creates the account; absent otherwise. Not
+   * indexed, so no database version.
+   */
+  owner_setup?: "this_device" | "first_device";
 }
 
 export interface IdentityKeyPair {

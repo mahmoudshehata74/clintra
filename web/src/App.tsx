@@ -2,6 +2,7 @@ import { ensureContractReferenceData } from "./db/contractReferenceData";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import LockScreen from "./auth/LockScreen";
 import InitialOwnerPin from "./auth/InitialOwnerPin";
+import { OwnerSetup, OwnerSetupElsewhere } from "./auth/OwnerSetup";
 import OrganizationSuspensionNotice from "./components/OrganizationSuspensionNotice";
 import CodeNoticeBanner from "./components/CodeNoticeBanner";
 import SupportSessionBanner from "./components/SupportSessionBanner";
@@ -17,6 +18,7 @@ import {
   clearActiveSession,
   getActiveMembershipId,
   getLastActiveMembershipId,
+  setActiveMembershipId,
   subscribeSession,
 } from "./auth/session";
 import { useActingMembership, useGuardedActingMembership } from "./auth/useActingMembership";
@@ -26,7 +28,7 @@ import { restoreAppearance } from "./components/appearance";
 import InstallBanner from "./components/InstallBanner";
 import { db } from "./db/database";
 import { useLiveQuery } from "./db/useLiveQuery";
-import { deviceReadiness } from "./db/deviceRegistration";
+import { deviceReadiness, ensureDeviceRegistration } from "./db/deviceRegistration";
 import { isDeviceRegistered } from "./db/registration";
 import { isDemoModeRequested } from "./domain/appMode";
 import { Role } from "./domain/role";
@@ -229,9 +231,24 @@ export default function App() {
     const device = (await db.device.toArray()).find((row) => row.token);
     const owner = device?.membership_id && device.series === 1 && !device.support
       ? await db.memberships.get(device.membership_id) : undefined;
-    const initialOwnerPin = owner?.role === "owner" && owner.pin_hash === null && owner.pin_salt === null ? owner : undefined;
-    return { device, initialOwnerPin };
+    // An enforced clinic's owner chooses a PIN with their account (OwnerSetup), never here.
+    const initialOwnerPin = !device?.identity_enforced_at && owner?.role === "owner" && owner.pin_hash === null && owner.pin_salt === null
+      ? owner : undefined;
+    const deviceOwner = device?.identity_enforced_at && device.owner_setup && device.membership_id
+      ? await db.memberships.get(device.membership_id) : undefined;
+    const ownerSetup = deviceOwner?.role === "owner" && deviceOwner.username == null ? device?.owner_setup : undefined;
+    return { device, initialOwnerPin, ownerSetup };
   }, [bootStatus, supportError]);
+  // Kept while this device is inside the owner's flow (the confirmation, a
+  // recovery under way), after the account already exists locally.
+  const [ownerFlowHeld, setOwnerFlowHeld] = useState<"this_device" | "first_device">();
+  // The day screen is what normally readies the device for sync; behind an
+  // owner screen it is not mounted, and a waiting device must still pull to
+  // learn that the owner's account exists.
+  const ownerSetupPending = identityState?.ownerSetup;
+  useEffect(() => {
+    if (ownerSetupPending) void ensureDeviceRegistration(db);
+  }, [ownerSetupPending]);
   const identityDevice = identityState?.device;
   useEffect(() => { setCodeNoticeDevice(identityDevice?.id ?? null); }, [identityDevice?.id]);
   const enforced = Boolean(identityDevice?.identity_enforced_at);
@@ -276,6 +293,17 @@ export default function App() {
 
   // The demo day screen seeds the tokenless clinic on first render.
   if (!identityState && !isDemoModeRequested()) return null;
+  const ownerSetup = identityState?.ownerSetup ?? ownerFlowHeld;
+  if (ownerSetup && identityDevice) {
+    const hold = (held: boolean) => setOwnerFlowHeld(held ? ownerSetup : undefined);
+    const done = (membershipId?: string) => {
+      setOwnerFlowHeld(undefined);
+      if (membershipId) setActiveMembershipId(membershipId);
+    };
+    return ownerSetup === "this_device"
+      ? <OwnerSetup device={identityDevice} hold={hold} onDone={done} />
+      : <OwnerSetupElsewhere device={identityDevice} hold={hold} onDone={done} />;
+  }
   if (identityState?.initialOwnerPin && identityDevice) {
     return <InitialOwnerPin device={identityDevice} owner={identityState.initialOwnerPin} />;
   }
