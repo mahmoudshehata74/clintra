@@ -1,7 +1,7 @@
 <?php
 
+use App\Support\Migrations\FunctionDefinitionPatch;
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Support\Facades\DB;
 
 /**
  * auth_identity_rollout: a week past the automatic deadline (30 days after
@@ -32,14 +32,6 @@ return new class extends Migration
     /** Replaces each text exactly once in the function's definition and re-creates it (owner and grants are kept). */
     private function patch(string $signature, array $changes): void
     {
-        $definition = DB::selectOne('SELECT pg_get_functiondef(?::regprocedure) AS body', [$signature])->body;
-        foreach ($changes as $before => $after) {
-            $count = 0;
-            $definition = str_replace($before, $after, $definition, $count);
-            if ($count !== 1) {
-                throw new RuntimeException("{$signature}: expected text found {$count} times, not once: ".strtok($before, "\n"));
-            }
-        }
-        DB::unprepared($definition);
+        FunctionDefinitionPatch::run($signature, $changes);
     }
 };
