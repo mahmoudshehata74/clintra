@@ -55,8 +55,12 @@ final class TenantMatrix
         'visit_form_data.visit_id', 'visit_form_revisions.visit_form_data_id', 'member_credentials.device_id',
     ];
 
-    /** Tables whose key is an identity column (never assignable): an update touches this column instead. */
-    private const TOUCH = ['login_attempts' => 'username'];
+    /**
+     * Tables whose key clintra_app may not assign (an identity column, or a
+     * column outside its UPDATE grant): an update touches this column
+     * instead, so the probe reaches the row level security policy.
+     */
+    private const TOUCH = ['login_attempts' => 'username', 'memberships' => 'display_name', 'practitioners' => 'full_name'];
 
     /** @var array<string, array<string, array{0: string, 1: bool}>> */
     private array $fks;

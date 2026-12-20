@@ -396,13 +396,16 @@ class SyncOpApplier
             return $attributes;
         }
 
-        $fixed = DB::select(
-            "SELECT c.name, format_type(a.atttypid, a.atttypmod) AS type
+        // By attribute number, so only the table's own columns are checked: a
+        // payload key the table lacks never reaches has_column_privilege (it
+        // would raise and abort the push's transaction). In a savepoint all the same.
+        $fixed = DB::transaction(fn () => DB::select(
+            "SELECT a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type
              FROM jsonb_array_elements_text(?::jsonb) AS c(name)
              JOIN pg_attribute a ON a.attrelid = ?::regclass AND a.attname = c.name AND a.attnum > 0 AND NOT a.attisdropped
-             WHERE NOT has_column_privilege(?::regclass, c.name, 'UPDATE')",
-            [json_encode(array_keys($attributes), JSON_THROW_ON_ERROR), $table, $table],
-        );
+             WHERE NOT has_column_privilege(a.attrelid, a.attnum, 'UPDATE')",
+            [json_encode(array_keys($attributes), JSON_THROW_ON_ERROR), $table],
+        ));
         if ($fixed === []) {
             return $attributes;
         }
@@ -849,26 +852,6 @@ class SyncOpApplier
     }
 
     /**
-     * Invoice item editing (docs/schema.md's "Invoice item editing"): what an
-     * invoice bills changes only while it has no payment.
-     *
-     * - An invoice_items create, update or delete is refused as
-     *   `invoice_has_payment` when its invoice has a payment — the invoice
-     *   the payload names and, for an update or delete, the one the row has
-     *   now.
-     * - An invoices update that changes `total` is refused the same way. A
-     *   payment's own update of the invoice (paid and status, db/payments.ts)
-     *   leaves the total as it is and goes through.
-     *
-     * Payments are read through their own policy, so another organization's
-     * invoice never reads as paid: an op naming one is left to the write
-     * itself, which RLS refuses. The push request holds the organization's
-     * sync lock (SyncSeqLock), so no payment of this organization commits
-     * between this check and the write.
-     *
-     * @return array{op_id: string, status: string, reason: string}|null null means the op is not affected by the rule.
-     */
-    /**
      * A payment's amount is above zero, and it is recorded at its invoice's
      * branch (payments reference invoices by id and location_id). Refused
      * here by name; the database constraints would otherwise end each as an
@@ -900,6 +883,26 @@ class SyncOpApplier
         return null;
     }
 
+    /**
+     * Invoice item editing (docs/schema.md's "Invoice item editing"): what an
+     * invoice bills changes only while it has no payment.
+     *
+     * - An invoice_items create, update or delete is refused as
+     *   `invoice_has_payment` when its invoice has a payment — the invoice
+     *   the payload names and, for an update or delete, the one the row has
+     *   now.
+     * - An invoices update that changes `total` is refused the same way. A
+     *   payment's own update of the invoice (paid and status, db/payments.ts)
+     *   leaves the total as it is and goes through.
+     *
+     * Payments are read through their own policy, so another organization's
+     * invoice never reads as paid: an op naming one is left to the write
+     * itself, which RLS refuses. The push request holds the organization's
+     * sync lock (SyncSeqLock), so no payment of this organization commits
+     * between this check and the write.
+     *
+     * @return array{op_id: string, status: string, reason: string}|null null means the op is not affected by the rule.
+     */
     private function applyInvoicePaymentRule(array $op, string $table): ?array
     {
         $payload = $op['payload'] ?? [];

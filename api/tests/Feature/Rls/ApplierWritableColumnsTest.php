@@ -94,3 +94,18 @@ test('a fixed column carrying its stored value in another spelling is not a chan
     $this->fx()->table('audit_log')->where('entity_id', $row['id'])->delete();
     $this->fx()->table('sync_ledger')->where('op_id', $op['op_id'])->delete();
 });
+
+test('an update naming a column the table does not have fails alone; the rest of its push is written', function () {
+    ['credential' => $credential, 'row' => $row] = writableMemberFixture();
+    $stray = memberUpdateOp($row, ['display_name' => 'لن يُكتب', 'nickname' => 'x']);
+    $next = patientOp($credential['orgId']);
+
+    $results = pushOps($credential['token'], [$stray, $next])->assertOk()->json('results');
+
+    expect([$results[0]['status'], $results[1]['status']])->toBe(['failed', 'accepted']);
+    expect($this->fx()->table('patients')->where('id', $next['entity_id'])->exists())->toBeTrue();
+    expect($this->fx()->table('memberships')->where('id', $row['id'])->value('display_name'))->toBe('سارة');
+    $this->fx()->table('audit_log')->where('entity_id', $next['entity_id'])->delete();
+    $this->fx()->table('sync_ledger')->where('op_id', $next['op_id'])->delete();
+    $this->fx()->table('patients')->where('id', $next['entity_id'])->delete();
+});
