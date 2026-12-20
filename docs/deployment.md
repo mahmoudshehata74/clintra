@@ -115,7 +115,8 @@ owner signs in on it with that username and password. Until the first
 device has created the account, any other device says the owner is still
 setting it up from the first device.
 
-If the first device is lost or cleared before the account exists, mint
+If the first device is lost or cleared before the account exists, register
+a replacement device with a new device code (above), then mint
 an owner-recovery code
 (`php artisan clintra:mint-activation-code ORG_ID LOCATION_ID --purpose=owner-recovery`,
 valid 24 hours) and the owner uses "استرداد حساب مالك العيادة" on another

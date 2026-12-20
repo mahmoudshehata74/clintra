@@ -167,10 +167,10 @@ test('a phone another clinic already uses gets a new user of the new clinic, eac
     cleanupProvisioned($orgB);
 });
 
-test('audit rows exist for every created row, attributed to the new owner membership', function () {
+test('audit rows exist for every created row, attributed to the new owner membership', function (?string $legacyPin) {
     $org = provisionViaCommand(
         'عيادة الاختبار ج', 'فرع ج', 'عنوان ج', '01001234570',
-        'د. اختبار ج', '01000000003',
+        'د. اختبار ج', '01000000003', $legacyPin,
     );
 
     $auditRows = $this->fx()->table('audit_log')->where('org_id', $org['org'])->orderBy('seq')->get();
@@ -205,4 +205,4 @@ test('audit rows exist for every created row, attributed to the new owner member
 
     cleanupProvisioned($org);
     $this->fx()->table('users')->where('id', $org['user'])->delete();
-});
+})->with(['enforced' => [null], 'legacy, the mode that stores a PIN' => ['2468']]);

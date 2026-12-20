@@ -899,11 +899,11 @@ on the identity design for "owner only" to be proven rather than claimed
     `platform.admin_log_cli`, with `admin_user_id` null and the host user in
     `detail`.
 11. **Provisioning from the panel?** The identity design is implemented.
-    The panel provisions an active owner membership with both PIN columns
-    null. The owner sets a four-digit PIN online on the first activated device,
-    then creates their account where identity enforcement applies. Panel
-    admins never handle the owner's PIN or password. The CLI remains a
-    break-glass path that asks for a PIN.
+    The panel provisions a clinic with identity enforced and an active owner
+    membership with both PIN columns null. The owner creates their account
+    (username, password, four-digit PIN) online on the first activated device.
+    Panel admins never handle the owner's PIN or password. The CLI remains a
+    break-glass path that provisions the same way (`--legacy` asks for a PIN).
 12. **What business data may the panel show besides the figures?**
     Recommended: the clinic's and its locations' names, and its doctors'
     names, titles and syndicate numbers. The owner's contact details stay in
@@ -950,9 +950,9 @@ questions 3 and 9:
    two-factor sign-in stays mandatory for every admin.
 10. The CLI commands write the admin log through `platform.admin_log_cli`,
     with `admin_user_id` null and the host user in `detail`.
-11. The panel provisions new clinics after the identity design. The owner
-    sets their own PIN on the first device and their account in the identity
-    flow; the CLI remains available for break-glass provisioning.
+11. The panel provisions new clinics with identity enforced. The owner
+    creates their account, PIN included, on the first device; the CLI remains
+    available for break-glass provisioning.
 12. The panel shows the figures, the clinic's and its locations' names, and
     its doctors' names, titles and syndicate numbers. It shows no owner contact
     details and nothing patient-related.
@@ -1215,10 +1215,11 @@ one `org.provision` row with session IP and user agent on success or refusal.
 The panel collects clinic specialty, branch and first doctor details, and owner
 name and E.164 phone. It generates and displays the first device activation
 code once. The owner PIN columns start null; the panel never accepts or returns
-PIN material. On the first device the owner must set a four-digit PIN online
-before entering the app, then creates their account where identity is enforced.
-Another device shows the pending-owner-PIN message until it pulls the new PIN.
-The CLI still asks for a PIN as a break-glass path.
+PIN material. The clinic starts with identity enforced: on the first device the
+owner creates their account (username, password, four-digit PIN) online before
+entering the app. Another device says the owner is still setting up from the
+first device until it pulls the account, then offers sign-in. The CLI provisions
+the same way as a break-glass path; `clintra:provision --legacy` asks for a PIN.
 
 `platform.admin_set_practitioner_active` verifies the same step-up and delegates
 to `set_practitioner_active`. Deactivation refuses the last active doctor and a

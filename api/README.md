@@ -263,9 +263,11 @@ curl http://localhost:8000/api/health
 php artisan clintra:provision
 ```
 
-Prompts for org/location/doctor details and a PIN, then prints the created
-ids and a one-time activation code — write it down, it is never shown
-again. A device activates against it via `POST /api/devices/register`
+Prompts for org/location/doctor details, then prints the created ids and a
+one-time activation code — write it down, it is never shown again. The clinic
+starts with identity enforced: the owner creates their account (username,
+password, PIN) on the first device it activates. `--legacy` provisions the
+older way and also asks for the owner's PIN. A device activates against it via `POST /api/devices/register`
 (phone + activation code + a client-generated `device_id`), which returns
 a Sanctum token plus the org's locations/practitioners/memberships. See
 `docs/auth-plan.md`'s registration credential resolution and
