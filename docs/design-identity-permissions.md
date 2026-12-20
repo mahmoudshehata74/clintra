@@ -701,6 +701,7 @@ the audit sheet labels it "سجّل دخول على جهاز" (`auditVerb.ts`).
 | `POST /api/auth/login` | device token + device proof (proof optional until bound) | 3.2 |
 | `POST /api/auth/password` | + person proof of the request (`X-Clintra-Person-Proof`, the same message as 3.4 signed by the person key) | change own password (old or temporary password in the body) |
 | `POST /api/auth/owner-recovery` | none (code + phone are the credential); IP/code/org limits as registration | 3.7 |
+| `POST /api/auth/owner-setup` | device token + device proof; enforced clinic, its first key-bound device, owner without a password | `auth_set_first_owner_account`: the owner's username, password, PIN and this device's credential at once (6.6) |
 | `POST /api/staff/{id}/password-reset` | person proof + step-up password | `auth_reset_member_password` |
 | `DELETE /api/staff/credentials/{id}` | person proof + step-up password | `auth_revoke_credential` |
 | `GET /api/staff/credentials` | person proof, `staff.manage` | lists the organization's live credentials and devices (settings) |
@@ -709,6 +710,21 @@ the audit sheet labels it "سجّل دخول على جهاز" (`auditVerb.ts`).
 A request carrying a person proof runs with `app.membership_id` = that
 person for its whole transaction, so the functions above see the proven
 caller as `current_membership()`.
+
+### 6.6 Clinics enforced from provisioning
+
+`provision_organization` with `identity_enforced: true` creates the clinic
+with `identity_enforced_at` set, the owner's ten permissions and no PIN.
+Every device binds its key at registration: `POST /api/devices/register`
+takes `device_public_key` with a device proof signed by it, and
+`register_device` stores it in the registration's transaction. An enforced
+clinic refuses a device without a key with 426 `app_update_required` (only
+after the code and phone matched; nothing is written). While the owner has
+no account, registration answers `owner_setup`: `this_device` on the device
+that used the clinic's earliest device code, `first_device` on any other.
+The first device then calls `POST /api/auth/owner-setup` once
+(username, password, PIN, its credential); a lost first device is covered
+by owner recovery (3.7) from another registered device.
 
 ## 7. Migration of existing devices and data
 

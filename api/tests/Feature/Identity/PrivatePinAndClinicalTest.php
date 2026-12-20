@@ -10,9 +10,12 @@ test('enforced registration and sync omit PIN secrets while the persons own logi
     $deviceId = (string) Str::uuid();
     $code = 'CLT-7F3K-9QRT-4XWM-2BCD';
     $this->makeActivationCode($org['orgId'], $org['locationId'], $code);
-    $register = $this->postJson('/api/devices/register', [
-        'activation_code' => $code, 'phone' => $org['ownerPhone'], 'device_id' => $deviceId,
-    ])->assertOk();
+    // The device binds its key at registration, as an enforced clinic requires.
+    $key = TestKey::make();
+    $body = ['activation_code' => $code, 'phone' => $org['ownerPhone'], 'device_id' => $deviceId, 'device_public_key' => $key->jwk];
+    $register = $this->withHeaders(['X-Clintra-Device-Proof' => IdentityHarness::deviceProof($key, 'POST', '/api/devices/register', json_encode($body))])
+        ->postJson('/api/devices/register', $body)->assertOk();
+    $this->flushHeaders();
     $this->track('device', $deviceId);
     $this->cleanupFirst(fn () => $this->fx()->table('personal_access_tokens')->where('tokenable_id', $deviceId)->delete());
     $members = $register->json('memberships');
@@ -28,7 +31,6 @@ test('enforced registration and sync omit PIN secrets while the persons own logi
     expect(array_key_exists('pin_hash', $member))->toBe(! $enforced);
     expect(array_key_exists('pin_salt', $member))->toBe(! $enforced);
 
-    $key = TestKey::make();
     $device = [...$org, 'token' => $register->json('token'), 'deviceKey' => $key, 'deviceId' => $deviceId];
     $login = IdentityHarness::send($device, 'POST', '/api/auth/login', [
         'username' => 'owner', 'password' => 'owner password 1', 'credential_id' => (string) Str::uuid(),

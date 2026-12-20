@@ -6,6 +6,7 @@ use App\Http\Controllers\DeviceRegistrationController;
 use App\Http\Controllers\DeploymentProbeController;
 use App\Http\Controllers\IdentityRolloutController;
 use App\Http\Controllers\InitialOwnerPinController;
+use App\Http\Controllers\OwnerSetupController;
 use App\Http\Controllers\StaffController;
 use App\Http\Controllers\StaffIdentityController;
 use App\Http\Controllers\SupportController;
@@ -60,6 +61,7 @@ Route::middleware(['membership', 'throttle:sync', 'person:enforced'])
 Route::middleware(['membership', 'throttle:auth', 'device.proof'])->group(function () {
     Route::post('/auth/login', [AuthController::class, 'login'])->name('identity.login');
     Route::post('/auth/owner-recovery', [AuthController::class, 'recoverOwner'])->name('identity.recovery');
+    Route::post('/auth/owner-setup', [OwnerSetupController::class, 'store']);
     Route::post('/auth/password', [AuthController::class, 'changePassword'])->middleware('person:required');
     Route::get('/auth/rollout', [IdentityRolloutController::class, 'show'])->middleware('person:required');
     Route::post('/auth/rollout/enable', [IdentityRolloutController::class, 'enable'])->middleware('person:required');

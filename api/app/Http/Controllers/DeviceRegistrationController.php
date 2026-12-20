@@ -6,6 +6,8 @@ use App\Http\Requests\RegisterDeviceRequest;
 use App\Models\Device;
 use App\Support\ActivationCode;
 use App\Support\EgyptianPhone;
+use App\Support\Identity\IdentityStrings;
+use App\Support\Identity\RequestProof;
 use App\Support\RateLimitKey;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -72,12 +74,24 @@ class DeviceRegistrationController extends Controller
         }
         RateLimiter::hit($globalKey, 60);
 
+        // The device's own key, when the app sends one, is bound in the
+        // registration's transaction. The request carries a device proof
+        // signed by that key, so the caller holds it.
+        $deviceId = $request->string('device_id')->toString();
+        $deviceKey = $request->input('device_public_key');
+        if ($deviceKey !== null && ! RequestProof::verifyDevice($request, $deviceId, $deviceKey)) {
+            RateLimiter::hit($ipKey, self::DECAY_SECONDS);
+
+            return $this->genericFailure();
+        }
+
         $payload = [
-            'device_id' => $request->string('device_id')->toString(),
+            'device_id' => $deviceId,
             'phone' => $phone,
             'code_hash' => $codeHash,
             'audit_device_id' => (string) Str::uuid(),
             'audit_code_used_id' => (string) Str::uuid(),
+            ...($deviceKey !== null ? ['device_public_key' => $deviceKey] : []),
         ];
 
         try {
@@ -89,6 +103,14 @@ class DeviceRegistrationController extends Controller
         } catch (QueryException $error) {
             if ($error->getCode() === 'CL403') {
                 return \App\Support\OrganizationSuspension::response();
+            }
+            // Right code and phone, but the clinic needs a device key this
+            // app did not send: an old cached app. Nothing was written.
+            if ($error->getCode() === 'CL426') {
+                return response()->json([
+                    'error' => 'app_update_required',
+                    'message' => IdentityStrings::get('appUpdateRequired'),
+                ], Response::HTTP_UPGRADE_REQUIRED);
             }
             RateLimiter::hit($ipKey, self::DECAY_SECONDS);
             RateLimiter::hit($codeKey, self::DECAY_SECONDS);
@@ -123,6 +145,7 @@ class DeviceRegistrationController extends Controller
             'memberships' => $result['memberships'],
             'users' => $result['users'],
             ...(isset($result['identity_enforced_at']) ? ['identity_enforced_at' => $result['identity_enforced_at']] : []),
+            ...(isset($result['owner_setup']) ? ['owner_setup' => $result['owner_setup']] : []),
         ]);
     }
 

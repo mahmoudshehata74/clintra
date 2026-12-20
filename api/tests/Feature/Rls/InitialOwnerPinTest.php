@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use App\Models\Device;
 use Tests\Support\IdentityHarness;
+use Tests\Support\TestKey;
 
 function initialPinPayload(array $changes = []): array
 {
@@ -200,9 +201,13 @@ test('enforced device registration distinguishes the pending owner PIN from reda
     $code = \App\Support\ActivationCode::generate();
     $this->makeActivationCode($org['orgId'], $org['locationId'], $code);
     $deviceId = (string) Str::uuid();
-    $registration = $this->postJson('/api/devices/register', [
-        'activation_code' => $code, 'phone' => $org['ownerPhone'], 'device_id' => $deviceId,
-    ])->assertOk();
+    // The device binds its key at registration, as an enforced clinic requires.
+    $key = TestKey::make();
+    $body = ['activation_code' => $code, 'phone' => $org['ownerPhone'], 'device_id' => $deviceId, 'device_public_key' => $key->jwk];
+    $registration = $this->withHeaders([
+        'X-Clintra-Device-Proof' => IdentityHarness::deviceProof($key, 'POST', '/api/devices/register', json_encode($body)),
+    ])->postJson('/api/devices/register', $body)->assertOk();
+    $this->flushHeaders();
     $this->track('device', $deviceId);
     $this->cleanupFirst(fn () => $this->fx()->table('personal_access_tokens')->where('tokenable_id', $deviceId)->delete());
     $members = collect($registration->json('memberships'))->keyBy('id');
