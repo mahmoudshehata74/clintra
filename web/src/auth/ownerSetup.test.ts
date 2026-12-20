@@ -3,7 +3,7 @@ import { ClintraDatabase } from "../db/database";
 import type { DeviceRegistration } from "../db/types";
 import { generateIdentityKey, IdentityRequestError, setupOwnerAccount, signIn } from "./identityClient";
 import text from "./identityStrings";
-import { verifyPin } from "./pinHash";
+import { generatePinSalt, hashPin, verifyPin } from "./pinHash";
 
 let db: ClintraDatabase;
 let device: DeviceRegistration;
@@ -27,6 +27,11 @@ afterEach(async () => {
   await db.delete();
 });
 
+function ownerInput(username: string) {
+  const pinSalt = generatePinSalt();
+  return { username, password: "a long owner password", pinHash: hashPin("2468", pinSalt), pinSalt };
+}
+
 function stubServer(answer: (body: Record<string, string>) => Response) {
   const calls: { url: string; init?: RequestInit }[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
@@ -45,7 +50,7 @@ describe("setupOwnerAccount", () => {
       credential_id: body.credential_id,
     }));
 
-    const result = await setupOwnerAccount(db, device, { username: "Dr.Sami", password: "a long owner password", pin: "2468" });
+    const result = await setupOwnerAccount(db, device, ownerInput("Dr.Sami"));
 
     const request = calls.find((call) => call.url.endsWith("/auth/owner-setup"));
     const sent = JSON.parse(String(request?.init?.body));
@@ -66,7 +71,7 @@ describe("setupOwnerAccount", () => {
   it("a refusal shows the server's message and stores nothing", async () => {
     stubServer(() => Response.json({ error: "owner_setup_unavailable", message: text.ownerSetupUnavailable }, { status: 403 }));
 
-    await expect(setupOwnerAccount(db, device, { username: "owner", password: "a long owner password", pin: "2468" }))
+    await expect(setupOwnerAccount(db, device, ownerInput("owner")))
       .rejects.toEqual(new IdentityRequestError(text.ownerSetupUnavailable));
 
     expect(await db.credentials.count()).toBe(0);
@@ -78,7 +83,7 @@ describe("setupOwnerAccount", () => {
     await db.device_keys.update("device-1", { bound: false });
     const calls = stubServer(() => Response.json({}));
 
-    await expect(setupOwnerAccount(db, device, { username: "owner", password: "a long owner password", pin: "2468" }))
+    await expect(setupOwnerAccount(db, device, ownerInput("owner")))
       .rejects.toBeInstanceOf(IdentityRequestError);
     expect(calls.filter((call) => call.url.endsWith("/auth/owner-setup"))).toHaveLength(0);
   });

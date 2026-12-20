@@ -7,6 +7,7 @@ import { db } from "../db/database";
 import type { DeviceRegistration } from "../db/types";
 import IdentityScreen from "./IdentityScreen";
 import { IdentityRequestError, setupOwnerAccount } from "./identityClient";
+import { generatePinSalt, hashPin } from "./pinHash";
 import PasswordInput from "./PasswordInput";
 
 function OwnerCard({ title, children }: { title: string; children: ReactNode }) {
@@ -52,7 +53,10 @@ export function OwnerSetup({ device, hold, onDone }: {
     setError(undefined);
     try {
       hold(true);
-      const result = await setupOwnerAccount(db, device, { username: field("username").trim(), password, pin });
+      const pinSalt = generatePinSalt();
+      const result = await setupOwnerAccount(db, device, {
+        username: field("username").trim(), password, pinHash: hashPin(pin, pinSalt), pinSalt,
+      });
       setCreated({ username: result.username, membershipId: result.credential.membership_id });
     } catch (problem) {
       hold(false);

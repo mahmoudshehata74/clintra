@@ -2,7 +2,6 @@ import text from "./identityStrings";
 import { getApiBaseUrl } from "../config/apiBaseUrl";
 import type { ClintraDatabase } from "../db/database";
 import type { DeviceRegistration, IdentityKeyPair, Membership, PersonCredential } from "../db/types";
-import { generatePinSalt, hashPin } from "./pinHash";
 import { requestProof } from "./proof";
 
 export class IdentityRequestError extends Error {}
@@ -124,7 +123,9 @@ export async function signIn(db: ClintraDatabase, device: DeviceRegistration, us
 export interface OwnerSetupInput {
   username: string;
   password: string;
-  pin: string;
+  /** The PIN as auth/pinHash.ts hashes it; the PIN itself never leaves the device. */
+  pinHash: string;
+  pinSalt: string;
 }
 
 /**
@@ -141,8 +142,7 @@ export async function setupOwnerAccount(
   if (!deviceKey.bound) throw new IdentityRequestError(text.signInFirst);
   const keys = await generateIdentityKey();
   const id = crypto.randomUUID();
-  const pinSalt = generatePinSalt();
-  const pinHash = hashPin(input.pin, pinSalt);
+  const { pinHash, pinSalt } = input;
   const result = await identityRequest<Login>(device, deviceKey.private_key, "/auth/owner-setup", {
     username: input.username, password: input.password, pin_hash: pinHash, pin_salt: pinSalt,
     credential_id: id, credential_public_key: keys.public_key,
