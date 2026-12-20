@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests;
 
+use App\Support\Identity\Es256;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -30,6 +32,12 @@ class RegisterDeviceRequest extends FormRequest
                 'regex:/^CLT-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}(-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}){3}$/',
             ],
             'device_id' => ['required', 'uuid'],
+            // The device's own P-256 key; an enforced clinic requires it.
+            'device_public_key' => ['nullable', 'array', function (string $attribute, mixed $value, Closure $fail) {
+                if (! Es256::isPublicJwk($value)) {
+                    $fail('مفتاح الجهاز غير صالح');
+                }
+            }],
         ];
     }
 }

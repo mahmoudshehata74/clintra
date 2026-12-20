@@ -116,7 +116,7 @@ dataset('enforced token routes', [
     ['GET', '/api/audit/pull'], ['POST', '/api/audit/push'], ['POST', '/api/staff'],
     ['PUT', '/api/staff/00000000-0000-4000-8000-000000000001/practitioner'],
     ['POST', '/api/support/codes'], ['POST', '/api/support/devices/00000000-0000-4000-8000-000000000001/end'],
-    ['POST', '/api/auth/initial-pin'], ['POST', '/api/auth/login'], ['POST', '/api/auth/owner-recovery'],
+    ['POST', '/api/auth/initial-pin'], ['POST', '/api/auth/login'], ['POST', '/api/auth/owner-recovery'], ['POST', '/api/auth/owner-setup'],
     ['POST', '/api/auth/password'], ['GET', '/api/auth/rollout'], ['POST', '/api/auth/rollout/enable'],
     ['GET', '/api/staff/credentials'], ['POST', '/api/staff/00000000-0000-4000-8000-000000000001'],
     ['POST', '/api/staff/00000000-0000-4000-8000-000000000001/password-reset'],
