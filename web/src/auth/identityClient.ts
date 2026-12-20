@@ -4,7 +4,15 @@ import type { ClintraDatabase } from "../db/database";
 import type { DeviceRegistration, IdentityKeyPair, Membership, PersonCredential } from "../db/types";
 import { requestProof } from "./proof";
 
-export class IdentityRequestError extends Error {}
+export class IdentityRequestError extends Error {
+  /** The server's error code (`error` in the body), when it sent one. */
+  readonly code?: string;
+
+  constructor(message: string, code?: string) {
+    super(message);
+    this.code = code;
+  }
+}
 
 export async function generateIdentityKey(): Promise<IdentityKeyPair> {
   const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
@@ -55,8 +63,8 @@ async function identityRequest<T>(
   }
   const response = await fetch(url, { method, body, headers });
   if (!response.ok) {
-    const data = await response.json().catch(() => null) as { message?: string } | null;
-    throw new IdentityRequestError(data?.message ?? text.requestFailed);
+    const data = await response.json().catch(() => null) as { message?: string; error?: string } | null;
+    throw new IdentityRequestError(data?.message ?? text.requestFailed, data?.error);
   }
   return response.json();
 }
@@ -143,10 +151,20 @@ export async function setupOwnerAccount(
   const keys = await generateIdentityKey();
   const id = crypto.randomUUID();
   const { pinHash, pinSalt } = input;
-  const result = await identityRequest<Login>(device, deviceKey.private_key, "/auth/owner-setup", {
-    username: input.username, password: input.password, pin_hash: pinHash, pin_salt: pinSalt,
-    credential_id: id, credential_public_key: keys.public_key,
-  });
+  let result: Login;
+  try {
+    result = await identityRequest<Login>(device, deviceKey.private_key, "/auth/owner-setup", {
+      username: input.username, password: input.password, pin_hash: pinHash, pin_salt: pinSalt,
+      credential_id: id, credential_public_key: keys.public_key,
+    });
+  } catch (problem) {
+    // The server takes setup only from the device that used the clinic's
+    // earliest device code; this one waits for it (or recovers) instead.
+    if (problem instanceof IdentityRequestError && problem.code === "owner_setup_unavailable") {
+      await db.device.update(device.id, { owner_setup: "first_device" });
+    }
+    throw problem;
+  }
   const credential: PersonCredential = {
     id, ...keys, device_id: device.id, membership_id: result.membership_id,
     must_change_password: false, pin_hash: pinHash, pin_salt: pinSalt,

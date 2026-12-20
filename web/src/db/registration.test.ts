@@ -55,6 +55,11 @@ function makeSuccessBody(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** Answers like the real endpoint: with the device id the request carried. */
+function echoingSuccess(init?: RequestInit): Response {
+  return jsonResponse(200, makeSuccessBody({ device_id: JSON.parse(String(init?.body)).device_id }));
+}
+
 describe("registerDevice", () => {
   it("on success, stores the token on the device row and writes every bootstrap row", async () => {
     const body = makeSuccessBody();
@@ -111,7 +116,7 @@ describe("registerDevice", () => {
 
   it("sends this device's key with a proof it signed over the exact body, and marks the key bound once registered", async () => {
     const fetchImpl = vi.fn<typeof fetch>();
-    fetchImpl.mockImplementation(async () => jsonResponse(200, makeSuccessBody()));
+    fetchImpl.mockImplementation(async (_url, init) => echoingSuccess(init));
 
     await registerDevice(db, { phone: "01001234567", activationCode: "CLT-7F3K-9QRT-4XWM-2BCD" }, fetchImpl);
 
@@ -133,7 +138,7 @@ describe("registerDevice", () => {
   it("keeps the same key for a retry after a failure, unbound until a registration succeeds", async () => {
     const fetchImpl = vi.fn<typeof fetch>();
     fetchImpl.mockImplementationOnce(async () => jsonResponse(401, { error: "registration_failed", message: "فشل التفعيل" }));
-    fetchImpl.mockImplementationOnce(async () => jsonResponse(200, makeSuccessBody()));
+    fetchImpl.mockImplementationOnce(async (_url, init) => echoingSuccess(init));
 
     await registerDevice(db, { phone: "01001234567", activationCode: "CLT-7F3K-9QRT-4XWM-2BCD" }, fetchImpl);
     const first = JSON.parse(fetchImpl.mock.calls[0][1]?.body as string);

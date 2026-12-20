@@ -125,6 +125,26 @@ test("a refused setup keeps the screen with the server's message", async ({ page
   await expect(dialog).toBeVisible();
 });
 
+test("a device the server does not take setup from moves to waiting, with recovery, instead of retrying forever", async ({ page }) => {
+  await enforcedClinic(page, "this_device");
+  await page.route("**/api/auth/owner-setup", (route) => route.fulfill({ status: 403, json: {
+    error: "owner_setup_unavailable", message: text.ownerSetupUnavailable,
+  } }));
+
+  const dialog = ownerDialog(page);
+  await dialog.getByLabel(text.username).fill("owner");
+  await dialog.getByLabel(text.password, { exact: true }).fill(password);
+  await dialog.getByLabel(text.confirmPassword).fill(password);
+  await dialog.getByLabel(text.pin, { exact: true }).fill("2468");
+  await dialog.getByLabel(text.confirmPin).fill("2468");
+  await dialog.getByRole("button", { name: text.save }).click();
+
+  await expect(dialog.getByRole("status")).toHaveText(text.ownerSetupElsewhere);
+  await expect(dialog.getByRole("button", { name: text.recovery })).toBeVisible();
+  await page.reload();
+  await expect(dialog.getByRole("status")).toHaveText(text.ownerSetupElsewhere);
+});
+
 test("another device waits for the first one instead of a PIN screen, and offers sign-in once the account exists", async ({ page }) => {
   const { server } = await enforcedClinic(page, "first_device");
 

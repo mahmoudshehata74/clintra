@@ -109,7 +109,6 @@ export async function registerDevice(
 
   const body = (await response.json()) as RegisterDeviceResponseBody;
   await bootstrapFromRegistration(db, body);
-  await db.device_keys.update(deviceId, { bound: true });
   return { ok: true, locations: body.locations, locationId: body.location_id };
 }
 
@@ -127,7 +126,7 @@ export async function registerDevice(
 export async function bootstrapFromRegistration(db: ClintraDatabase, response: RegisterDeviceResponseBody): Promise<void> {
   await db.transaction(
     "rw",
-    [db.organizations, db.locations, db.practitioners, db.memberships, db.users, db.device],
+    [db.organizations, db.locations, db.practitioners, db.memberships, db.users, db.device, db.device_keys],
     async () => {
       await db.organizations.put(response.organization);
       await db.locations.bulkPut(response.locations);
@@ -159,6 +158,9 @@ export async function bootstrapFromRegistration(db: ClintraDatabase, response: R
         series: response.series ?? null,
         ...(response.owner_setup ? { owner_setup: response.owner_setup } : {}),
       });
+      // Registration bound this device's key, if the device sent one: in
+      // the same transaction as the token, so neither exists without the other.
+      await db.device_keys.update(response.device_id, { bound: true });
     },
   );
 }

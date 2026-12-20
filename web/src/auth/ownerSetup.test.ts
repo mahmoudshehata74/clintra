@@ -69,14 +69,23 @@ describe("setupOwnerAccount", () => {
   });
 
   it("a refusal shows the server's message and stores nothing", async () => {
-    stubServer(() => Response.json({ error: "owner_setup_unavailable", message: text.ownerSetupUnavailable }, { status: 403 }));
+    stubServer(() => Response.json({ error: "username_taken", message: text.usernameTaken }, { status: 409 }));
 
     await expect(setupOwnerAccount(db, device, ownerInput("owner")))
-      .rejects.toEqual(new IdentityRequestError(text.ownerSetupUnavailable));
+      .rejects.toEqual(new IdentityRequestError(text.usernameTaken, "username_taken"));
 
     expect(await db.credentials.count()).toBe(0);
     expect(await db.memberships.get("owner-1")).toMatchObject({ username: null, pin_hash: null });
     expect((await db.device.get("device-1"))?.owner_setup).toBe("this_device");
+  });
+
+  it("a device the server does not count as the first one moves to waiting for it", async () => {
+    stubServer(() => Response.json({ error: "owner_setup_unavailable", message: text.ownerSetupUnavailable }, { status: 403 }));
+
+    await expect(setupOwnerAccount(db, device, ownerInput("owner"))).rejects.toBeInstanceOf(IdentityRequestError);
+
+    expect((await db.device.get("device-1"))?.owner_setup).toBe("first_device");
+    expect(await db.credentials.count()).toBe(0);
   });
 
   it("a device whose key was never bound does not try", async () => {
