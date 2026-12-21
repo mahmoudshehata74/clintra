@@ -432,3 +432,73 @@ test('B5 expired approval returns its mapped refusal to the second admin', funct
         panelFixtureCommand('retire', $second['id']);
     }
 });
+
+test('an action on a device, doctor or code approval of another clinic is refused from this clinic\'s page', function () {
+    panelFixtureCommand('b5', $this->fixture['id']);
+    $foreign = panelFixtureCommand('create');
+    try {
+        $foreignIds = panelFixtureCommand('b5', $foreign['id']);
+        $platform = app(\App\Support\Platform::class);
+        $foreignDoctor = $platform->orgDetail($foreign['session'], $foreignIds['org'])['org']['practitioners'][0]['id'];
+        $as = fn () => $this->withSession(['platform_session_id' => $this->fixture['session']]);
+        $org = $this->fixture['org'];
+
+        $as()->post('/clinics/'.$org.'/devices/'.$foreignIds['device'].'/revoke', ['otp' => panelOtp($this->fixture)])->assertNotFound();
+        $as()->post('/clinics/'.$org.'/practitioners/'.$foreignDoctor.'/state', ['otp' => panelOtp($this->fixture), 'active' => '0'])->assertNotFound();
+        $approval = (string) Str::uuid();
+        $as()->post('/clinics/'.$org.'/codes/'.$approval.'/approve', ['otp' => panelOtp($this->fixture)])->assertNotFound();
+        // Both refusals are in the admin log, with their targets.
+        $refused = collect($platform->logs($this->fixture['session'], ['action' => 'device.revoke'])['rows'] ?? [])
+            ->merge($platform->logs($this->fixture['session'], ['action' => 'code.mint_approve'])['rows'] ?? [])
+            ->where('succeeded', false)->pluck('target_id')->all();
+        expect($refused)->toContain($foreignIds['device'])->toContain($approval);
+
+        $devices = $platform->orgDevices($foreign['session'], $foreignIds['org'])['devices'];
+        $foreignDevice = collect($devices)->firstWhere('id', $foreignIds['device']);
+        expect($foreignDevice)->not->toBeNull();
+        expect($foreignDevice['revoked_at'] ?? null)->toBeNull();
+        expect(collect($platform->orgDetail($foreign['session'], $foreignIds['org'])['org']['practitioners'])->firstWhere('id', $foreignDoctor)['is_active'])->toBeTrue();
+        // The one-time code was never spent on a refused request: the same code still works.
+        $as()->post('/clinics/'.$org.'/devices/'.panelFixtureCommand('b5', $this->fixture['id'])['device'].'/revoke', ['otp' => panelOtp($this->fixture)])
+            ->assertRedirect('/panel/clinic/'.$org);
+    } finally {
+        panelFixtureCommand('retire', $foreign['id']);
+    }
+});
+
+test('a sign-in recovery code is not a step-up code: the clinic stays as it was', function () {
+    clinicState(['otp' => $this->fixture['recovery'], 'disabled' => '1', 'reason' => 'محاولة'])->assertRedirect();
+
+    expect(panelFixtureCommand('org-state', $this->fixture['id']))->toBe(['disabled_at' => null, 'disabled_reason' => null]);
+});
+
+test('a hostile clinic or branch name is shown as text everywhere the panel renders it', function () {
+    $name = '<img src=x onerror="document.title=1"><script>document.title=2</script>';
+    panelFixtureCommand('clinic', $this->fixture['id'], json_encode(['name' => $name, 'location' => $name]));
+
+    foreach (['/panel/clinics', '/panel/clinic/'.$this->fixture['org']] as $path) {
+        $html = clinicPage($path)->assertOk()->getContent();
+        expect($html)->not->toContain('<img src=x')->not->toContain('<script>document.title')
+            ->toContain(e($name));
+    }
+});
+
+test('a minted code is shown once and kept nowhere: not in the session, the log or a later page', function () {
+    \Illuminate\Support\Facades\Log::spy();
+    $response = $this->withSession(['platform_session_id' => $this->fixture['session']])->post('/clinics', [
+        'otp' => panelOtp($this->fixture), 'org_name' => 'عيادة الكود', 'org_specialty' => 'general',
+        'location_name' => 'الفرع', 'location_address' => 'العنوان', 'location_phone' => '+2011'.sprintf('%08d', random_int(0, 99999999)),
+        'practitioner_full_name' => 'د. كود', 'practitioner_title' => 'طبيب', 'practitioner_syndicate_number' => '',
+        'owner_name' => 'صاحب الكود', 'owner_phone' => '+2010'.sprintf('%08d', random_int(0, 99999999)),
+    ])->assertOk();
+    $code = trim(logPresentationDocument($response)->query('//*[@data-minted-code]')->item(0)->textContent);
+
+    expect(json_encode(session()->all()))->not->toContain($code);
+    foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'] as $level) {
+        \Illuminate\Support\Facades\Log::shouldNotHaveReceived($level, [\Mockery::on(fn ($message) => str_contains((string) $message, $code)), \Mockery::any()]);
+        \Illuminate\Support\Facades\Log::shouldNotHaveReceived($level, [\Mockery::on(fn ($message) => str_contains((string) $message, $code))]);
+    }
+    foreach (['/panel/clinics', '/panel/admin-log'] as $path) {
+        clinicPage($path)->assertOk()->assertDontSee($code);
+    }
+});

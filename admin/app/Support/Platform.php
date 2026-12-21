@@ -50,11 +50,11 @@ final class Platform
         return $this->call('admin_change_password', [$payload]);
     }
 
-    public function refusal(?string $session, string $action, string $reason): array
+    public function refusal(?string $session, string $action, string $reason, ?string $target = null): array
     {
         return $this->call('admin_log_refusal', [[
             'session_id' => $session ?? (string) Str::uuid(), 'action' => $action,
-            'reason' => $reason, 'log_id' => (string) Str::uuid(), 'target_id' => null,
+            'reason' => $reason, 'log_id' => (string) Str::uuid(), 'target_id' => $target,
         ]]);
     }
 

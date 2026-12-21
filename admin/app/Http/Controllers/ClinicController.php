@@ -63,6 +63,7 @@ final class ClinicController
     public function setPractitionerActive(Request $request, Platform $platform, string $org, string $practitioner)
     {
         abort_unless(Str::isUuid($org) && Str::isUuid($practitioner), 404);
+        abort_unless($this->belongsToClinic($platform, $org, 'practitioners', $practitioner), 404);
         $active = match ($request->input('active')) {
             '1' => true,
             '0' => false,
@@ -115,6 +116,7 @@ final class ClinicController
     public function revoke(Request $request, Platform $platform, string $org, string $device)
     {
         abort_unless(Str::isUuid($org) && Str::isUuid($device), 404);
+        abort_unless($this->belongsToClinic($platform, $org, 'devices', $device, 'device.revoke'), 404);
         $result = $platform->revokeDevice(Auth::guard('platform')->id(), $request->input('otp'), $device);
         if (! $result['ok']) return $this->refuse($request, $org, $result);
         return redirect($this->clinicUrl($org))->with('notice', 'اتلغى الجهاز');
@@ -142,9 +144,37 @@ final class ClinicController
     public function approveCode(Request $request, Platform $platform, string $org, string $approval)
     {
         abort_unless(Str::isUuid($org) && Str::isUuid($approval), 404);
+        abort_unless($this->belongsToClinic($platform, $org, 'approvals', $approval, 'code.mint_approve'), 404);
         $code = Code::generate();
         $result = $platform->approveCode(Auth::guard('platform')->id(), $request->input('otp'), $approval, Code::hash($code));
         if (! $result['ok']) return $this->refuse($request, $org, $result);
         return response()->view('pages.minted-code', ['org' => $org, 'code' => $code]);
+    }
+
+    /**
+     * The device, doctor or code approval an action names belongs to the
+     * clinic whose page it was sent from. The platform functions act on any
+     * clinic's row by its id; without this a crafted link could revoke or
+     * stop another clinic's device or doctor, or mint a code for another
+     * clinic while the page names this one. Read through the same reader
+     * functions the clinic page uses, before any step-up code is spent. A
+     * refused device or approval is recorded in the admin log, as the
+     * functions record an unknown target.
+     */
+    private function belongsToClinic(Platform $platform, string $org, string $kind, string $id, ?string $action = null): bool
+    {
+        $session = Auth::guard('platform')->id();
+        $rows = match ($kind) {
+            'devices' => ($result = $platform->orgDevices($session, $org))['ok'] ? $result['devices'] : [],
+            'approvals' => ($result = $platform->orgApprovals($session, $org))['ok'] ? $result['approvals'] : [],
+            'practitioners' => ($result = $platform->orgDetail($session, $org))['ok'] ? $result['org']['practitioners'] : [],
+        };
+
+        $belongs = in_array(strtolower($id), array_map(fn (array $row) => strtolower((string) $row['id']), $rows), true);
+        if (! $belongs && $action !== null) {
+            $platform->refusal($session, $action, 'not_found', $id);
+        }
+
+        return $belongs;
     }
 }
