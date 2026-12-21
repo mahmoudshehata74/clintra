@@ -82,7 +82,7 @@ test('practitioners carry a nullable syndicate_number and a rev enforced by the 
     expect($this->fx()->table('practitioners')->where('id', $practitionerId)->value('rev'))->toBe(2);
 });
 
-test('the practitioners policy and clintra_app\'s grants are unchanged', function () {
+test('the practitioners policy is unchanged and clintra_app updates only the profile', function () {
     $policies = $this->fx()->select(
         "SELECT policyname, cmd, qual, with_check FROM pg_policies WHERE tablename = 'practitioners' ORDER BY policyname"
     );
@@ -98,16 +98,16 @@ test('the practitioners policy and clintra_app\'s grants are unchanged', functio
         "SELECT privilege_type FROM information_schema.role_table_grants
          WHERE table_name = 'practitioners' AND grantee = 'clintra_app' ORDER BY privilege_type"
     ))->pluck('privilege_type')->all();
-    // Updates only: the applier refuses every create and delete of a practitioner.
-    expect($grants)->toBe(['SELECT', 'UPDATE']);
+    // No insert or delete: the applier refuses every create and delete of a
+    // practitioner. Updates only of the profile the applier accepts
+    // (2026_09_12_000083_narrow_member_and_practitioner_updates.php).
+    expect($grants)->toBe(['SELECT']);
 
     $columnGrants = $this->asOwner()->select(
         "SELECT column_name FROM information_schema.column_privileges
-         WHERE table_name = 'practitioners' AND grantee = 'clintra_app'
-           AND column_name IN ('syndicate_number', 'rev')"
+         WHERE table_name = 'practitioners' AND grantee = 'clintra_app' AND privilege_type = 'UPDATE'"
     );
-    // Table-level grants show up per column here too: both new columns are covered.
-    expect(collect($columnGrants)->pluck('column_name')->unique()->sort()->values()->all())->toBe(['rev', 'syndicate_number']);
+    expect(collect($columnGrants)->pluck('column_name')->sort()->values()->all())->toBe(['full_name', 'syndicate_number', 'title']);
 });
 
 test('an update of name, title and syndicate number is accepted, bumps rev, and pull returns it', function () {
