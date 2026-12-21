@@ -7,10 +7,12 @@ use App\Support\Identity\Identity;
 use App\Support\Identity\IdentityStrings;
 use App\Support\Identity\RequestProof;
 use App\Support\OrganizationSuspension;
+use App\Support\RateLimitKey;
 use App\Support\Sync\SyncSeqLock;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -49,11 +51,30 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ApplyMembership
 {
+    /**
+     * Requests whose token resolves to nothing, per client address (IPv4, or
+     * the IPv6 /64) and minute. The route throttles key on the bearer string,
+     * so they never slowed a caller that sends a new made-up token each time.
+     * A clinic's devices with a valid token are never counted here.
+     */
+    private const INVALID_TOKENS_PER_MINUTE = 120;
+
     public function handle(Request $request, Closure $next): Response
     {
+        $invalidKey = RateLimitKey::address('invalid-token', $request->ip());
+
+        if (RateLimiter::tooManyAttempts($invalidKey, self::INVALID_TOKENS_PER_MINUTE)) {
+            return response()->json([
+                'error' => 'too_many_attempts',
+                'message' => 'محاولات كثيرة جدًا — حاول لاحقًا',
+            ], 429);
+        }
+
         $credential = $this->resolveCredential($request);
 
         if ($credential === null) {
+            RateLimiter::hit($invalidKey, 60);
+
             return $this->unauthenticated();
         }
 

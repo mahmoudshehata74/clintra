@@ -69,6 +69,11 @@ describe("describeSyncReview", () => {
     expect(describeSyncReview(makeReview({ entity: "prescriptions", reason }))).toBe(`وصفة — ${label}`);
   });
 
+  it("labels the removal of a clinic's last owner in Arabic", () => {
+    expect(describeSyncReview(makeReview({ entity: "memberships", reason: "last_owner" })))
+      .toMatch(/ — لازم يفضل للعيادة صاحب واحد على الأقل شغّال$/);
+  });
+
   it("labels unknown_entity in Arabic, without the raw table name", () => {
     expect(describeSyncReview(makeReview({ entity: "users", reason: "unknown_entity" }))).toBe(
       "بيانات — السيرفر مبيستقبلش النوع ده من البيانات، فالتغيير ده مش هيوصل",
