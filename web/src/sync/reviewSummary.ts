@@ -56,6 +56,7 @@ const REASON_LABELS: Record<string, string> = {
   conflict_day_closed: "اليوم ده مقفول، مينفعش يتعدّل",
   conflict_stale_rev: "حد غيّر البيانات دي قبلك",
   doctor_taken: "الدكتور ده مربوط بحساب تاني بالفعل",
+  last_owner: "لازم يفضل للعيادة صاحب واحد على الأقل شغّال",
   pin_change_not_allowed: "الرقم السري متغيّرش — لازم يتعمل من الجهاز الأساسي وانت متصل",
   series_mismatch: "الرقم ده مش من سلسلة أرقام الجهاز ده",
   number_immutable: "الرقم ده اتطبع، مينفعش يتغيّر",

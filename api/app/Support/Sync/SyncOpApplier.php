@@ -330,6 +330,10 @@ class SyncOpApplier
             return $this->rejected($op, 'pin_change_not_allowed');
         }
 
+        if ($table === 'memberships' && $before !== null && $this->removesLastOwner($op, $before, $orgId)) {
+            return $this->rejected($op, 'last_owner');
+        }
+
         $attributes = $this->buildAttributes($op, $table, $membershipId, $deviceId);
         unset($attributes['id']);
 
@@ -1389,6 +1393,25 @@ class SyncOpApplier
         $payload = $op['payload'] ?? [];
 
         return is_array($payload) && (array_key_exists('username', $payload) || array_key_exists('permissions', $payload));
+    }
+
+    /**
+     * A clinic keeps an active owner: an update that deactivates or demotes
+     * its last one is refused. Pushes of one organization run under its sync
+     * lock, so two devices cannot each remove a different last owner.
+     */
+    private function removesLastOwner(array $op, object $stored, string $orgId): bool
+    {
+        $payload = is_array($op['payload'] ?? null) ? $op['payload'] : [];
+        $role = array_key_exists('role', $payload) ? $payload['role'] : $stored->role;
+        $active = array_key_exists('is_active', $payload) ? $payload['is_active'] : $stored->is_active;
+
+        if ($stored->role !== 'owner' || $stored->is_active !== true || ($role === 'owner' && $active === true)) {
+            return false;
+        }
+
+        return ! DB::table('memberships')->where('org_id', $orgId)->where('id', '<>', $stored->id)
+            ->where('role', 'owner')->where('is_active', true)->exists();
     }
 
     /** The first owner PIN is online-only; later changes replace a complete non-null pair. */
