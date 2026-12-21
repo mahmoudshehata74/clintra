@@ -487,6 +487,8 @@ test('clinic device series is required while support has no series, and numbered
     expect(array_map(fn ($row) => (array) $row, $constraints))->toBe([
         ['table_name' => 'device', 'definition' => 'UNIQUE (id, org_id)'],
         ['table_name' => 'device', 'definition' => 'UNIQUE (location_id, series)'],
+        // Payments reference an invoice by id and branch (2026_09_12_000084).
+        ['table_name' => 'invoices', 'definition' => 'UNIQUE (id, location_id)'],
         ['table_name' => 'invoices', 'definition' => 'UNIQUE (location_id, issued_year, series, number)'],
         ['table_name' => 'payments', 'definition' => 'UNIQUE (location_id, series, receipt_number)'],
     ]);

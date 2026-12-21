@@ -118,7 +118,8 @@ return [
     ],
     'payments' => [
         'created_by' => ['memberships', true, false],
-        'invoice_id' => ['invoices', true, false],
+        // Bound to the invoice's branch (2026_09_12_000084).
+        'invoice_id' => ['invoices', true, true],
         'location_id' => ['locations', true, false],
     ],
     'practitioner_locations' => [

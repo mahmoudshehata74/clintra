@@ -156,6 +156,8 @@ test("support entry cleans the URL, stays read only, and wipes only support data
   await supportPage.getByRole("list", { name: "نتايج البحث" }).getByRole("button").first().click();
   await expectReadOnlyNavigation(supportPage);
   const profileTabs = supportPage.locator("main:visible [data-support-navigation] button:visible");
+  // count() does not wait: wait for the profile to render its tabs first.
+  await expect(profileTabs.first()).toBeVisible();
   const tabCount = await profileTabs.count();
   expect(tabCount).toBeGreaterThan(0);
   for (let index = 0; index < tabCount; index++) {

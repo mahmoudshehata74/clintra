@@ -36,8 +36,10 @@ final class TenantMatrix
         JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
         LEFT JOIN pg_constraint k ON k.conrelid = c.oid AND k.contype = 'f' AND (cardinality(k.conkey) = 1
             OR (cardinality(k.conkey) = 2
-                AND (SELECT o.attname FROM pg_attribute o WHERE o.attrelid = c.oid AND o.attnum = k.conkey[2]) = 'org_id'
-                AND (SELECT o.attname FROM pg_attribute o WHERE o.attrelid = k.confrelid AND o.attnum = k.confkey[2]) = 'org_id'))
+                -- Bound to the organization, or to a branch of it (payments to their invoice's).
+                AND (SELECT o.attname FROM pg_attribute o WHERE o.attrelid = c.oid AND o.attnum = k.conkey[2]) IN ('org_id', 'location_id')
+                AND (SELECT o.attname FROM pg_attribute o WHERE o.attrelid = k.confrelid AND o.attnum = k.confkey[2])
+                    = (SELECT o.attname FROM pg_attribute o WHERE o.attrelid = c.oid AND o.attnum = k.conkey[2])))
         LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.conkey[1]
         LEFT JOIN pg_class p ON p.oid = k.confrelid
         WHERE c.relkind = 'r' AND c.relrowsecurity
@@ -53,8 +55,12 @@ final class TenantMatrix
         'visit_form_data.visit_id', 'visit_form_revisions.visit_form_data_id', 'member_credentials.device_id',
     ];
 
-    /** Tables whose key is an identity column (never assignable): an update touches this column instead. */
-    private const TOUCH = ['login_attempts' => 'username'];
+    /**
+     * Tables whose key clintra_app may not assign (an identity column, or a
+     * column outside its UPDATE grant): an update touches this column
+     * instead, so the probe reaches the row level security policy.
+     */
+    private const TOUCH = ['login_attempts' => 'username', 'memberships' => 'display_name', 'practitioners' => 'full_name'];
 
     /** @var array<string, array<string, array{0: string, 1: bool}>> */
     private array $fks;
