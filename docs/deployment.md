@@ -309,6 +309,14 @@ its forwarding behavior.
   10-second cycle is roughly 12 requests/minute per device even under
   constant activity) while still bounding a malfunctioning or malicious
   client.
+- **Every route behind a device token**: a request whose token resolves to
+  nothing (missing, made up, revoked) counts against its client address
+  (IPv4, or the IPv6 /64); past 120 in a minute such requests get `429`.
+  The token throttles above key on the bearer string, so a caller sending
+  a new made-up token each time would otherwise never be slowed. A valid
+  token is never counted or refused here, so nobody sharing a clinic's
+  public IP can lock its devices out. Behind a proxy this needs
+  `TRUSTED_PROXIES` set, or every client shares the proxy's address.
   Registration's own IP-keyed half is exactly what a directly-reachable
   deployment loses first — see "HTTPS and reverse proxies" above.
 
