@@ -2,6 +2,7 @@
 
 namespace App\Support\Sync;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -59,18 +60,23 @@ class SyncPuller
 
         $newCursor = $page->isNotEmpty() ? (int) $page->last()->seq : $since;
 
-        $result = $page->filter(fn ($row) => ! $withoutClinical
-            || ! SupportAccess::omitsEntity($row->entity))
-            ->map(function ($row) use ($identityEnforced, $filters) {
-                return [
-                    'seq' => (int) $row->seq,
-                    'entity' => $row->entity,
-                    'entity_id' => $row->entity_id,
-                    'rev' => (int) $row->rev,
-                    'device_id' => $row->device_id,
-                    'payload' => $this->currentPayload($row->entity, $row->entity_id, $identityEnforced, $filters),
-                ];
-            })->values()->all();
+        $page = $page->filter(fn ($row) => ! $withoutClinical
+            || ! SupportAccess::omitsEntity($row->entity))->values();
+        $current = $this->currentRows($page);
+
+        $result = $page->map(function ($row) use ($current, $identityEnforced, $filters) {
+            $entityRow = $current[$row->entity][$row->entity_id] ?? null;
+
+            return [
+                'seq' => (int) $row->seq,
+                'entity' => $row->entity,
+                'entity_id' => $row->entity_id,
+                'rev' => (int) $row->rev,
+                'device_id' => $row->device_id,
+                'payload' => $entityRow === null ? null : SyncPayload::fromRow($row->entity, $entityRow,
+                    $identityEnforced, $filters['without_clinical'], $filters['support']),
+            ];
+        })->all();
 
         return [
             'cursor' => (string) $newCursor,
@@ -88,23 +94,29 @@ class SyncPuller
      * the pulling device's own job to interpret, once HttpTransport
      * exists to hand it this response at all.
      *
-     * @return array<string, mixed>|null
+     * One query per entity table on the page, not one per ledger row: each
+     * query pays the table's policy helpers once (a page of 200 single-row
+     * reads did that 200 times), and every row still comes through the same
+     * RLS-bound read.
+     *
+     * @return array<string, array<string, object>> entity => entity_id => row
      */
-    private function currentPayload(string $entity, string $entityId, bool $identityEnforced,
-        array $filters): ?array
+    private function currentRows(Collection $page): array
     {
-        // Every value ever written to sync_ledger.entity is in this same
-        // list — SyncOpApplier refuses any other entity before writing
-        // anything, and StaffController writes only membership rows — so
-        // this check is defense against querying an unexpected table name
-        // some other way, not a case expected to ever trigger.
-        if (! in_array($entity, SyncableTables::NAMES, true)) {
-            return null;
+        $rows = [];
+        foreach ($page->groupBy('entity') as $entity => $entries) {
+            // Every value ever written to sync_ledger.entity is in this same
+            // list — SyncOpApplier refuses any other entity before writing
+            // anything, and StaffController writes only membership rows — so
+            // this check is defense against querying an unexpected table name
+            // some other way, not a case expected to ever trigger.
+            if (! in_array($entity, SyncableTables::NAMES, true)) {
+                continue;
+            }
+            $rows[$entity] = DB::table($entity)->whereIn('id', $entries->pluck('entity_id')->unique()->values()->all())
+                ->get()->keyBy('id')->all();
         }
 
-        $row = DB::table($entity)->where('id', $entityId)->first();
-
-        return $row === null ? null : SyncPayload::fromRow($entity, $row, $identityEnforced,
-            $filters['without_clinical'], $filters['support']);
+        return $rows;
     }
 }
