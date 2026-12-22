@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('clintra:enforce-ready-identity')->everyMinute()->withoutOverlapping();
 Schedule::command('clintra:prune-proof-nonces')->everyMinute()->withoutOverlapping();
+Schedule::command('clintra:prune-expired-cache')->hourly()->withoutOverlapping();

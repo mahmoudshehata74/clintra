@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
@@ -45,18 +46,20 @@ function readOnlyPreflightOutput(): string
 }
 
 test('preflight inspects the test database read-only and reports the production exclusion of its fixtures role', function () {
-    config(['deployment.scheduler_configured' => true, 'app.debug' => false, 'app.url' => 'https://api.example.com']);
+    config(['deployment.scheduler_configured' => true, 'deployment.isolation_probe' => false, 'app.debug' => false, 'app.url' => 'https://api.example.com']);
     withCurrentPreflightMigrations(function () {
         $output = readOnlyPreflightOutput();
         foreach (['app connection uses clintra_app', 'tenant tables FORCE RLS', 'migrations up to date',
             'scheduler configured', 'CORS origins configured', 'APP_DEBUG false', 'HTTPS application URL',
-            'identity CORS headers configured', 'trusted proxies are explicit'] as $check) {
+            'identity CORS headers configured', 'trusted proxies are explicit', 'isolation probe off', 'no unused framework routes'] as $check) {
             expect($output)->toContain('PASS '.$check);
         }
         foreach (['clintra_owner', 'clintra_app', 'clintra_rls', 'clintra_provision', 'clintra_mint', 'clintra_register', 'clintra_staff', 'clintra_auth'] as $role) {
             expect($output)->toContain("PASS role {$role} attributes");
         }
         expect($output)->toContain('FAIL clintra_fixtures absent');
+        // The suite runs as "testing", never as production.
+        expect($output)->toContain('FAIL APP_ENV production');
     });
 });
 
@@ -95,4 +98,26 @@ test('preflight refuses wildcard or credential-bearing CORS origins and applicat
     config(['cors.allowed_origins' => ['https://*.example.com'], 'app.url' => 'https://user:secret@api.example.com']);
     Artisan::call('clintra:preflight');
     expect(Artisan::output())->toContain('FAIL CORS origins configured', 'FAIL HTTPS application URL')->not->toContain('secret');
+});
+
+test('preflight refuses an isolation probe left on, and a schedule without the hourly cache prune', function () {
+    config(['deployment.isolation_probe' => true, 'deployment.scheduler_configured' => true]);
+    $schedule = app(Schedule::class);
+    $events = (fn () => $this->events)->call($schedule);
+    (fn () => $this->events = array_values(array_filter($events, fn ($event) => ! str_contains($event->command ?? '', 'clintra:prune-expired-cache'))))->call($schedule);
+    try {
+        expect(Artisan::call('clintra:preflight'))->toBe(1);
+        expect(Artisan::output())->toContain('FAIL isolation probe off', 'FAIL scheduler configured');
+    } finally {
+        (fn () => $this->events = $events)->call($schedule);
+    }
+});
+
+test('preflight reports whether Postgres can log bind parameters, from the server\'s own settings', function () {
+    $quiet = collect(['log_parameter_max_length', 'log_parameter_max_length_on_error'])
+        ->every(fn (string $setting) => DB::connection('pgsql')->selectOne("SELECT current_setting('{$setting}') AS value")->value === '0');
+
+    Artisan::call('clintra:preflight');
+
+    expect(Artisan::output())->toContain(($quiet ? 'PASS' : 'FAIL').' bind parameters never logged');
 });
