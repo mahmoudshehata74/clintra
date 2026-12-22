@@ -3,8 +3,9 @@
  * sign-in token and its non-extractable keys, so a script injected into it
  * would act as the device: the policy lets only the app's own files run.
  *
- * - script-src: the built bundles (same origin) and index.html's one inline
- *   pre-paint script, by hash. Nothing is evaluated from strings.
+ * - script-src: the app's own files only (the bundles and the pre-paint
+ *   public/appearance.js). No inline script and nothing evaluated from
+ *   strings, so the policy never depends on a build's contents.
  * - style-src: the built stylesheet only. React sets `style` props through
  *   the CSSOM, and the prescription print header is a constructed
  *   stylesheet (PrescriptionPrintSheet), neither of which CSP governs.
@@ -16,14 +17,11 @@
  * so every end-to-end spec runs under it (vite.config.ts).
  */
 
-/** sha256 of index.html's inline script, as CSP writes it (contentSecurityPolicy.test.ts recomputes it). */
-export const APPEARANCE_SCRIPT_HASH = "sha256-GGoWEUsZZ6h1cNufXSqEw46/7yaHLWePNG3FO7QeQ3s=";
-
 export function contentSecurityPolicy(options: { apiOrigin: string | null; reportUri?: string }): string {
   const connect = ["'self'", ...(options.apiOrigin === null ? [] : [options.apiOrigin])];
   const directives = [
     "default-src 'self'",
-    `script-src 'self' '${APPEARANCE_SCRIPT_HASH}'`,
+    "script-src 'self'",
     "style-src 'self'",
     "img-src 'self' data:",
     "font-src 'self'",

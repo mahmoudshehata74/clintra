@@ -7,7 +7,7 @@ import { APPEARANCE_MIRROR_KEY, nextAppearance, parseAppearance, themeAttribute,
  * The device's appearance at run time (domain/appearance.ts): one value
  * shared by every toggle on screen (the app bar's and the lock screen's),
  * applied to <html> as `data-theme`, mirrored into localStorage for
- * index.html's pre-paint script, and stored in db/preferences.ts — the
+ * the pre-paint script (public/appearance.js), and stored in db/preferences.ts — the
  * source of truth, restored once at boot.
  */
 
@@ -37,7 +37,7 @@ function syncThemeColor(): void {
   }
 }
 
-// index.html's script already set data-theme from the same mirror.
+// public/appearance.js already set data-theme from the same mirror.
 let current: Appearance = readMirror();
 let chosenThisSession = false;
 const listeners = new Set<() => void>();

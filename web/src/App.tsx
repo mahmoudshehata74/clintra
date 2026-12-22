@@ -75,8 +75,8 @@ export default function App() {
   const [authErrorDetected, setAuthErrorDetected] = useState(false);
   const [supportError, setSupportError] = useState<string | null>(null);
 
-  // The device's stored appearance (db/preferences.ts) over index.html's
-  // pre-paint mirror of it — the two differ only if site storage was
+  // The device's stored appearance (db/preferences.ts) over the
+  // pre-paint mirror (public/appearance.js) of it — the two differ only if site storage was
   // partly cleared, and then the stored choice wins.
   useEffect(() => {
     void restoreAppearance();

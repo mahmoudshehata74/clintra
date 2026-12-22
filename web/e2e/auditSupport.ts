@@ -28,17 +28,12 @@ export function collectPageErrors(page: Page): string[] {
  */
 export async function prepareAudit(page: Page, theme: Theme): Promise<void> {
   await page.emulateMedia({ colorScheme: theme });
+  // A constructed stylesheet, not a <style>: the app's Content-Security-Policy
+  // refuses inline styles, and it does not govern the CSSOM.
   await page.addInitScript(() => {
-    const install = () => {
-      const style = document.createElement("style");
-      style.textContent = "*, *::before, *::after { transition: none !important; animation: none !important; }";
-      document.head.append(style);
-    };
-    if (document.head) {
-      install();
-    } else {
-      document.addEventListener("DOMContentLoaded", install, { once: true });
-    }
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync("*, *::before, *::after { transition: none !important; animation: none !important; }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   });
 }
 

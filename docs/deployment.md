@@ -102,13 +102,16 @@ with SPA fallback. Configure the API's CORS origin to that exact HTTPS origin.
 
 The app host sends a strict Content-Security-Policy
 (`web/src/contentSecurityPolicy.ts`, repeated in
-`deploy/nginx/app.conf.template`): only the app's own scripts and styles,
-index.html's inline appearance script by hash, and network access to this
-origin and `https://API_HOST` only. A web build whose API is on another host
-needs that origin in the template's `connect-src`. After editing index.html's
-inline script, update the hash in both places; `web/tests/contentSecurityPolicy.test.ts`
-fails until they agree. The browser tests run under the same policy and fail
-on any violation. The API host answers with `default-src 'none'`.
+`deploy/nginx/app.conf.template`): only the app's own scripts and styles, no
+inline script (the pre-paint appearance script is `web/public/appearance.js`),
+and network access to this origin and `https://API_HOST` only. A web build
+whose API is on another host needs that origin in the template's
+`connect-src`; `web/tests/contentSecurityPolicy.test.ts` keeps the template and
+the source equal. The browser tests run under the same policy and fail on any
+violation. `deploy.sh` does not touch nginx: an existing host picks up a
+changed template only when bootstrap is rerun, which is safe on a completed
+host (deploy/README.md).
+The API host answers with `default-src 'none'`.
 
 ## 9. Provision the first organization and device
 
