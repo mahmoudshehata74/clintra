@@ -192,7 +192,8 @@ export B2_KEY_ID B2_APP_KEY PGBACKREST_PASSPHRASE
 write_env_once() {
     local path=$1 group=$2 content=$3
     if [[ ! -e $path ]]; then
-        printf '%s\n' "$content" >"$path"
+        # Created unreadable to others, never world-readable before the chmod.
+        (umask 077 && printf '%s\n' "$content" >"$path")
         chown "root:$group" "$path"
         chmod 640 "$path"
     fi
@@ -255,6 +256,10 @@ sudo -u postgres psql -XAtqc "ALTER SYSTEM SET password_encryption = 'scram-sha-
 # A constraint error's DETAIL ("Failing row contains (...)") prints the whole
 # row, hashes included (pin_hash, code_hash, password_hash). Terse drops it.
 sudo -u postgres psql -XAtqc "ALTER SYSTEM SET log_error_verbosity = 'terse'"
+# Bind parameters (PIN proofs, codes, keys) never reach the log, even if
+# statement logging is switched on later; the default logs them in full.
+sudo -u postgres psql -XAtqc "ALTER SYSTEM SET log_parameter_max_length = 0"
+sudo -u postgres psql -XAtqc "ALTER SYSTEM SET log_parameter_max_length_on_error = 0"
 sudo -u postgres psql -XAtqc "ALTER SYSTEM SET shared_buffers = '${shared_mb}MB'"
 sudo -u postgres psql -XAtqc "ALTER SYSTEM SET effective_cache_size = '${effective_mb}MB'"
 sudo -u postgres psql -XAtqc "ALTER SYSTEM SET work_mem = '${work_mb}MB'"
@@ -367,6 +372,7 @@ done
 php-fpm8.3 -t
 systemctl restart php8.3-fpm
 
+install -m 644 "$kit/nginx/clintra-http.conf" /etc/nginx/conf.d/clintra-http.conf
 if [[ ! -e /etc/nginx/sites-available/clintra-bootstrap ]]; then
     printf 'server { listen 80; server_name %s %s %s; root /var/www/html; }\n' "$APP_HOST" "$API_HOST" "$ADMIN_HOST" \
         >/etc/nginx/sites-available/clintra-bootstrap

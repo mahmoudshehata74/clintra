@@ -67,9 +67,11 @@ class Preflight extends Command
         $this->check('scheduler configured', function (): bool {
             $events = app(\Illuminate\Console\Scheduling\Schedule::class)->events();
 
-            return config('deployment.scheduler_configured') === true && collect(['clintra:enforce-ready-identity', 'clintra:prune-proof-nonces'])->every(
-                fn (string $command) => collect($events)->contains(
-                    fn ($event) => str_contains($event->command ?? '', $command) && $event->expression === '* * * * *',
+            $expected = ['clintra:enforce-ready-identity' => '* * * * *', 'clintra:prune-proof-nonces' => '* * * * *', 'clintra:prune-expired-cache' => '0 * * * *'];
+
+            return config('deployment.scheduler_configured') === true && collect($expected)->every(
+                fn (string $expression, string $command) => collect($events)->contains(
+                    fn ($event) => str_contains($event->command ?? '', $command) && $event->expression === $expression,
                 ),
             );
         });
@@ -83,6 +85,15 @@ class Preflight extends Command
             array_map('strtolower', config('cors.allowed_headers', [])),
         ) === []);
         $this->check('APP_DEBUG false', fn (): bool => config('app.debug') === false);
+        // Production also rules out the X-Membership-Id bridge (ApplyMembership trusts it only in "local").
+        $this->check('APP_ENV production', fn (): bool => app()->environment() === 'production');
+        $this->check('bind parameters never logged', fn (): bool => collect(['log_parameter_max_length', 'log_parameter_max_length_on_error'])->every(
+            fn (string $setting) => DB::connection('pgsql')->selectOne("SELECT current_setting('{$setting}') AS value")->value === '0',
+        ));
+        $this->check('isolation probe off', fn (): bool => config('deployment.isolation_probe') === false);
+        $this->check('no unused framework routes', fn (): bool => collect(app('router')->getRoutes()->getRoutes())->every(
+            fn ($route) => ! str_starts_with($route->uri(), 'sanctum/') && ! str_starts_with($route->uri(), 'storage/'),
+        ));
         $this->check('HTTPS application URL', fn (): bool => $this->httpsOrigin(config('app.url', '')));
         $this->check('trusted proxies are explicit', fn (): bool => TrustedProxyConfiguration::isExplicit(config('deployment.trusted_proxies', [])));
 

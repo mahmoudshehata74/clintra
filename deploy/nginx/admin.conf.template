@@ -18,10 +18,11 @@ server {
     add_header Referrer-Policy no-referrer always;
     location ~ /\. { deny all; }
     location / { try_files $uri $uri/ /index.php?$query_string; }
-    location ~ \.php$ {
-        try_files $uri =404;
+    # PHP runs only through the front controller; any other .php path is 404.
+    location ~ \.php$ { return 404; }
+    location = /index.php {
         include fastcgi_params;
-        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        fastcgi_param SCRIPT_FILENAME $realpath_root/index.php;
         fastcgi_param HTTPS on;
         fastcgi_param HTTP_X_FORWARDED_FOR "";
         fastcgi_param HTTP_X_FORWARDED_PROTO "";

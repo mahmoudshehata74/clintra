@@ -75,6 +75,14 @@ migrations. Migrations must therefore stay backward-compatible with the
 previous release. Do not use `migrate:fresh`, `db:wipe`, DROP, or TRUNCATE
 against the production `clintra` database.
 
+On the API and panel hosts nginx passes only `/index.php` (the front
+controller) to PHP-FPM; any other `.php` path answers 404.
+`nginx/clintra-http.conf` (installed into `/etc/nginx/conf.d`) turns
+`server_tokens` off, so no response names the nginx version. Like the site
+templates, it reaches an existing host only when bootstrap is rerun.
+`test-nginx.sh` serves the three templates in a real, unprivileged nginx and
+checks these rules and the security headers (CI runs it).
+
 The API nginx host and PHP-FPM pool accept request bodies up to 16 MiB.
 Sync pushes are bounded to 200 operations and 2 MiB by the client; the API
 validates a maximum of 500 operations per request.

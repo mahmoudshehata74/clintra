@@ -7,6 +7,10 @@ use Laravel\Sanctum\Sanctum;
 
 return [
 
+    // Devices authenticate with tokens only (ApplyMembership); the SPA cookie
+    // route /sanctum/csrf-cookie has no caller and is not registered.
+    'routes' => false,
+
     /*
     |--------------------------------------------------------------------------
     | Stateful Domains

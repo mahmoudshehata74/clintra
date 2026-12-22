@@ -68,7 +68,8 @@ Enable `clintra-scheduler.timer`, which runs `schedule:run` every minute as
 
 Run it under the CLI environment. Laravel invokes
 `clintra:enforce-ready-identity` and `clintra:prune-proof-nonces` every
-minute using `pgsql_owner`.
+minute using `pgsql_owner`, and `clintra:prune-expired-cache` hourly, which
+deletes expired rows of the database cache and its locks.
 Verify the host job runs, then set `SCHEDULER_CONFIGURED=true` in the
 environment used by preflight and refresh its cached config. Preflight
 checks this operator declaration and the Laravel schedule definition.
@@ -82,7 +83,12 @@ code is zero when every check passes. Resolve failures before releasing
 traffic. It checks role attributes and memberships, the app's actual
 database login, fixture-role exclusion, forced tenant RLS, migration state,
 scheduler configuration, HTTPS, debug mode, CORS origins, proof headers,
-and explicit trusted-proxy configuration.
+explicit trusted-proxy configuration, `APP_ENV=production` (which also rules
+out the local-only `X-Membership-Id` bridge), the isolation probe being off,
+the absence of unused framework routes (`sanctum/`, `storage/`), and
+PostgreSQL logging no bind parameters (`log_parameter_max_length` and
+`log_parameter_max_length_on_error` are 0; bootstrap and every deploy set
+them).
 
 ## 7. Back up and rehearse a restore
 

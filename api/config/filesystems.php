@@ -33,7 +33,8 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // No /storage/{path} route: the API serves no files.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],
