@@ -13,9 +13,9 @@ function b5Call(string $name, array $args): array
 {
     $signatures = [
         'admin_org_devices' => 'uuid,uuid', 'admin_org_approvals' => 'uuid,uuid',
-        'admin_revoke_device' => 'uuid,text,uuid,uuid',
+        'admin_revoke_device' => 'uuid,text,uuid,uuid,uuid',
         'admin_request_code' => 'uuid,text,jsonb,uuid',
-        'admin_approve_code' => 'uuid,text,uuid,text,uuid',
+        'admin_approve_code' => 'uuid,text,uuid,uuid,text,uuid',
     ];
     if ($name === 'admin_request_code') $args[2] = json_encode($args[2], JSON_THROW_ON_ERROR);
     $types = explode(',', $signatures[$name]);
@@ -202,21 +202,21 @@ test('two active admins require another admin and log self approval and expiry r
     $plain = ActivationCode::generate();
     $hash = hash('sha256', $plain);
     $same = $this->platformId();
-    expect(b5Call('admin_approve_code', [$requestSession, $this->platformOtp($requester['secret'], $this->platformStep() + 1), $payload['approval_id'], $hash, $same]))
+    expect(b5Call('admin_approve_code', [$requestSession, $this->platformOtp($requester['secret'], $this->platformStep() + 1), $org, $payload['approval_id'], $hash, $same]))
         ->toBe(['ok' => false, 'reason' => 'same_admin']);
     expect(b5Log($same)->ip)->toBe('192.0.2.82');
-    expect(b5Call('admin_approve_code', [$approveSession, $this->platformOtp($approver['secret']), $payload['approval_id'], $hash, $this->platformId()]))
+    expect(b5Call('admin_approve_code', [$approveSession, $this->platformOtp($approver['secret']), $org, $payload['approval_id'], $hash, $this->platformId()]))
         ->toBe(['ok' => true]);
     expect($this->fx()->table('activation_codes')->where('code_hash', $hash)->count())->toBe(1);
     $again = $this->platformId();
-    expect(b5Call('admin_approve_code', [$approveSession, $this->platformOtp($approver['secret'], $this->platformStep() + 1), $payload['approval_id'], $hash, $again]))
+    expect(b5Call('admin_approve_code', [$approveSession, $this->platformOtp($approver['secret'], $this->platformStep() + 1), $org, $payload['approval_id'], $hash, $again]))
         ->toBe(['ok' => false, 'reason' => 'unchanged']);
     $expiredPayload = b5RequestPayload($org, $location);
     $this->asOwner()->insert("INSERT INTO platform.admin_approvals(id,action,org_id,location_id,purpose,requested_by,requested_at,expires_at) VALUES (?::uuid,'code.mint',?::uuid,?::uuid,'device',?::uuid,now()-interval '2 hours',now()-interval '1 hour')",
         [$expiredPayload['approval_id'], $org, $location, $requester['id']]);
     $expired = $this->platformId();
     $this->asOwner()->table('platform.admin_users')->where('id', $approver['id'])->update(['last_totp_step' => null]);
-    expect(b5Call('admin_approve_code', [$approveSession, $this->platformOtp($approver['secret']), $expiredPayload['approval_id'], $hash, $expired]))
+    expect(b5Call('admin_approve_code', [$approveSession, $this->platformOtp($approver['secret']), $org, $expiredPayload['approval_id'], $hash, $expired]))
         ->toBe(['ok' => false, 'reason' => 'expired']);
     expect(b5Log($expired)->reason)->toBe('expired');
 });
@@ -287,7 +287,7 @@ test('approval returns and logs every refusal without minting', function (string
     $hash = $case === 'invalid_payload' ? 'bad' : hash('sha256', ActivationCode::generate());
     $before = $this->asOwner()->table('platform.admin_log')->max('seq');
     $log = $this->platformId();
-    expect(b5Call('admin_approve_code', [$session, $this->platformOtp($actor['secret']), $approval, $hash, $log]))
+    expect(b5Call('admin_approve_code', [$session, $this->platformOtp($actor['secret']), $org, $approval, $hash, $log]))
         ->toBe(['ok' => false, 'reason' => $reason]);
     $row = b5Log($log);
     expect($row->reason)->toBe($reason)->and($row->ip)->toBe('192.0.2.86')
@@ -307,10 +307,10 @@ test('failed step ups across revoke request and approval share the five in fifte
     $session = $this->platformSession($admin, ['ip' => '192.0.2.87', 'user_agent' => 'B5 budget']);
     $payload = b5RequestPayload($org, $location);
     $calls = [
-        ['admin_revoke_device', [$session, 'bad', $device]],
+        ['admin_revoke_device', [$session, 'bad', $org, $device]],
         ['admin_request_code', [$session, 'bad', $payload]],
-        ['admin_approve_code', [$session, 'bad', $this->platformId(), hash('sha256', ActivationCode::generate())]],
-        ['admin_revoke_device', [$session, 'bad', $device]],
+        ['admin_approve_code', [$session, 'bad', $org, $this->platformId(), hash('sha256', ActivationCode::generate())]],
+        ['admin_revoke_device', [$session, 'bad', $org, $device]],
         ['admin_request_code', [$session, 'bad', $payload]],
     ];
     foreach ($calls as $index => [$name, $args]) {
@@ -321,7 +321,7 @@ test('failed step ups across revoke request and approval share the five in fifte
         expect(b5Log($log)->ip)->toBe('192.0.2.87');
     }
     expect($this->asOwner()->table('platform.admin_sessions')->where('id', $session)->value('ended_at'))->not->toBeNull();
-    expect(b5Call('admin_revoke_device', [$session, $this->platformOtp($admin['secret']), $device, $this->platformId()]))
+    expect(b5Call('admin_revoke_device', [$session, $this->platformOtp($admin['secret']), $org, $device, $this->platformId()]))
         ->toBe(['ok' => false, 'reason' => 'session_invalid']);
 });
 
@@ -334,9 +334,9 @@ test('devices reader lists only the requested clinic and revoke returns unchange
     $session = $this->platformSession($admin);
     $rows = b5Call('admin_org_devices', [$session, $org])['devices'];
     expect($rows)->toHaveCount(1)->and($rows[0]['id'])->toBe($device)->and(array_keys($rows[0]))->not->toContain('membership_id');
-    expect(b5Call('admin_revoke_device', [$session, $this->platformOtp($admin['secret']), $device, $this->platformId()]))->toBe(['ok' => true]);
+    expect(b5Call('admin_revoke_device', [$session, $this->platformOtp($admin['secret']), $org, $device, $this->platformId()]))->toBe(['ok' => true]);
     expect($this->fx()->table('device')->where('id', $device)->value('revoked_at'))->not->toBeNull();
-    expect(b5Call('admin_revoke_device', [$session, $this->platformOtp($admin['secret'], $this->platformStep() + 1), $device, $this->platformId()]))
+    expect(b5Call('admin_revoke_device', [$session, $this->platformOtp($admin['secret'], $this->platformStep() + 1), $org, $device, $this->platformId()]))
         ->toBe(['ok' => false, 'reason' => 'unchanged']);
 });
 
@@ -352,14 +352,14 @@ test('device actions log unknown targets and revoke without an active owner', fu
     expect($row->org_id)->toBeNull()->and($row->target_id)->toBe($unknown)
         ->and($row->ip)->toBe('192.0.2.89')->and($row->user_agent)->toBe('B5 device refusal');
     $log = $this->platformId();
-    expect(b5Call('admin_revoke_device', [$session, $this->platformOtp($admin['secret']), $unknown, $log]))
+    expect(b5Call('admin_revoke_device', [$session, $this->platformOtp($admin['secret']), $org, $unknown, $log]))
         ->toBe(['ok' => false, 'reason' => 'not_found']);
     expect(b5Log($log)->org_id)->toBeNull();
     $this->fx()->table('memberships')->where('id', $owner)->update(['is_active' => false]);
     (new Device(['id' => $device]))->createToken('B5 revoke')->plainTextToken;
     $auditBefore = $this->fx()->table('audit_log')->where('entity', 'device')->where('entity_id', $device)->count();
     $log = $this->platformId();
-    expect(b5Call('admin_revoke_device', [$session, $this->platformOtp($admin['secret'], $this->platformStep() + 1), $device, $log]))
+    expect(b5Call('admin_revoke_device', [$session, $this->platformOtp($admin['secret'], $this->platformStep() + 1), $org, $device, $log]))
         ->toBe(['ok' => true]);
     expect(b5Log($log)->org_id)->toBe($org)
         ->and(b5Log($log)->succeeded)->toBeTrue()
@@ -392,12 +392,12 @@ test('panel revoke waits for a running push and makes the next device request 40
             $config['search_path'] = 'platform';
             config(['database.connections.platform_panel' => $config]);
             $row = Illuminate\Support\Facades\DB::connection('platform_panel')->selectOne(
-                'SELECT platform.admin_revoke_device(?::uuid,?::text,?::uuid,?::uuid) AS result',
+                'SELECT platform.admin_revoke_device(?::uuid,?::text,?::uuid,?::uuid,?::uuid) AS result',
                 array_slice($argv, 1)
             );
             echo $row->result;
         PHP;
-        $process = proc_open([PHP_BINARY, '-r', $code, $session, $this->platformOtp($admin['secret']), $deviceId, $log],
+        $process = proc_open([PHP_BINARY, '-r', $code, $session, $this->platformOtp($admin['secret']), $org, $deviceId, $log],
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, base_path(), array_merge(getenv(), ['DB_DATABASE' => 'clintra_test']));
         expect($process)->not->toBeFalse();
         fclose($pipes[0]);
@@ -453,10 +453,10 @@ test('B5 functions and grants are limited to their declared owners callers and c
     $functions = [
         'admin_active_count()' => ['clintra_admin_auth', ['clintra_admin_auth', 'clintra_admin_mint']],
         'admin_org_devices(uuid,uuid)' => ['clintra_admin_device', ['clintra_admin_app', 'clintra_admin_device']],
-        'admin_revoke_device(uuid,text,uuid,uuid)' => ['clintra_admin_device', ['clintra_admin_app', 'clintra_admin_device']],
+        'admin_revoke_device(uuid,text,uuid,uuid,uuid)' => ['clintra_admin_device', ['clintra_admin_app', 'clintra_admin_device']],
         'admin_org_approvals(uuid,uuid)' => ['clintra_admin_mint', ['clintra_admin_app', 'clintra_admin_mint']],
         'admin_request_code(uuid,text,jsonb,uuid)' => ['clintra_admin_mint', ['clintra_admin_app', 'clintra_admin_mint']],
-        'admin_approve_code(uuid,text,uuid,text,uuid)' => ['clintra_admin_mint', ['clintra_admin_app', 'clintra_admin_mint']],
+        'admin_approve_code(uuid,text,uuid,uuid,text,uuid)' => ['clintra_admin_mint', ['clintra_admin_app', 'clintra_admin_mint']],
     ];
     foreach ($functions as $signature => [$owner, $callers]) {
         $row = $this->asOwner()->selectOne("SELECT p.oid,r.rolname AS owner,p.prosecdef,p.proconfig::text AS config FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner WHERE p.oid=?::regprocedure", ['platform.'.$signature]);
@@ -497,5 +497,31 @@ test('B5 functions and grants are limited to their declared owners callers and c
     }
     foreach (['clintra_admin_mint','clintra_admin_device'] as $role) {
         expect($this->asOwner()->selectOne('SELECT has_table_privilege(?, ?, ?) AS allowed', [$role, 'audit_log', 'SELECT'])->allowed)->toBeFalse();
+    }
+});
+
+test('a device or a pending approval of another clinic is unknown to the action on this clinic, logged, and left as it was', function () {
+    [$org] = b5Fixture();
+    [$other, $otherLocation, $otherOwner] = b5Fixture();
+    $device = $this->makeDevice($other, $otherLocation, $otherOwner);
+    $requester = $this->platformAdmin();
+    $approver = $this->platformAdmin();
+    $requestSession = $this->platformSession($requester);
+    $approveSession = $this->platformSession($approver);
+    $payload = b5RequestPayload($other, $otherLocation);
+    expect(b5Call('admin_request_code', [$requestSession, $this->platformOtp($requester['secret']), $payload, $this->platformId()])['pending'])->toBeTrue();
+
+    $revokeLog = $this->platformId();
+    expect(b5Call('admin_revoke_device', [$approveSession, $this->platformOtp($approver['secret']), $org, $device, $revokeLog]))
+        ->toBe(['ok' => false, 'reason' => 'not_found']);
+    $approveLog = $this->platformId();
+    expect(b5Call('admin_approve_code', [$approveSession, $this->platformOtp($approver['secret'], $this->platformStep() + 1), $org,
+        $payload['approval_id'], hash('sha256', ActivationCode::generate()), $approveLog]))->toBe(['ok' => false, 'reason' => 'not_found']);
+
+    expect($this->fx()->table('device')->where('id', $device)->value('revoked_at'))->toBeNull();
+    expect($this->fx()->table('activation_codes')->where('org_id', $other)->count())->toBe(0);
+    expect($this->asOwner()->table('platform.admin_approvals')->where('id', $payload['approval_id'])->value('approved_at'))->toBeNull();
+    foreach ([$revokeLog => $device, $approveLog => $payload['approval_id']] as $log => $target) {
+        expect([b5Log($log)->succeeded, b5Log($log)->reason, b5Log($log)->org_id, b5Log($log)->target_id])->toBe([false, 'not_found', null, $target]);
     }
 });

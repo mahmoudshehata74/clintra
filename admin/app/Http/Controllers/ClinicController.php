@@ -69,7 +69,7 @@ final class ClinicController
             default => null,
         };
         $result = $platform->setPractitionerActive(Auth::guard('platform')->id(), $request->input('otp'),
-            $practitioner, $active);
+            $org, $practitioner, $active);
         if (! $result['ok']) {
             if (($result['all_sessions_ended'] ?? false) || $result['reason'] === 'session_invalid') {
                 $request->session()->invalidate();
@@ -115,7 +115,7 @@ final class ClinicController
     public function revoke(Request $request, Platform $platform, string $org, string $device)
     {
         abort_unless(Str::isUuid($org) && Str::isUuid($device), 404);
-        $result = $platform->revokeDevice(Auth::guard('platform')->id(), $request->input('otp'), $device);
+        $result = $platform->revokeDevice(Auth::guard('platform')->id(), $request->input('otp'), $org, $device);
         if (! $result['ok']) return $this->refuse($request, $org, $result);
         return redirect($this->clinicUrl($org))->with('notice', 'اتلغى الجهاز');
     }
@@ -143,7 +143,7 @@ final class ClinicController
     {
         abort_unless(Str::isUuid($org) && Str::isUuid($approval), 404);
         $code = Code::generate();
-        $result = $platform->approveCode(Auth::guard('platform')->id(), $request->input('otp'), $approval, Code::hash($code));
+        $result = $platform->approveCode(Auth::guard('platform')->id(), $request->input('otp'), $org, $approval, Code::hash($code));
         if (! $result['ok']) return $this->refuse($request, $org, $result);
         return response()->view('pages.minted-code', ['org' => $org, 'code' => $code]);
     }

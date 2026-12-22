@@ -16,13 +16,13 @@ final class Platform
         'admin_org_names' => ['uuid', 'uuid[]'], 'admin_org_list' => ['uuid'],
         'admin_set_org_disabled' => ['uuid', 'text', 'uuid', 'boolean', 'text', 'uuid'],
         'admin_org_devices' => ['uuid', 'uuid'], 'admin_org_approvals' => ['uuid', 'uuid'],
-        'admin_revoke_device' => ['uuid', 'text', 'uuid', 'uuid'],
+        'admin_revoke_device' => ['uuid', 'text', 'uuid', 'uuid', 'uuid'],
         'admin_request_code' => ['uuid', 'text', 'jsonb', 'uuid'],
-        'admin_approve_code' => ['uuid', 'text', 'uuid', 'text', 'uuid'],
+        'admin_approve_code' => ['uuid', 'text', 'uuid', 'uuid', 'text', 'uuid'],
         'admin_open_support_session' => ['uuid', 'text', 'jsonb', 'uuid'],
         'admin_add_practitioner' => ['uuid', 'text', 'jsonb', 'uuid'],
         'admin_provision_organization' => ['uuid', 'text', 'jsonb', 'uuid'],
-        'admin_set_practitioner_active' => ['uuid', 'text', 'uuid', 'boolean', 'uuid'],
+        'admin_set_practitioner_active' => ['uuid', 'text', 'uuid', 'uuid', 'boolean', 'uuid'],
     ];
 
     public function whoami(?string $session): array
@@ -84,9 +84,10 @@ final class Platform
         return $this->call('admin_org_approvals', [$session, $org]);
     }
 
-    public function revokeDevice(string $session, mixed $otp, string $device): array
+    /** $org is the clinic the page is for: a device of any other clinic is unknown. */
+    public function revokeDevice(string $session, mixed $otp, string $org, string $device): array
     {
-        return $this->call('admin_revoke_device', [$session, is_string($otp) ? $otp : null, $device, (string) Str::uuid()]);
+        return $this->call('admin_revoke_device', [$session, is_string($otp) ? $otp : null, $org, $device, (string) Str::uuid()]);
     }
 
     public function requestCode(string $session, mixed $otp, array $payload): array
@@ -94,9 +95,10 @@ final class Platform
         return $this->call('admin_request_code', [$session, is_string($otp) ? $otp : null, $payload, (string) Str::uuid()]);
     }
 
-    public function approveCode(string $session, mixed $otp, string $approval, string $hash): array
+    /** $org is the clinic the page is for: an approval of any other clinic is unknown. */
+    public function approveCode(string $session, mixed $otp, string $org, string $approval, string $hash): array
     {
-        return $this->call('admin_approve_code', [$session, is_string($otp) ? $otp : null, $approval, $hash, (string) Str::uuid()]);
+        return $this->call('admin_approve_code', [$session, is_string($otp) ? $otp : null, $org, $approval, $hash, (string) Str::uuid()]);
     }
 
     public function openSupport(string $session, mixed $otp, string $codeHash, string $deviceId, string $exchangeHash): array
@@ -117,10 +119,11 @@ final class Platform
             $payload, (string) Str::uuid()]);
     }
 
-    public function setPractitionerActive(string $session, mixed $otp, string $practitioner, ?bool $active): array
+    /** $org is the clinic the page is for: a doctor of any other clinic is unknown. */
+    public function setPractitionerActive(string $session, mixed $otp, string $org, string $practitioner, ?bool $active): array
     {
         return $this->call('admin_set_practitioner_active', [$session, is_string($otp) ? $otp : null,
-            $practitioner, $active === null ? null : ($active ? 'true' : 'false'), (string) Str::uuid()]);
+            $org, $practitioner, $active === null ? null : ($active ? 'true' : 'false'), (string) Str::uuid()]);
     }
 
     public function setOrgDisabled(string $session, mixed $otp, string $org, mixed $disabled, mixed $reason): array
