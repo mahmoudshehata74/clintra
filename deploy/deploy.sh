@@ -93,6 +93,13 @@ for app in api admin; do
     chmod 2770 "$release/$app/bootstrap/cache/views-http"
 done
 
+# Cluster settings preflight requires (bootstrap sets them too): applied on
+# every deploy so a host bootstrapped earlier does not need a bootstrap rerun.
+for setting in log_parameter_max_length log_parameter_max_length_on_error; do
+    sudo -u postgres psql -XAtqc "ALTER SYSTEM SET $setting = 0"
+done
+sudo -u postgres psql -XAtqc 'SELECT pg_reload_conf()' >/dev/null
+
 if [[ $drill == 0 ]]; then sudo -u postgres pgbackrest --stanza=clintra --type=incr backup; fi
 api_cli "$release" migrate --database=pgsql_owner --force
 api_cli "$release" config:cache
