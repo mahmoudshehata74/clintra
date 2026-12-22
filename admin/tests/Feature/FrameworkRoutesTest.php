@@ -22,12 +22,16 @@ dataset('unused framework endpoints', [
     'stored file upload' => ['PUT', '/storage/x.txt'],
 ]);
 
+// The plain-text answer is the middleware's own: the framework's 404 page is HTML,
+// so a route that merely failed to find its file would not pass.
 test('an unused framework endpoint answers 404 to a guest', function (string $method, string $path) {
-    $this->call($method, $path)->assertNotFound();
+    $this->call($method, $path)->assertNotFound()
+        ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')->assertContent('Not Found');
 })->with('unused framework endpoints');
 
 test('an unused framework endpoint answers 404 to a signed-in admin', function (string $method, string $path) {
-    $this->withSession(['platform_session_id' => $this->fixture['session']])->call($method, $path)->assertNotFound();
+    $this->withSession(['platform_session_id' => $this->fixture['session']])->call($method, $path)->assertNotFound()
+        ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')->assertContent('Not Found');
 })->with('unused framework endpoints');
 
 test('the panel\'s own pages still answer', function () {

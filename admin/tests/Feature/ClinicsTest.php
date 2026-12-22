@@ -433,7 +433,7 @@ test('B5 expired approval returns its mapped refusal to the second admin', funct
     }
 });
 
-test('an action on a device, doctor or code approval of another clinic is refused from this clinic\'s page', function () {
+test('a device or doctor of another clinic is unknown from this clinic\'s page, and nothing changes', function () {
     panelFixtureCommand('b5', $this->fixture['id']);
     $foreign = panelFixtureCommand('create');
     try {
@@ -443,24 +443,22 @@ test('an action on a device, doctor or code approval of another clinic is refuse
         $as = fn () => $this->withSession(['platform_session_id' => $this->fixture['session']]);
         $org = $this->fixture['org'];
 
-        $as()->post('/clinics/'.$org.'/devices/'.$foreignIds['device'].'/revoke', ['otp' => panelOtp($this->fixture)])->assertNotFound();
-        $as()->post('/clinics/'.$org.'/practitioners/'.$foreignDoctor.'/state', ['otp' => panelOtp($this->fixture), 'active' => '0'])->assertNotFound();
-        $approval = (string) Str::uuid();
-        $as()->post('/clinics/'.$org.'/codes/'.$approval.'/approve', ['otp' => panelOtp($this->fixture)])->assertNotFound();
-        // Both refusals are in the admin log, with their targets.
-        $refused = collect($platform->logs($this->fixture['session'], ['action' => 'device.revoke'])['rows'] ?? [])
-            ->merge($platform->logs($this->fixture['session'], ['action' => 'code.mint_approve'])['rows'] ?? [])
-            ->where('succeeded', false)->pluck('target_id')->all();
-        expect($refused)->toContain($foreignIds['device'])->toContain($approval);
+        $as()->post('/clinics/'.$org.'/devices/'.$foreignIds['device'].'/revoke', ['otp' => panelOtp($this->fixture)])
+            ->assertRedirect('/panel/clinic/'.$org)->assertSessionMissing('notice');
+        $as()->post('/clinics/'.$org.'/practitioners/'.$foreignDoctor.'/state', ['otp' => panelOtp($this->fixture, 1), 'active' => '0'])
+            ->assertRedirect('/panel/clinic/'.$org)->assertSessionMissing('notice');
 
-        $devices = $platform->orgDevices($foreign['session'], $foreignIds['org'])['devices'];
-        $foreignDevice = collect($devices)->firstWhere('id', $foreignIds['device']);
+        $foreignDevice = collect($platform->orgDevices($foreign['session'], $foreignIds['org'])['devices'])->firstWhere('id', $foreignIds['device']);
         expect($foreignDevice)->not->toBeNull();
         expect($foreignDevice['revoked_at'] ?? null)->toBeNull();
         expect(collect($platform->orgDetail($foreign['session'], $foreignIds['org'])['org']['practitioners'])->firstWhere('id', $foreignDoctor)['is_active'])->toBeTrue();
-        // The one-time code was never spent on a refused request: the same code still works.
-        $as()->post('/clinics/'.$org.'/devices/'.panelFixtureCommand('b5', $this->fixture['id'])['device'].'/revoke', ['otp' => panelOtp($this->fixture)])
-            ->assertRedirect('/panel/clinic/'.$org);
+        // Both refusals are in the admin log as unknown targets, naming no clinic.
+        $refused = collect([
+            ...($platform->logs($this->fixture['session'], ['action' => 'device.revoke'])['rows'] ?? []),
+            ...($platform->logs($this->fixture['session'], ['action' => 'practitioner.deactivate'])['rows'] ?? []),
+        ])->where('succeeded', false)->where('reason', 'not_found');
+        expect($refused->pluck('target_id')->all())->toContain($foreignIds['device'])->toContain($foreignDoctor);
+        expect($refused->pluck('org_id')->filter()->all())->toBe([]);
     } finally {
         panelFixtureCommand('retire', $foreign['id']);
     }

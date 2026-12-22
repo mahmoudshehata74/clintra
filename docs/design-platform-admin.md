@@ -553,10 +553,10 @@ FROM PUBLIC` after each. Owners and callers:
 | `platform.admin_log_refusal(jsonb)` | `clintra_admin_auth` | `clintra_admin_app` (records only `succeeded = false` rows naming the session's admin) |
 | `platform.admin_log_cli(jsonb)` | `clintra_admin_auth` | `clintra_owner`, `clintra_admin_org` (break-glass wrapper only) |
 | `platform.admin_provision_organization(uuid, text, jsonb, uuid)` | `clintra_admin_provision` | `clintra_admin_app` |
-| `platform.admin_request_code(uuid, text, jsonb, uuid)` / `platform.admin_approve_code(uuid, text, uuid, text, uuid)` | `clintra_admin_mint` | `clintra_admin_app` |
+| `platform.admin_request_code(uuid, text, jsonb, uuid)` / `platform.admin_approve_code(uuid, text, uuid, uuid, text, uuid)` | `clintra_admin_mint` | `clintra_admin_app` |
 | `platform.admin_org_approvals(uuid, uuid)` | `clintra_admin_mint` | `clintra_admin_app` |
 | `platform.admin_org_devices(uuid, uuid)` | `clintra_admin_device` | `clintra_admin_app` |
-| `platform.admin_revoke_device(uuid, text, uuid, uuid)` | `clintra_admin_device` | `clintra_admin_app` |
+| `platform.admin_revoke_device(uuid, text, uuid, uuid, uuid)` | `clintra_admin_device` | `clintra_admin_app` |
 | `platform.admin_set_org_disabled(uuid, text, uuid, boolean, text, uuid)` | `clintra_admin_org` | `clintra_admin_app` |
 | `platform.cli_set_org_disabled(uuid, boolean, text, uuid, text)` | `clintra_admin_org` | `clintra_owner` |
 | `platform.admin_org_figures(uuid, date, date, uuid)` | `clintra_admin_stats` | `clintra_admin_app` |
@@ -618,7 +618,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION platform.admin_revoke_device(p_session uuid, p_otp text, p_device_id uuid, p_log_id uuid) RETURNS jsonb
+CREATE FUNCTION platform.admin_revoke_device(p_session uuid, p_otp text, p_org uuid, p_device_id uuid, p_log_id uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, platform, pg_temp AS $$
 DECLARE
   v_state jsonb := platform.admin_session_actor(p_session, p_otp, true);
@@ -626,7 +626,7 @@ DECLARE
   v_org uuid;
 BEGIN
   IF (v_state->>'ok')::boolean THEN
-    SELECT org_id INTO v_org FROM device WHERE id = p_device_id AND revoked_at IS NULL;
+    SELECT org_id INTO v_org FROM device WHERE id = p_device_id AND org_id = p_org AND revoked_at IS NULL;
   END IF;
   IF NOT (v_state->>'ok')::boolean OR v_org IS NULL THEN
     PERFORM platform.admin_log_write(p_log_id, v_admin, 'device.revoke', v_org, p_device_id, false,
@@ -695,8 +695,8 @@ fresh step-up first, validate the payload key by key, and return a logged
   location_id, purpose}, log_id)`: inserts a `platform.admin_approvals` row
   expiring in one hour; logs `code.mint_request`. A brand-new organization's
   first code needs no approval (provisioning mints it, as the CLI does).
-- `platform.admin_approve_code(session, otp, approval_id, code_hash,
-  log_id)`: a different, active admin; the approval unexpired and
+- `platform.admin_approve_code(session, otp, org_id, approval_id, code_hash,
+  log_id)`: the approval belongs to `org_id` (any other is `not_found`); a different, active admin; the approval unexpired and
   unapproved; sets `approved_by`, calls `mint_activation_code` with
   `{id, org_id, location_id, code_hash, expires_at: now() + 72 h, audit_id,
   purpose}` (the identity design adds `purpose` to its payload); logs
@@ -1222,7 +1222,10 @@ first device until it pulls the account, then offers sign-in. The CLI provisions
 the same way as a break-glass path; `clintra:provision --legacy` asks for a PIN.
 
 `platform.admin_set_practitioner_active` verifies the same step-up and delegates
-to `set_practitioner_active`. Deactivation refuses the last active doctor and a
+to `set_practitioner_active`. Like `admin_revoke_device` and `admin_approve_code`,
+it takes the clinic the panel page is for: a doctor, device or approval of any
+other clinic is `not_found`, logged without naming that clinic, and nothing
+changes (migration 000086). Deactivation refuses the last active doctor and a
 doctor with upcoming booked, confirmed, arrived or in-room visits. It writes
 one admin log row on every outcome. Success writes a clinic audit row and a
 practitioner ledger row. Inactive doctors disappear from new booking, day
