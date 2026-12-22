@@ -367,6 +367,7 @@ done
 php-fpm8.3 -t
 systemctl restart php8.3-fpm
 
+install -m 644 "$kit/nginx/clintra-http.conf" /etc/nginx/conf.d/clintra-http.conf
 if [[ ! -e /etc/nginx/sites-available/clintra-bootstrap ]]; then
     printf 'server { listen 80; server_name %s %s %s; root /var/www/html; }\n' "$APP_HOST" "$API_HOST" "$ADMIN_HOST" \
         >/etc/nginx/sites-available/clintra-bootstrap

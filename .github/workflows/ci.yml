@@ -20,6 +20,10 @@ jobs:
           find deploy -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
       - name: Exercise SSH key and firewall fixtures
         run: bash deploy/test-host-security.sh
+      - name: Serve the nginx site templates
+        run: |
+          if ! command -v nginx >/dev/null; then sudo apt-get update -q && sudo apt-get install -y -q nginx; fi
+          bash deploy/test-nginx.sh
 
   build:
     runs-on: ubuntu-latest
