@@ -187,6 +187,14 @@ ALTER DEFAULT PRIVILEGES FOR ROLE clintra_owner IN SCHEMA public
 DB_DATABASE=clintra_test php artisan migrate --database=pgsql_owner
 ```
 
+The testing environment refuses any other database
+(`App\Support\TestingDatabaseGuard`, also in the panel): a test run, or an
+`artisan … --env=testing` command, stops before connecting unless every
+Postgres connection names `clintra_test`. Without `api/.env.testing`,
+`--env=testing` reads `.env`, so a checkout missing that file now fails with
+the guard's message instead of migrating the dev database. A new git worktree
+gets the ignored env files from `scripts/new-worktree.sh <path> <branch>`.
+
 ### Fresh local setup
 
 On an empty PostgreSQL 16 server (a fresh install, say), the quickest way to

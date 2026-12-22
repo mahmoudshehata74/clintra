@@ -99,6 +99,10 @@ panel role. An explicit test-only API-side fixture CLI provisions unique account
 recovery codes, sessions and log rows and expires/retires them. That separate
 process loads API `.env.testing`; the panel never receives its credentials.
 The helper refuses any database except clintra_test. Immutable logs are retained.
+The panel's testing environment refuses it too (`App\Support\TestingDatabaseGuard`):
+`php artisan test` or any `--env=testing` command stops before connecting unless
+the database is `clintra_test`. `scripts/new-worktree.sh` copies the env files
+into a new worktree.
 
 Prepare the API test database using its documented role setup and migrations.
 Create an ignored admin `.env.testing` with an independent key, `DB_DATABASE=clintra_test`,

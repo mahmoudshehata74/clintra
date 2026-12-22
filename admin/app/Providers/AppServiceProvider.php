@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Auth\PlatformGuard;
 use App\Auth\PlatformUserProvider;
 use App\Support\Platform;
+use App\Support\TestingDatabaseGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -20,6 +21,7 @@ final class AppServiceProvider extends ServiceProvider
             'auth.guards' => ['platform' => config('auth.guards.platform')],
             'auth.providers' => ['platform' => config('auth.providers.platform')],
             'cache.stores' => ['file' => config('cache.stores.file'), 'array' => config('cache.stores.array')]]);
+        TestingDatabaseGuard::check($this->app->environment(), config('database.connections'));
     }
 
     public function boot(): void

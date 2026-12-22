@@ -272,7 +272,8 @@ test('the fixture process refuses non fixture accounts and non test database con
     );
     $process->run();
     expect($process->isSuccessful())->toBeFalse();
-    expect($process->getErrorOutput())->toContain($case === 'account' ? 'Only b3-/b4- fixture accounts are allowed.' : 'Panel fixtures require clintra_test.');
+    // A non-test database is refused while the app boots (TestingDatabaseGuard), before the script's own checks.
+    expect($process->getErrorOutput())->toContain($case === 'account' ? 'Only b3-/b4- fixture accounts are allowed.' : 'The testing environment runs only on the clintra_test database');
     expect($this->asOwner()->table('platform.admin_users')->count())->toBe($count);
     expect($this->asOwner()->table('platform.admin_users')->where('id', $admin['id'])->value('is_active'))->toBeTrue();
 })->with(['account', 'database']);

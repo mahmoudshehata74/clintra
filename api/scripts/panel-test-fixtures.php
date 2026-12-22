@@ -8,9 +8,12 @@ use Illuminate\Support\Str;
 require __DIR__.'/../vendor/autoload.php';
 $app = require __DIR__.'/../bootstrap/app.php';
 $app->loadEnvironmentFrom('.env.testing');
-$app->make(Kernel::class)->bootstrap();
 
 try {
+    // Inside the try: a bootstrap failure (TestingDatabaseGuard refusing a
+    // database other than clintra_test) must exit non-zero, not be printed
+    // by the framework's handler with exit status 0.
+    $app->make(Kernel::class)->bootstrap();
     $db = DB::connection('pgsql_owner');
     $fx = DB::connection('pgsql_fixtures');
     foreach ([$db, $fx] as $connection) {
