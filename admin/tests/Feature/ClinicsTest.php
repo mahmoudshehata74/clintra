@@ -444,9 +444,11 @@ test('a device or doctor of another clinic is unknown from this clinic\'s page, 
         $org = $this->fixture['org'];
 
         $as()->post('/clinics/'.$org.'/devices/'.$foreignIds['device'].'/revoke', ['otp' => panelOtp($this->fixture)])
-            ->assertRedirect('/panel/clinic/'.$org)->assertSessionMissing('notice');
+            ->assertRedirect('/panel/clinic/'.$org)->assertSessionMissing('notice')
+            ->assertSessionHasErrors(['auth' => 'البيانات دي مش موجودة']);
         $as()->post('/clinics/'.$org.'/practitioners/'.$foreignDoctor.'/state', ['otp' => panelOtp($this->fixture, 1), 'active' => '0'])
-            ->assertRedirect('/panel/clinic/'.$org)->assertSessionMissing('notice');
+            ->assertRedirect('/panel/clinic/'.$org)->assertSessionMissing('notice')
+            ->assertSessionHasErrors(['auth' => 'الدكتور ده مش موجود']);
 
         $foreignDevice = collect($platform->orgDevices($foreign['session'], $foreignIds['org'])['devices'])->firstWhere('id', $foreignIds['device']);
         expect($foreignDevice)->not->toBeNull();

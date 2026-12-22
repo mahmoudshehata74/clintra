@@ -148,24 +148,31 @@ test('panel provisions an owner phone another clinic uses as a new user of the n
     // The append-only platform log retains its organization FK.
 });
 
-test('a doctor of another clinic is unknown to the action on this clinic: nothing changes and no other clinic is named', function () {
+test('a doctor of another clinic is unknown to the action on this clinic: nothing changes and no other clinic is named', function (bool $active) {
     $admin = $this->platformAdmin();
     $session = $this->platformSession($admin);
     $org = $this->makeOrganization();
+    // The other clinic would allow the change (an active owner, a second
+    // doctor): the change runs there and must be rolled back.
     $other = $this->makeOrganization();
+    $this->makeMembership($this->makeUser(), $other, ['role' => 'owner']);
     $specialty = $this->makeSpecialtyTemplate(null);
     $doctor = $this->makePractitioner($other, $specialty);
     $this->makePractitioner($other, $specialty);
+    if ($active) {
+        $this->fx()->table('practitioners')->where('id', $doctor)->update(['is_active' => false]);
+    }
     $logId = (string) Str::uuid();
 
     $result = $this->panel()->selectOne(
         'SELECT platform.admin_set_practitioner_active(?::uuid,?::text,?::uuid,?::uuid,?::boolean,?::uuid) AS result',
-        [$session, $this->platformOtp($admin['secret']), $org, $doctor, 'false', $logId],
+        [$session, $this->platformOtp($admin['secret']), $org, $doctor, $active ? 'true' : 'false', $logId],
     );
 
     expect(json_decode($result->result, true, flags: JSON_THROW_ON_ERROR))->toBe(['ok' => false, 'reason' => 'not_found']);
-    expect($this->fx()->table('practitioners')->where('id', $doctor)->value('is_active'))->toBeTrue();
+    expect($this->fx()->table('practitioners')->where('id', $doctor)->value('is_active'))->toBe(! $active);
     expect($this->fx()->table('sync_ledger')->where('entity_id', $doctor)->exists())->toBeFalse();
+    expect($this->fx()->table('audit_log')->where('entity_id', $doctor)->exists())->toBeFalse();
     $log = $this->asOwner()->table('platform.admin_log')->where('id', $logId)->sole();
     expect([$log->succeeded, $log->reason, $log->org_id, $log->target_id])->toBe([false, 'not_found', null, $doctor]);
-});
+})->with(['stop' => false, 'start' => true]);
