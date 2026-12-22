@@ -276,3 +276,33 @@ test('a pulled row carries its instants as ISO 8601 UTC strings, as devices stor
     $this->fx()->table('sync_ledger')->where('op_id', $op['op_id'])->delete();
     $this->fx()->table('patients')->where('id', $op['entity_id'])->delete();
 });
+
+test('a page reads each entity table once, whatever its size, and an entity changed twice gets its current row both times', function () {
+    $credential = makeAuthenticatedDevice();
+    $patients = [];
+    for ($i = 0; $i < 30; $i++) {
+        $patients[] = $id = $this->makePatient($credential['orgId'], "batched $i");
+        $this->makeSyncLedgerRow($credential['orgId'], $credential['membershipId'], $credential['deviceId'], ['entity_id' => $id]);
+    }
+    // The first patient changed again later in the same page, and a ledger row whose entity is gone.
+    $this->makeSyncLedgerRow($credential['orgId'], $credential['membershipId'], $credential['deviceId'], ['entity_id' => $patients[0], 'rev' => 2]);
+    $gone = (string) Str::uuid();
+    $this->makeSyncLedgerRow($credential['orgId'], $credential['membershipId'], $credential['deviceId'], ['entity_id' => $gone]);
+
+    $patientReads = 0;
+    Illuminate\Support\Facades\DB::listen(function ($query) use (&$patientReads) {
+        if (preg_match('/from "patients"/', $query->sql)) {
+            $patientReads++;
+        }
+    });
+    $rows = collect(pullOps($credential['token'])->assertOk()->json('rows'));
+
+    expect($patientReads)->toBe(1);
+    expect($rows)->toHaveCount(32);
+    $first = $rows->where('entity_id', $patients[0])->values();
+    expect($first)->toHaveCount(2);
+    expect($first->pluck('rev')->all())->toBe([1, 2]);
+    expect($first->pluck('payload.full_name')->all())->toBe(['batched 0', 'batched 0']);
+    expect($rows->firstWhere('entity_id', $gone)['payload'])->toBeNull();
+    expect($rows->whereNotNull('payload')->pluck('payload.full_name')->unique()->count())->toBe(30);
+});
