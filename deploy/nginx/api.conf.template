@@ -17,6 +17,7 @@ server {
     add_header X-Content-Type-Options nosniff always;
     add_header X-Frame-Options DENY always;
     add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
     location ~ /\. { deny all; }
     location / { try_files $uri $uri/ /index.php?$query_string; }
     location ~ \.php$ {

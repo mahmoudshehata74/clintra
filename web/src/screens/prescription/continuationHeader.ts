@@ -16,9 +16,10 @@ export function cssString(value: string): string {
  * A `@top-center` margin box of `@page prescription`, so Chromium repeats
  * it on every page and numbers it with the page counters; `:first` turns it
  * off on the first page, which carries the full `.rx-doc` header. The RX
- * number and both counters are left-to-right isolates. Rendered as a <style>
- * inside the print target (PrescriptionPrintSheet), so it exists only while
- * a print is under way.
+ * number and both counters are left-to-right isolates. Adopted as a
+ * constructed stylesheet while the print target is mounted
+ * (PrescriptionPrintSheet, AdoptedStyleSheet), so it exists only while a
+ * print is under way.
  */
 export function rxContinuationCss(patientName: string, number: string): string {
   const prefix = cssString(`${T.continuationPrefix} ${patientName} · ${LRI}${number}${PDI} · ${T.continuationPage} `);

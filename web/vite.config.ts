@@ -1,7 +1,38 @@
-import { defineConfig } from "vite";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { contentSecurityPolicy } from "./src/contentSecurityPolicy.ts";
+
+/** Where `vite preview` records the policy violations browsers report (e2e/cspViolations.ts reads it). */
+const CSP_VIOLATION_LOG = fileURLToPath(new URL("./node_modules/.tmp/csp-violations.log", import.meta.url));
+const CSP_REPORT_PATH = "/__csp-report";
+
+/**
+ * `vite preview` serves the built app under the production policy, so every
+ * browser test runs under it, and appends each violation report a browser
+ * sends to CSP_VIOLATION_LOG: a run with any violation fails.
+ */
+function cspViolationLog(): Plugin {
+  return {
+    name: "clintra-csp-violation-log",
+    configurePreviewServer(server) {
+      server.middlewares.use(CSP_REPORT_PATH, (request, response) => {
+        let body = "";
+        request.on("data", (chunk: Buffer) => (body += chunk.toString()));
+        request.on("end", () => {
+          mkdirSync(dirname(CSP_VIOLATION_LOG), { recursive: true });
+          appendFileSync(CSP_VIOLATION_LOG, body.replace(/\s*\n\s*/g, " ") + "\n");
+          response.statusCode = 204;
+          response.end();
+        });
+      });
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => ({
   // The browser tests mock same-origin "/api" requests, so their build
@@ -9,6 +40,7 @@ export default defineConfig(({ mode }) => ({
   // otherwise point it at a real API. Every other build keeps Vite's default.
   envDir: mode === "e2e" ? false : undefined,
   plugins: [
+    cspViolationLog(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -72,6 +104,10 @@ export default defineConfig(({ mode }) => ({
       },
     }),
   ],
+  preview: {
+    // The same-origin "/api" of the browser tests is the only API origin.
+    headers: { "Content-Security-Policy": contentSecurityPolicy({ apiOrigin: null, reportUri: CSP_REPORT_PATH }) },
+  },
   server: {
     // `pnpm dev` proxies /api to the local Laravel server (`php artisan
     // serve`, default port) — every fetch in src/sync/httpTransport.ts and
