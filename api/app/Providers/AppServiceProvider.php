@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Support\PlatformSchemaReset;
+use App\Support\TestingDatabaseGuard;
 use App\Support\TrustedProxyGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandFinished;
@@ -21,6 +22,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Before anything can open a connection: --env=testing without
+        // .env.testing would otherwise run on the dev database.
+        TestingDatabaseGuard::check($this->app->environment(), config('database.connections'));
+
         $this->app->singleton(PlatformSchemaReset::class, fn () => new PlatformSchemaReset(fn ($name) => DB::connection($name)));
     }
 
