@@ -3,15 +3,15 @@
  * follows the system's light/dark preference; "light" and "dark" are an
  * explicit choice, set as `data-theme` on <html> (index.css's dark blocks).
  * The choice is per device: stored in db/preferences.ts and mirrored into
- * localStorage under APPEARANCE_MIRROR_KEY, which index.html's inline
- * script reads synchronously before the first paint.
+ * localStorage under APPEARANCE_MIRROR_KEY, which public/appearance.js
+ * (loaded by index.html) reads synchronously before the first paint.
  */
 export type Appearance = "auto" | "light" | "dark";
 
 /** The toggle's order: تلقائي → فاتح → غامق → تلقائي. */
 export const APPEARANCE_CYCLE: readonly Appearance[] = ["auto", "light", "dark"];
 
-/** The localStorage key index.html's boot script reads (index.html.test.ts keeps the two equal). */
+/** The localStorage key public/appearance.js reads (indexHtml.test.ts keeps the two equal). */
 export const APPEARANCE_MIRROR_KEY = "clintra.appearance";
 
 export const APPEARANCE_LABEL: Record<Appearance, string> = {

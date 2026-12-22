@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import indexHtml from "../index.html?raw";
+import appearanceScript from "../public/appearance.js?raw";
 import { APPEARANCE_MIRROR_KEY } from "./domain/appearance";
-
-// index.html's inline pre-paint script (the only <script> without a src).
-const bootScript = [...indexHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
 
 /** Runs the script against a stand-in localStorage and <html>, returning the data-theme it left. */
 function runBootScript(stored: string | null | (() => never)): string | null {
@@ -19,13 +17,15 @@ function runBootScript(stored: string | null | (() => never)): string | null {
       setAttribute: (name: string, value: string) => attributes.set(name, value),
     },
   };
-  new Function("localStorage", "document", bootScript[0])(localStorage, document);
+  new Function("localStorage", "document", appearanceScript)(localStorage, document);
   return attributes.get("data-theme") ?? null;
 }
 
-describe("index.html's pre-paint appearance script", () => {
-  it("is the page's one inline script", () => {
-    expect(bootScript).toHaveLength(1);
+describe("the pre-paint appearance script (public/appearance.js)", () => {
+  it("is loaded by index.html as a blocking script before the app, and the page has no inline script", () => {
+    const scripts = [...indexHtml.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
+    expect(scripts.map((match) => match[1].trim())).toEqual(['src="/appearance.js"', 'type="module" src="/src/main.tsx"']);
+    expect(scripts.every((match) => match[2].trim() === "")).toBe(true);
   });
 
   it("sets data-theme from the mirror for an explicit choice", () => {

@@ -52,6 +52,9 @@ export default defineConfig({
   // own doc comment.
   outputDir: artifacts.outputDir,
   reporter: [["list"], ["./e2e/retrySummaryReporter.ts"], artifacts.reporter],
+  // The preview server sends the production Content-Security-Policy and logs
+  // every violation a browser reports; the teardown fails a run that had any.
+  globalSetup: "./e2e/cspViolations.ts",
   use: {
     baseURL: BASE_URL,
     // Interaction tests keep a screenshot and a trace only when something

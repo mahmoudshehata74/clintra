@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useGuardedActingMembership } from "../../auth/useActingMembership";
+import AdoptedStyleSheet from "../../components/AdoptedStyleSheet";
 import Button from "../../components/ui/Button";
 import Switch from "../../components/ui/Switch";
 import { SheetPanelBody, SheetPanelFoot } from "../../components/ui/SheetPanel";
@@ -251,7 +252,7 @@ export default function PrescriptionPrintSheet({ prescriptionId, onDismiss }: Pr
       {printRun !== null && isPrinted && (
         <div className="rx-print-target hidden print:block">
           {/* Every page after the first: "تابع روشتة …" in the top margin (continuationHeader.ts). */}
-          <style>{rxContinuationCss(model.patientName, model.number)}</style>
+          <AdoptedStyleSheet css={rxContinuationCss(model.patientName, model.number)} />
           <RxPrintPage model={model} preview={false} />
         </div>
       )}
