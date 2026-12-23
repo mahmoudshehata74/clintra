@@ -81,7 +81,7 @@ async function breakdown(page: Page): Promise<Record<string, number>> {
       .replace(/\s+/g, " ").trim().toLowerCase();
     const median = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
     const patients: number[] = [], visits: number[] = [], names: number[] = [];
-    let rows: Array<{ full_name: string }> = [];
+    let rows: Array<{ full_name: string }>;
     for (let i = 0; i < 9; i++) {
       let start = performance.now();
       rows = (await getAll("patients")) as Array<{ full_name: string }>;
