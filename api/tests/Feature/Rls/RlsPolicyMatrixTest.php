@@ -75,7 +75,13 @@ test('policy matrix', function (string $table, string $command) {
     $key = TenantMatrix::keyOf($table);
     $q = '"'.$table.'"';
     $k = '"'.$key.'"';
-    $touch = '"'.TenantMatrix::touchOf($table).'"';
+    // An update touches a column clintra_app may update, so the probe reaches the row policy (0 rows)
+    // instead of stopping at the column privilege (42501) as it would on a fixed column (000083, 000088).
+    // A table with no such column refuses every update by privilege, which the probe accepts.
+    $writable = DB::connection('pgsql_owner')->selectOne(
+        "SELECT a.attname FROM pg_attribute a WHERE a.attrelid = ?::regclass AND a.attnum > 0 AND NOT a.attisdropped
+           AND has_column_privilege('clintra_app', a.attrelid, a.attnum, 'UPDATE') ORDER BY a.attnum LIMIT 1", [$table])?->attname;
+    $touch = '"'.($writable ?? TenantMatrix::touchOf($table)).'"';
 
     $rowB = $table === 'organizations' ? $b : $m->insert($table, $b);
     /** @var array<string, array{0: string, 1: mixed, 2: bool}> "column -> B" => [column, B's parent, key bound to org_id] */
@@ -95,9 +101,12 @@ test('policy matrix', function (string $table, string $command) {
         }
     };
     // 23503 is a refusal only where the key itself carries org_id: the parent exists, in B.
-    $change = function (string $case, string $sql, array $bindings, bool $bound = false) use ($app, $actor, &$violations) {
+    // $policy: the statement may only be refused by the row policy (0 rows) or a guard trigger, never by a privilege.
+    $change = function (string $case, string $sql, array $bindings, bool $bound = false, bool $policy = false) use ($app, $actor, &$violations) {
         $outcome = rlsMatrixRun($app, $actor, $sql, $bindings);
-        if ($outcome !== 0 && $outcome !== '42501' && $outcome !== '55000' && ! ($bound && $outcome === '23503')) {
+        if ($policy && $outcome === '42501') {
+            $violations[] = "{$case}: refused by privilege (42501), so the row policy was never tested";
+        } elseif ($outcome !== 0 && $outcome !== '42501' && $outcome !== '55000' && ! ($bound && $outcome === '23503')) {
             $violations[] = "{$case}: ".(is_int($outcome) ? "{$outcome} row(s) changed" : "SQLSTATE {$outcome}");
         }
     };
@@ -126,12 +135,12 @@ test('policy matrix', function (string $table, string $command) {
             }
             break;
         case 'UPDATE':
-            $change('(a) B\'s row', "update {$q} set {$touch} = {$touch} where {$k} = ?", [$rowB]);
+            $change('(a) B\'s row', "update {$q} set {$touch} = {$touch} where {$k} = ?", [$rowB], policy: $writable !== null);
             $rowA = $table === 'organizations' ? $a : $m->insert($table, $a);
             foreach ($foreign as $case => [$column, $value, $bound]) {
                 $change("(b) A's row re-pointed {$case}", "update {$q} set \"{$column}\" = ? where {$k} = ?", [$value, $rowA], $bound);
                 ($id = $foreignRow($column, $value)) === null ? $skipped[] = $case
-                    : $change("(b) {$case}", "update {$q} set {$touch} = {$touch} where {$k} = ?", [$id]);
+                    : $change("(b) {$case}", "update {$q} set {$touch} = {$touch} where {$k} = ?", [$id], policy: $writable !== null);
             }
             break;
         case 'DELETE':
