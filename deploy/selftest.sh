@@ -61,7 +61,7 @@ check 'SSH disables passwords and root login' bash -c '
     grep -qx "permitrootlogin no" <<<"$settings"
 '
 for user in clintra-api clintra-admin; do
-    for secret in db-owner b2-key-id b2-app-key pgbackrest-pass api-cli.env admin-cli.env; do
+    for secret in db-owner b2-key-id b2-app-key pgbackrest-pass panel-totp-key api-cli.env admin-cli.env; do
         # shellcheck disable=SC2016
         check "$user cannot read $secret" bash -c \
             'test -s "$2" && ! sudo -u "$1" head -c 1 "$2" >/dev/null 2>&1' bash "$user" "$SECRETS/$secret"
@@ -104,5 +104,9 @@ if [[ $drill == 0 ]]; then
 fi
 # shellcheck disable=SC2016
 check 'root disk use under 80 percent' bash -c '[[ $(df --output=pcent / | tail -1 | tr -dc 0-9) -lt 80 ]]'
+# shellcheck disable=SC2016
+check 'clintra-api cannot read the panel environment (PANEL_TOTP_KEY)' bash -c \
+    'test -s "$1" && ! sudo -u clintra-api head -c 1 "$1" >/dev/null 2>&1' bash "$SECRETS/admin-http.env"
 check 'API preflight' api_cli "$BASE/current" clintra:preflight
+check 'PANEL_TOTP_KEY decrypts every admin TOTP seed' admin_cli "$BASE/current" panel:check-totp-key
 exit "$failed"

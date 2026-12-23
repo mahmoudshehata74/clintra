@@ -44,13 +44,27 @@ Keep the first session open until the second `clintra` login succeeds.
    Ubuntu and root, creates accounts, installs packages, provisions the
    production roles, configures pgBackRest, makes the first full backup,
    obtains TLS certificates, and enables timers. It prompts without echo for
-   the B2 credentials. Record the one-time printed backup passphrase offline.
+   the B2 credentials. Record the one-time printed backup passphrase and
+   PANEL_TOTP_KEY offline.
 4. Open a second SSH session as `clintra` and verify its sudo access before
    closing the root session. In that second session run
    `/opt/clintra/deploy/deploy.sh main` (or an immutable SHA from `main`).
 5. Run `sudo /srv/clintra/current/deploy/selftest.sh`. Resolve every FAIL
    before onboarding a clinic. Create the first panel account using the
-   API CLI environment and `php artisan clintra:admin:create`.
+   API CLI environment and `php artisan clintra:admin:create` (it asks for
+   PANEL_TOTP_KEY without echo). Add further admins from the panel
+   (المسؤولين): each gets a one-time enrolment link.
+
+A host bootstrapped before N-8 has no PANEL_TOTP_KEY and `deploy.sh`
+refuses to run: once, as root, run `bash deploy/panel-totp-key.sh install`,
+store the printed key offline, then deploy. `deploy.sh` checks the key
+decrypts every stored seed before the switch and encrypts seeds still in
+clear after it. Do not `--rollback` across that release: the older panel
+sends no key and admins could not sign in. Rotate the key with
+`bash deploy/panel-totp-key.sh rotate` (root); it prints the new key once.
+Backups taken before a rotation hold the seeds under the old key, and
+backups from before N-8 hold them in clear: if such a backup is exposed,
+reset every admin's TOTP (`clintra:admin:reset-totp`).
 
 Completed bootstrap is safe to repeat; it keeps existing keys and passwords.
 An incomplete run that already made a B2 backup stops for recovery review.
@@ -114,7 +128,7 @@ scratch cluster on port 5499 and logs PASS/FAIL in
 
 The backup encrypts on the client using AES-256-CBC. The B2 key and
 passphrase are separate secrets. Keep the passphrase, B2 application key,
-database passwords, and both APP_KEY values in an offline password manager.
+database passwords, both APP_KEY values and PANEL_TOTP_KEY in an offline password manager.
 Physical pgBackRest backups include PostgreSQL roles, but a new host still
 needs the original role passwords in the API and panel environment files.
 Keep the provisioning scripts with the recovery bundle. Losing the cipher
@@ -129,6 +143,7 @@ of the same release family. On the new server, run
 restores, type exactly `the old server is powered off` at its prompt. Any
 other response stops recovery. The script also prompts without echo for
 the three original database role passwords, both original `APP_KEY` values,
+PANEL_TOTP_KEY (checked against the restored admin seeds),
 the pgBackRest cipher passphrase, and the B2 application key ID and secret.
 Have every value in the offline password manager before starting. For a
 point-in-time restore, use
@@ -150,8 +165,8 @@ cluster alone until the recovered service is verified. Then deploy from
 2. Clone the same `main` release, create `/etc/clintra`, copy
    `deploy/config.example` to `/etc/clintra/clintra.conf`, and edit the
    hostnames, repository URL and B2 bucket settings to match production.
-   Have the original database passwords, both `APP_KEY` values and the
-   pgBackRest passphrase offline. Run `bash deploy/bootstrap.sh --recover --drill`
+   Have the original database passwords, both `APP_KEY` values,
+   PANEL_TOTP_KEY and the pgBackRest passphrase offline. Run `bash deploy/bootstrap.sh --recover --drill`
    as root. Enter the separate read-only B2 key when prompted.
 3. Bootstrap restores the backup with archiving off, verifies `SHOW
    archive_mode` is `off`, creates self-signed TLS certificates, and marks

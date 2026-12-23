@@ -74,3 +74,38 @@ elif s.get("code") == 1 and s.get("message") == "missing stanza path" and not x[
 elif s.get("code") == 2 and s.get("message") == "no valid backups" and not x[0].get("backup"): print("empty")
 else: sys.exit("pgBackRest repository is unavailable or inconsistent: " + str(s))'
 }
+
+# Refuses a PANEL_TOTP_KEY that does not decrypt every admin TOTP seed in the
+# database (recovery and drills: the offline copy must match the backup). The
+# key is a psql variable bound as a parameter: never in argv, SQL text or logs.
+check_panel_totp_key() {
+    local present result encrypted readable
+    present=$(sudo -u postgres psql -XAtq -d clintra -c "SELECT to_regprocedure('platform.admin_totp_key_check()') IS NOT NULL")
+    if [[ $present != t ]]; then
+        echo 'Restored database predates encrypted admin TOTP seeds; PANEL_TOTP_KEY not checked'
+        return 0
+    fi
+    result=$({
+        printf '\set totp_key %s\n' "$PANEL_TOTP_KEY"
+        printf '%s\n' 'BEGIN;' "SELECT 'set' FROM set_config('clintra.totp_key', \$1, true) \bind :totp_key \g" \
+            "SELECT 'check', c->>'encrypted', c->>'readable' FROM platform.admin_totp_key_check() c;" 'COMMIT;'
+    } | sudo -u postgres psql -XAtq -F ' ' -v ON_ERROR_STOP=1 -d clintra | awk '$1 == "check" {print $2, $3}')
+    read -r encrypted readable <<<"$result"
+    [[ -n $encrypted && $encrypted == "$readable" ]] || {
+        echo "Offline PANEL_TOTP_KEY does not decrypt the restored admin TOTP seeds (${readable:-0} of ${encrypted:-?})" >&2; exit 1;
+    }
+    echo "PANEL_TOTP_KEY decrypts all $encrypted admin TOTP seeds"
+}
+
+# Rebuilds an app's HTTP config cache for a release (deploy.sh, and the key
+# rotation for the panel), readable by the app's PHP-FPM user only.
+cache_http_config() {
+    local release=$1 app=$2
+    # shellcheck disable=SC2016
+    env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/home/clintra \
+        APP_CONFIG_CACHE="$release/$app/bootstrap/cache/http.php" \
+        APP_ROUTES_CACHE="$release/$app/bootstrap/cache/http-routes.php" \
+        VIEW_COMPILED_PATH="$release/$app/bootstrap/cache/views-http" \
+        bash -c 'umask 077; cd "$1"; exec php artisan config:cache' bash "$release/$app"
+    chmod 640 "$release/$app/bootstrap/cache/http.php"
+}
