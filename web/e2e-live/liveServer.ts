@@ -12,6 +12,9 @@ const ADMIN_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 export const API_PORT = Number(process.env.LIVE_API_PORT ?? 8000);
 export const ADMIN_PORT = Number(process.env.LIVE_ADMIN_PORT ?? 8001);
 const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
+// The panel's test-only PANEL_TOTP_KEY (also in both phpunit.xml files and admin/playwright.config.ts);
+// the panel and the fixture scripts these specs spawn read admin TOTP seeds with it.
+process.env.PANEL_TOTP_KEY = "Y2xpbnRyYSB0ZXN0LW9ubHkgUEFORUxfVE9UUF9LRVk=";
 const ENV = { ...process.env, DB_DATABASE: "clintra_test" };
 
 let server: ChildProcess | null = null;

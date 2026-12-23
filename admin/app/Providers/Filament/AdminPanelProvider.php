@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Pages\AdminLog;
+use App\Filament\Pages\Admins;
 use App\Filament\Pages\ChangePassword;
 use App\Filament\Pages\Clinic;
 use App\Filament\Pages\Clinics;
@@ -30,7 +31,7 @@ final class AdminPanelProvider extends PanelProvider
     {
         return $panel->default()->id('admin')->path('panel')->brandName('إدارة كلينترا')
             ->login(SignIn::class)->loginRouteSlug('sign-in')->authGuard('platform')
-            ->pages([AdminLog::class, ChangePassword::class, Clinics::class, Clinic::class, NewClinic::class, SupportEntry::class])->homeUrl(fn () => AdminLog::getUrl())
+            ->pages([AdminLog::class, Admins::class, ChangePassword::class, Clinics::class, Clinic::class, NewClinic::class, SupportEntry::class])->homeUrl(fn () => AdminLog::getUrl())
             ->navigation(false)->topbar(false)
             ->font('IBM Plex Sans Arabic', url: fn () => asset('fonts.css'), provider: LocalFontProvider::class)
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => new HtmlString('<link rel="stylesheet" href="'.e(asset('panel.css')).'"><script src="'.e(asset('panel.js')).'"></script>'))

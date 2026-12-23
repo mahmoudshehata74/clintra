@@ -497,3 +497,12 @@ pre {
   .appbar .panel-nav { grid-column:1 / -1; grid-row:2; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:stretch; gap:0; padding:3px; border:1px solid var(--on-dark-dim); border-radius:10px }
   .panel-nav .quiet { display:flex; align-items:center; justify-content:center; padding-inline:4px; text-align:center; border-color:transparent; border-radius:7px }
 }
+.admin-notices { padding:12px 14px; border:1px solid var(--copper); border-inline-start-width:4px; border-radius:9px; background:var(--card); color:var(--text); display:flex; flex-direction:column; gap:6px }
+.admin-notices h2 { font-size:15px; font-weight:600 }
+.admin-notices ul { margin:0; padding-inline-start:20px; display:grid; gap:4px; max-height:240px; overflow-y:auto; overflow-wrap:anywhere }
+.enrol-secret { font-size:16px; letter-spacing:.06em; white-space:normal; overflow-wrap:anywhere }
+.enrol-card { max-width:520px; width:100% }
+.enrol-card h2 { font-size:16px; font-weight:600 }
+.enrol-qr { width:200px; max-width:100%; margin-inline:auto; background:#fff; border-radius:8px; padding:8px }
+.enrolment-link { font-size:14px; letter-spacing:0; white-space:normal; overflow-wrap:anywhere; text-align:start }
+.recovery-codes { margin:0; padding-inline-start:28px; font-family:ui-monospace,monospace; display:grid; gap:4px }

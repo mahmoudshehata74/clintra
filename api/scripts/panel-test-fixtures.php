@@ -24,9 +24,14 @@ try {
             throw new RuntimeException('Panel fixtures require clintra_test.');
         }
     }
+    // The panel's test key: seeds are written and read encrypted, as the panel does.
+    $totpKey = getenv('PANEL_TOTP_KEY');
+    if (! is_string($totpKey) || ! preg_match('/^[A-Za-z0-9+\/]{43}=$/D', $totpKey)) {
+        throw new RuntimeException('Panel fixtures require PANEL_TOTP_KEY (the panel test key).');
+    }
     $command = $argv[1] ?? '';
     $id = $argv[2] ?? '';
-    $commands = ['create', 'clinic', 'b5', 'support-code', 'solo', 'restore', 'expire-approval', 'log-row', 'otp', 'otp-at', 'wrong-otp', 'idle', 'expired', 'inactive', 'retire', 'sessions', 'org-state', 'inspect-registration'];
+    $commands = ['create', 'clinic', 'b5', 'support-code', 'solo', 'restore', 'expire-approval', 'log-row', 'otp', 'otp-at', 'wrong-otp', 'idle', 'expired', 'inactive', 'retire', 'sessions', 'org-state', 'inspect-registration', 'find-admin', 'expire-enrolment', 'enrolment'];
     if (! in_array($command, $commands, true)) {
         throw new RuntimeException('Unknown fixture command.');
     }
@@ -50,7 +55,11 @@ try {
         $session = (string) Str::uuid();
         $org = (string) Str::uuid();
         $orgName = 'عيادة التجربة '.substr($id, 0, 8);
-        $db->insert("INSERT INTO platform.admin_users(id,email,name,password_hash,totp_secret,must_change_password) VALUES (?::uuid,?,'مسؤول التجربة',platform_crypto.crypt(?,platform_crypto.gen_salt('bf',12)),decode(?,'hex'),?::boolean)", [$id, $email, $password, bin2hex($secret), ($argv[2] ?? '') === 'must' ? 'true' : 'false']);
+        $must = ($argv[2] ?? '') === 'must' ? 'true' : 'false';
+        $db->transaction(function () use ($db, $totpKey, $id, $email, $password, $secret, $must) {
+            $db->selectOne("SELECT set_config('clintra.totp_key', ?, true)", [$totpKey]);
+            $db->insert("INSERT INTO platform.admin_users(id,email,name,password_hash,totp_secret_enc,must_change_password) VALUES (?::uuid,?,'مسؤول التجربة',platform_crypto.crypt(?,platform_crypto.gen_salt('bf',12)),platform.totp_encrypt(decode(?,'hex')),?::boolean)", [$id, $email, $password, bin2hex($secret), $must]);
+        });
         $db->table('platform.admin_recovery_codes')->insert(['id' => (string) Str::uuid(), 'admin_user_id' => $id, 'code_hash' => hash('sha256', $recovery)]);
         $db->insert("INSERT INTO platform.admin_sessions(id,admin_user_id,expires_at,ip,user_agent) VALUES (?::uuid,?::uuid,now()+interval '8 hours','192.0.2.200','Panel fixture')", [$session, $id]);
         $fx->table('organizations')->insert(['id' => $org, 'name' => $orgName, 'plan_tier' => 'small', 'created_at' => now()->toIso8601String()]);
@@ -158,7 +167,7 @@ try {
                 'user_agent' => $payload['user_agent'] ?? null, 'detail' => json_encode((object) ($payload['detail'] ?? []), JSON_THROW_ON_ERROR)]);
             $result = ['id' => $logId];
         } elseif ($command === 'otp' || $command === 'otp-at' || $command === 'wrong-otp') {
-            $secret = hex2bin($db->selectOne("SELECT encode(totp_secret,'hex') AS secret FROM platform.admin_users WHERE id=?", [$id])->secret);
+            $secret = hex2bin($db->selectOne("SELECT encode(coalesce(totp_secret,platform_crypto.pgp_sym_decrypt_bytea(totp_secret_enc,?)),'hex') AS secret FROM platform.admin_users WHERE id=?", [$totpKey, $id])->secret);
             if ($command === 'otp-at') {
                 $step = filter_var($argv[3] ?? null, FILTER_VALIDATE_INT);
                 if ($step === false || $step < 1) {
@@ -192,9 +201,10 @@ try {
             if ($command === 'retire') {
                 // Immutable log rows remain. Remove the fixture clinic and any
                 // clinics this fixture admin provisioned through the panel.
-                $retiringOrgs = array_unique(array_merge([$org], $db->table('platform.admin_log')
+                // A fixture without a clinic (an admin created in a test) must never match org_id IS NULL rows.
+                $retiringOrgs = array_filter(array_unique(array_merge([$org], $db->table('platform.admin_log')
                     ->where('admin_user_id', $id)->where('action', 'org.provision')
-                    ->where('succeeded', true)->whereNotNull('org_id')->pluck('org_id')->all()));
+                    ->where('succeeded', true)->whereNotNull('org_id')->pluck('org_id')->all())));
                 foreach ($retiringOrgs as $retiringOrg) {
                     $db->table('platform.admin_approvals')->where('org_id', $retiringOrg)->delete();
                     $fx->table('audit_log')->where('org_id', $retiringOrg)->delete();
@@ -225,6 +235,25 @@ try {
                     // admin_log retains an org FK, so the empty organization
                     // row stays just as the original fixture's row did.
                 }
+            }
+        } elseif ($command === 'find-admin') {
+            // An admin a fixture created through the panel; tests give it a b4- address.
+            $created = $db->table('platform.admin_users')->where('email', $extra)->first(['id', 'email', 'password_hash', 'created_by', 'approved_by', 'created_via']);
+            if (! $created || ! preg_match('/^b4-[0-9a-f-]{36}@example\.invalid$/D', $created->email)) {
+                throw new RuntimeException('Only b4- admins created in tests can be found.');
+            }
+            $result = ['id' => $created->id, 'pending' => $created->password_hash === null, 'created_by' => $created->created_by,
+                'approved_by' => $created->approved_by, 'created_via' => $created->created_via];
+        } elseif ($command === 'expire-enrolment' || $command === 'enrolment') {
+            if (! Str::isUuid($extra)) throw new RuntimeException('Invalid admin ID.');
+            if ($command === 'expire-enrolment') {
+                $db->table('platform.admin_enrolments')->where('admin_user_id', $extra)->whereNull('used_at')
+                    ->update(['expires_at' => now()->subSecond()->toIso8601String()]);
+            }
+            $result = ['links' => $db->table('platform.admin_enrolments')->where('admin_user_id', $extra)->orderBy('created_at')
+                ->get(['token_hash', 'expires_at', 'used_at', 'failed_attempts'])->map(fn ($row) => (array) $row + ['has_seed' => false])->all()];
+            foreach ($db->table('platform.admin_enrolments')->where('admin_user_id', $extra)->orderBy('created_at')->pluck('totp_secret_enc') as $index => $seed) {
+                $result['links'][$index]['has_seed'] = $seed !== null;
             }
         } elseif ($command === 'sessions') {
             $result = ['sessions' => $db->table('platform.admin_sessions')->where('admin_user_id', $id)->get(['id', 'ended_at'])->toArray()];

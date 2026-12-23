@@ -128,6 +128,7 @@ test('request observes a clinic disable committed while waiting for its sync loc
             $config['password'] = env('DB_ADMIN_APP_PASSWORD');
             $config['search_path'] = 'platform';
             config(['database.connections.platform_panel' => $config]);
+            Illuminate\Support\Facades\DB::connection('platform_panel')->selectOne("SELECT set_config('clintra.totp_key', ?, false)", [env('PANEL_TOTP_KEY')]);
             $row = Illuminate\Support\Facades\DB::connection('platform_panel')->selectOne(
                 'SELECT platform.admin_request_code(?::uuid,?::text,?::jsonb,?::uuid) AS result',
                 [$argv[1], $argv[2], $argv[3], $argv[4]]
@@ -391,6 +392,7 @@ test('panel revoke waits for a running push and makes the next device request 40
             $config['password'] = env('DB_ADMIN_APP_PASSWORD');
             $config['search_path'] = 'platform';
             config(['database.connections.platform_panel' => $config]);
+            Illuminate\Support\Facades\DB::connection('platform_panel')->selectOne("SELECT set_config('clintra.totp_key', ?, false)", [env('PANEL_TOTP_KEY')]);
             $row = Illuminate\Support\Facades\DB::connection('platform_panel')->selectOne(
                 'SELECT platform.admin_revoke_device(?::uuid,?::text,?::uuid,?::uuid,?::uuid) AS result',
                 array_slice($argv, 1)
