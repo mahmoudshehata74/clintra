@@ -77,7 +77,10 @@ for (const colorScheme of ["light", "dark"] as const) {
         const positions = await charts.evaluateAll((svgs) => svgs.map((svg) => {
           const bounds = svg.getBoundingClientRect();
           const axes = [...svg.querySelectorAll('text[text-anchor="end"]')].map((element) => element.getBoundingClientRect());
-          const plots = [...svg.querySelectorAll("rect, path")].map((element) => element.getBoundingClientRect());
+          // A zero-height bar (an empty day) has an empty box, which Chromium 161 places at the
+          // SVG's origin; it draws nothing, so only boxes with an extent mark the plot's edge.
+          const plots = [...svg.querySelectorAll("rect, path")].map((element) => element.getBoundingClientRect())
+            .filter((box) => box.width > 0 || box.height > 0);
           const labels = [...svg.querySelectorAll('text[y="190"]')].map((element) => element.getBoundingClientRect());
           return { axisRight: Math.max(...axes.map((box) => box.right)), plotLeft: Math.min(...plots.map((box) => box.left)),
             labelsInside: labels.every((box) => box.left >= bounds.left - 1 && box.right <= bounds.right + 1) };

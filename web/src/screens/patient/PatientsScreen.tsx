@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import PageMain from "../../components/PageMain";
 import Ltr from "../../components/Ltr";
 import SlashDate from "../../components/SlashDate";
@@ -8,7 +8,7 @@ import Badge from "../../components/ui/Badge";
 import Field, { TextInput } from "../../components/ui/Field";
 import Switch from "../../components/ui/Switch";
 import { db } from "../../db/database";
-import { searchPatients } from "../../db/patientSearch";
+import { searchPatients, warmPatientSearch } from "../../db/patientSearch";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { isArchived } from "../../domain/patientArchive";
 import { formatEgyptianPhoneForDisplay } from "../../domain/phone";
@@ -27,6 +27,8 @@ import { patientProfileStrings as T } from "./strings";
  */
 export default function PatientsScreen() {
   const [query, setQuery] = useState("");
+  // The patient list is read while the user starts typing, not after.
+  useEffect(() => warmPatientSearch(db), []);
   const [patientId, setPatientId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const results = useLiveQuery(() => searchPatients(db, query, { includeArchived: showArchived }), [query, showArchived]);

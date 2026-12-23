@@ -5,7 +5,7 @@ import Field, { TextInput } from "../../components/ui/Field";
 import { SheetPanelBody, SheetPanelFoot } from "../../components/ui/SheetPanel";
 import ToggleGroup from "../../components/ui/ToggleGroup";
 import { db } from "../../db/database";
-import { searchPatients } from "../../db/patientSearch";
+import { searchPatients, warmPatientSearch } from "../../db/patientSearch";
 import type { Patient, Practitioner, Service, Visit } from "../../db/types";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { addToQueue } from "../../db/visitQueue";
@@ -177,6 +177,8 @@ export default function BookingSheet({
 
   useEffect(() => {
     inputRef.current?.focus();
+    // The patient list is read while the receptionist starts typing, not after.
+    warmPatientSearch(db);
   }, []);
 
   useEffect(() => {

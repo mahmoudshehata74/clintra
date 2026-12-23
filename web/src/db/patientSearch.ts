@@ -1,3 +1,4 @@
+import Dexie, { type ObservabilitySet } from "dexie";
 import { normalizeArabicText } from "../domain/arabicText";
 import { isArchived } from "../domain/patientArchive";
 import { normalizeEgyptianPhone } from "../domain/phone";
@@ -6,6 +7,55 @@ import type { ClintraDatabase } from "./database";
 import type { ClinicDay, Patient } from "./types";
 
 const MAX_RESULTS = 8;
+
+interface SearchEntry {
+  patient: Patient;
+  name: string;
+}
+
+/**
+ * Every patient with its normalised name, read once per database and kept
+ * until a write to patients (any tab: Dexie's storagemutated event) or a
+ * different row count. Reading 5,000 patients is the slow part of a cold
+ * search on current Chrome (IndexedDB reads about five times slower in
+ * Chromium 161 than in 153), and it was repeated whenever Dexie's own query
+ * cache had been emptied by an unrelated write or sync pull.
+ */
+const snapshots = new Map<ClintraDatabase, Promise<SearchEntry[]>>();
+let listening = false;
+
+function forgetChangedPatients(parts: ObservabilitySet): void {
+  for (const db of snapshots.keys()) {
+    const prefix = `idb://${db.name}/patients/`;
+    if (Object.keys(parts).some((part) => part.startsWith(prefix))) snapshots.delete(db);
+  }
+}
+
+async function patientIndex(db: ClintraDatabase): Promise<SearchEntry[]> {
+  if (!listening) {
+    Dexie.on("storagemutated", forgetChangedPatients);
+    listening = true;
+  }
+  // Also what makes a live query that searches observe the patients table.
+  const count = await db.patients.count();
+  const cached = snapshots.get(db);
+  if (cached) {
+    const entries = await cached;
+    if (entries.length === count) return entries;
+    snapshots.delete(db);
+  }
+  const read = db.patients
+    .toArray()
+    .then((patients) => patients.map((patient) => ({ patient, name: normalizeArabicText(patient.full_name) })));
+  snapshots.set(db, read);
+  read.catch(() => snapshots.delete(db));
+  return read;
+}
+
+/** Reads the search snapshot ahead of the first keystroke (the booking sheet and patients screen open). */
+export function warmPatientSearch(db: ClintraDatabase): void {
+  patientIndex(db).catch(() => undefined);
+}
 
 export interface PatientSearchResult {
   patient: Patient;
@@ -35,11 +85,11 @@ export async function searchPatients(
   const normalizedQuery = normalizeArabicText(trimmed);
   const phoneQuery = normalizeEgyptianPhone(trimmed);
 
-  const patients = await db.patients.toArray();
-  const matches = patients
-    .filter((patient) => includeArchived || !isArchived(patient))
-    .map((patient) => {
-      const nameIndex = normalizeArabicText(patient.full_name).indexOf(normalizedQuery);
+  const entries = await patientIndex(db);
+  const matches = entries
+    .filter(({ patient }) => includeArchived || !isArchived(patient))
+    .map(({ patient, name }) => {
+      const nameIndex = name.indexOf(normalizedQuery);
       const phoneMatches = phoneQuery.ok && patient.phone === phoneQuery.value;
       return { patient, nameIndex, phoneMatches };
     })
@@ -56,12 +106,14 @@ export async function searchPatients(
     return [];
   }
 
-  const allVisits = await db.visits.toArray();
+  // Only the matches' completed visits, through the [patient_id+status]
+  // index: reading every visit cost most of a search on a busy clinic.
+  const completed = await db.visits
+    .where("[patient_id+status]")
+    .anyOf(matches.map((patient) => [patient.id, VisitStatus.Completed]))
+    .toArray();
   const lastCompletedByPatient = new Map<string, ClinicDay>();
-  for (const visit of allVisits) {
-    if (visit.status !== VisitStatus.Completed) {
-      continue;
-    }
+  for (const visit of completed) {
     const existing = lastCompletedByPatient.get(visit.patient_id);
     if (!existing || visit.visit_date > existing) {
       lastCompletedByPatient.set(visit.patient_id, visit.visit_date);

@@ -157,6 +157,32 @@ another data point before assuming it stays fine forever.
 بتفحص كل المرضى في كل مرة من غير فهرس، فلو العدد كبر أوي (عشرين ألف مريض مثلاً)
 محتاج يتقاس تاني.
 
+**Update (2026-12-23, Chromium 161)**: Chromium 161 (Playwright 1.66) reads
+IndexedDB about five times slower than Chromium 153, and a cold search (the
+first after any write or sync pull empties Dexie's cache) read every patient
+and *every visit*. Now `searchPatients()` keeps a snapshot of the patients
+with their normalised names (dropped on any patients write, in any tab, or a
+changed row count; read as soon as the booking sheet or patients screen
+opens) and reads only the matches' completed visits through a Dexie v31
+`[patient_id+status]` index. The manual benchmark
+`web/e2e/patient-search-benchmark.spec.ts` (`SEARCH_BENCHMARK=1`,
+`BENCH_CHROMIUM` for another build) gives these medians of 15 cold searches
+(a reload before each), typing to result, debounce included, with the old
+and new code built and run back to back:
+
+| 5,000 patients | Chromium 153 before → after | Chromium 161 before → after |
+|---|---|---|
+| few visits | 256 → 174 ms | 879 → 269 ms |
+| 20,000 completed visits | 919 → 174 ms | 1405 → 267 ms |
+
+Under the gate's two-worker load the hardening test above measured 887 ms on
+Chromium 161 with the visits index alone, and 389 ms with the snapshot.
+
+**بالعربي**: Chrome الجديد (161) أبطأ في قراية IndexedDB، والبحث كان بيقرا كل
+الزيارات. دلوقتي بيقرا زيارات المرضى اللي طلعوا في البحث بس، فالبحث وسط ٥٠٠٠
+مريض و٢٠ ألف زيارة نزل من ١٫٤ ثانية لحوالي ربع ثانية، والبحث بيحتفظ بنسخة من
+أسماء المرضى في الذاكرة بتتجدد مع أي تعديل.
+
 ---
 
 ## 5. Marking arrival: one tap
