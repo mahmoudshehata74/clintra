@@ -3,11 +3,13 @@ import { fileURLToPath } from 'node:url';
 import { browserArtifacts } from '../web/e2e/browserArtifacts';
 const artifacts = browserArtifacts('admin');
 const cwd = fileURLToPath(new URL('.', import.meta.url));
+// Test-only key (also in both phpunit.xml files); the fixture processes the specs spawn inherit it.
+process.env.PANEL_TOTP_KEY = 'Y2xpbnRyYSB0ZXN0LW9ubHkgUEFORUxfVE9UUF9LRVk=';
 const portBase = Number(process.env.ADMIN_E2E_PORT_BASE ?? '8001');
 const server = (port: number, allowlist = '', proxies = '') => ({
   command: `php artisan serve --host=127.0.0.1 --port=${port}`, cwd,
   url: `http://127.0.0.1:${port}/panel/sign-in`, reuseExistingServer: false,
-  env: { APP_ENV: 'local', APP_DEBUG: 'false', DB_DATABASE: 'clintra_test', ADMIN_IP_ALLOWLIST: allowlist, ADMIN_TRUSTED_PROXIES: proxies },
+  env: { APP_ENV: 'local', APP_DEBUG: 'false', DB_DATABASE: 'clintra_test', ADMIN_IP_ALLOWLIST: allowlist, ADMIN_TRUSTED_PROXIES: proxies, PANEL_TOTP_KEY: process.env.PANEL_TOTP_KEY },
   timeout: 60000,
 });
 export default defineConfig({

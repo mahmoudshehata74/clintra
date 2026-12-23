@@ -148,6 +148,8 @@ if [[ $recover == 1 ]]; then
     recover_secret "$SECRETS/db-admin" root clintra 640 'Offline clintra_admin_app password' '^[a-fA-F0-9]{64}$'
     recover_secret "$SECRETS/api-key" root clintra 640 'Offline API APP_KEY' '^base64:[A-Za-z0-9+/]{43}=$'
     recover_secret "$SECRETS/admin-key" root clintra 640 'Offline panel APP_KEY' '^base64:[A-Za-z0-9+/]{43}=$'
+    # Admin TOTP seeds in the backup are encrypted with it; checked against the restored database below.
+    recover_secret "$SECRETS/panel-totp-key" root clintra 640 'Offline PANEL_TOTP_KEY' '^[A-Za-z0-9+/]{43}=$'
     recover_secret "$SECRETS/pgbackrest-pass" root postgres 640 'Offline pgBackRest passphrase' '^[A-Za-z0-9+/=]+$'
     recover_secret "$SECRETS/b2-key-id" root postgres 640 "$b2_id_label" '^[A-Za-z0-9]+$'
     recover_secret "$SECRETS/b2-app-key" root postgres 640 "$b2_key_label" '^[A-Za-z0-9]+$'
@@ -157,6 +159,13 @@ else
     secret_once "$SECRETS/db-admin" root clintra 640 "$(openssl rand -hex 32)"
     secret_once "$SECRETS/api-key" root clintra 640 "base64:$(openssl rand -base64 32)"
     secret_once "$SECRETS/admin-key" root clintra 640 "base64:$(openssl rand -base64 32)"
+    if [[ ! -e $SECRETS/panel-totp-key ]]; then
+        totp_key=$(openssl rand -base64 32)
+        secret_once "$SECRETS/panel-totp-key" root clintra 640 "$totp_key"
+        printf 'Store this PANEL_TOTP_KEY OFFLINE now (with the other offline secrets); recovery and drills need it and admins cannot sign in without it: %s
+' "$totp_key"
+        unset totp_key
+    fi
     if [[ ! -e $SECRETS/pgbackrest-pass ]]; then
         passphrase=$(openssl rand -base64 48)
         secret_once "$SECRETS/pgbackrest-pass" root postgres 640 "$passphrase"
@@ -184,6 +193,7 @@ APP_PASSWORD=$(cat "$SECRETS/db-app")
 ADMIN_PASSWORD=$(cat "$SECRETS/db-admin")
 API_KEY=$(cat "$SECRETS/api-key")
 ADMIN_KEY=$(cat "$SECRETS/admin-key")
+PANEL_TOTP_KEY=$(cat "$SECRETS/panel-totp-key")
 B2_KEY_ID=$(cat "$SECRETS/b2-key-id")
 B2_APP_KEY=$(cat "$SECRETS/b2-app-key")
 PGBACKREST_PASSPHRASE=$(cat "$SECRETS/pgbackrest-pass")
@@ -232,6 +242,7 @@ DB_HOST=127.0.0.1
 DB_PORT=5432
 DB_DATABASE=clintra
 DB_ADMIN_APP_PASSWORD=$ADMIN_PASSWORD
+PANEL_TOTP_KEY=$PANEL_TOTP_KEY
 DB_SSLMODE=prefer
 ADMIN_IP_ALLOWLIST=${ADMIN_IP_ALLOWLIST:-}
 ADMIN_TRUSTED_PROXIES=
@@ -355,6 +366,7 @@ if [[ $recover == 1 ]]; then
     [[ $(sudo -u postgres psql -XAtqc "SELECT count(*) FROM pg_roles WHERE rolname = 'clintra_fixtures'") == 0 ]] || {
         echo 'Restored cluster contains clintra_fixtures' >&2; exit 1;
     }
+    check_panel_totp_key
 else
     [[ $repo_state != backups ]] || {
         echo 'B2 already contains backups. Normal bootstrap refuses an existing repository; use --recover with the offline secrets.' >&2; exit 1;

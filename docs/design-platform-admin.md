@@ -56,9 +56,34 @@ Redis or files, never the clinic database.
 
 ### 4.1 Signing in (online only)
 
-Admin accounts are created only from the API host:
-`php artisan clintra:admin:create {email} {name}` (as `clintra_owner`)
-prints a one-time password and the TOTP enrolment URI once. The panel's
+Admins are created in the panel (المسؤولين; owner decision 2026-12-23, N-8):
+a step-up action through `platform.admin_create_admin` that, once two
+admins are enrolled, waits for a second admin's approval
+(`platform.admin_approve_admin`, the code-minting pattern: one hour, the
+requester cannot approve). Whoever completes it sees a one-time enrolment
+link once (`/enrol#token`, 24 hours, single use, only its SHA-256 stored,
+the token in the fragment so no request line or access log carries it). On
+that link the new admin chooses the password and enrols TOTP; the seed is
+generated in Postgres and stored encrypted, so the creator never sees either.
+A pending admin cannot sign in and does not count as an active admin. Every
+creation is in the admin log and on the home page for 7 days. Accepted
+risk: a compromised panel process could try to create an admin; the
+step-up, the second approval and the visible notice are the safeguards.
+
+Break-glass on the API host (as `clintra_owner`, each asking for
+PANEL_TOTP_KEY at a hidden prompt, never argv, environment or logs):
+`clintra:admin:create {email} {name}` for the first admin (prints a
+one-time password, the TOTP URI and recovery codes once),
+`clintra:admin:reset-totp {email}` for an admin who lost their
+authenticator, and `clintra:admin:rotate-totp-key` (through
+`deploy/panel-totp-key.sh rotate`).
+
+TOTP seeds are encrypted at rest (pgcrypto, AES-256) with PANEL_TOTP_KEY,
+which only the panel's environment holds. The panel sends it with every
+call as a bound, transaction-local setting (`clintra.totp_key`); it is
+never SQL text, and the panel's role logs no bind parameters. A database
+read or a backup alone yields no TOTP codes. A missing or wrong key aborts
+the call (SQLSTATE 28000) without a log row or a failure count. The panel's
 sign-in ("البريد الإلكتروني", "كلمة السر", "كود التحقق") calls
 `platform.admin_login`, which checks the password (bcrypt via pgcrypto's
 `crypt`, cost 12) **and** the 6-digit TOTP (RFC 6238, SHA-1, 30-second
@@ -254,9 +279,9 @@ CREATE TABLE platform.admin_users (
   id uuid PRIMARY KEY,
   email varchar(254) NOT NULL UNIQUE CHECK (email = lower(email)),
   name varchar(120) NOT NULL,
-  password_hash text NOT NULL,
+  password_hash text NOT NULL,       -- NULL while pending enrolment (000087)
   must_change_password boolean NOT NULL DEFAULT true,
-  totp_secret bytea NOT NULL,
+  totp_secret bytea NOT NULL,         -- 000087: nullable, replaced by totp_secret_enc (PANEL_TOTP_KEY)
   last_totp_step bigint NULL,
   is_active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),

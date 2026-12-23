@@ -34,12 +34,13 @@ test('the panel can reach exactly its B6a functions and no table or column', fun
           AND has_function_privilege('clintra_admin_app',p.oid,'EXECUTE') ORDER BY name
     SQL);
     expect(array_column($reachable, 'name'))->toBe([
-        'platform.admin_add_practitioner',
-        'platform.admin_approve_code', 'platform.admin_change_password', 'platform.admin_log_page', 'platform.admin_log_refusal', 'platform.admin_login', 'platform.admin_logout',
+        'platform.admin_add_practitioner', 'platform.admin_admin_list', 'platform.admin_approve_admin',
+        'platform.admin_approve_code', 'platform.admin_change_password', 'platform.admin_create_admin',
+        'platform.admin_encrypt_totp_seeds', 'platform.admin_enrolment_begin', 'platform.admin_enrolment_complete', 'platform.admin_log_page', 'platform.admin_log_refusal', 'platform.admin_login', 'platform.admin_logout',
         'platform.admin_open_support_session',
         'platform.admin_org_approvals', 'platform.admin_org_detail', 'platform.admin_org_devices', 'platform.admin_org_figures', 'platform.admin_org_list', 'platform.admin_org_names',
         'platform.admin_provision_organization', 'platform.admin_request_code', 'platform.admin_revoke_device', 'platform.admin_set_org_disabled',
-        'platform.admin_set_practitioner_active', 'platform.admin_whoami',
+        'platform.admin_set_practitioner_active', 'platform.admin_totp_key_check', 'platform.admin_whoami',
     ]);
     $tables = $this->asOwner()->select(<<<'SQL'
         SELECT n.nspname,c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -94,6 +95,12 @@ test('every auth function has the exact owner security settings and EXECUTE call
         'admin_change_password' => ['clintra_admin_app'], 'admin_log_refusal' => ['clintra_admin_app'],
         'admin_log_cli' => ['clintra_admin_org', 'clintra_owner'], 'admin_session_actor' => $actions, 'admin_log_write' => $actions,
         'admin_session_state' => [], 'admin_step_up' => [],
+        'totp_key' => [], 'totp_seed' => [], 'totp_encrypt' => ['clintra_owner'],
+        'admin_encrypt_totp_seeds' => ['clintra_admin_app'], 'admin_totp_key_check' => ['clintra_admin_app'],
+        'admin_rotate_totp_key' => ['clintra_owner'], 'admin_email_free' => [], 'admin_create_pending' => [],
+        'admin_create_admin' => ['clintra_admin_app'], 'admin_approve_admin' => ['clintra_admin_app'],
+        'admin_admin_list' => ['clintra_admin_app'], 'admin_enrolment_link_state' => [],
+        'admin_enrolment_begin' => ['clintra_admin_app'], 'admin_enrolment_complete' => ['clintra_admin_app'],
     ];
     foreach ($expected as $function => $callers) {
         $row = $this->asOwner()->selectOne(<<<'SQL'
@@ -115,9 +122,18 @@ test('every auth function has the exact owner security settings and EXECUTE call
 
 test('the auth role has column-exact grants and unused action roles have no table grants', function () {
     $expected = [
-        'admin_users:SELECT' => ['created_at', 'email', 'id', 'is_active', 'last_login_at', 'last_totp_step', 'must_change_password', 'name', 'password_hash', 'totp_secret'],
-        'admin_users:UPDATE' => ['last_login_at', 'last_totp_step', 'must_change_password', 'password_hash'],
+        'admin_users:SELECT' => ['approved_by', 'created_at', 'created_by', 'created_via', 'email', 'id', 'is_active', 'last_login_at', 'last_totp_step', 'must_change_password', 'name', 'password_hash', 'totp_secret', 'totp_secret_enc'],
+        // A pending admin is inserted without a password or seed; enrolment and the seed encryption fill them.
+        'admin_users:INSERT' => ['approved_by', 'created_by', 'created_via', 'email', 'id', 'must_change_password', 'name'],
+        'admin_users:UPDATE' => ['approved_by', 'created_at', 'created_by', 'last_login_at', 'last_totp_step', 'must_change_password', 'name', 'password_hash', 'totp_secret', 'totp_secret_enc'],
         'admin_recovery_codes:SELECT' => ['admin_user_id', 'code_hash', 'id', 'used_at'],
+        'admin_recovery_codes:INSERT' => ['admin_user_id', 'code_hash', 'id', 'used_at'],
+        'admin_create_requests:SELECT' => ['admin_user_id', 'approved_at', 'approved_by', 'email', 'expires_at', 'id', 'name', 'requested_at', 'requested_by'],
+        'admin_create_requests:INSERT' => ['admin_user_id', 'approved_at', 'approved_by', 'email', 'expires_at', 'id', 'name', 'requested_at', 'requested_by'],
+        'admin_create_requests:UPDATE' => ['admin_user_id', 'approved_at', 'approved_by'],
+        'admin_enrolments:SELECT' => ['admin_user_id', 'created_at', 'expires_at', 'failed_attempts', 'id', 'token_hash', 'totp_secret_enc', 'used_at'],
+        'admin_enrolments:INSERT' => ['admin_user_id', 'created_at', 'expires_at', 'failed_attempts', 'id', 'token_hash', 'totp_secret_enc', 'used_at'],
+        'admin_enrolments:UPDATE' => ['expires_at', 'failed_attempts', 'totp_secret_enc', 'used_at'],
         'admin_recovery_codes:UPDATE' => ['used_at'],
         'admin_sessions:SELECT' => ['admin_user_id', 'created_at', 'ended_at', 'expires_at', 'id', 'ip', 'last_seen_at', 'user_agent'],
         'admin_sessions:INSERT' => ['admin_user_id', 'created_at', 'ended_at', 'expires_at', 'id', 'ip', 'last_seen_at', 'user_agent'],
@@ -134,7 +150,8 @@ test('the auth role has column-exact grants and unused action roles have no tabl
     expect($actual)->toBe($expected);
     $tableGrants = $this->asOwner()->select("SELECT table_name,privilege_type FROM information_schema.role_table_grants WHERE grantee='clintra_admin_auth' ORDER BY 1,2");
     expect(array_map(fn ($r) => $r->table_name.':'.$r->privilege_type, $tableGrants))->toBe([
-        'admin_log:INSERT', 'admin_log:SELECT', 'admin_recovery_codes:SELECT', 'admin_sessions:INSERT', 'admin_sessions:SELECT', 'admin_users:SELECT',
+        'admin_create_requests:INSERT', 'admin_create_requests:SELECT', 'admin_enrolments:INSERT', 'admin_enrolments:SELECT',
+        'admin_log:INSERT', 'admin_log:SELECT', 'admin_recovery_codes:INSERT', 'admin_recovery_codes:SELECT', 'admin_sessions:INSERT', 'admin_sessions:SELECT', 'admin_users:SELECT',
     ]);
     foreach (['clintra_admin_app'] as $role) {
         expect($this->asOwner()->select('SELECT 1 FROM information_schema.role_column_grants WHERE grantee=?', [$role]))->toBe([]);

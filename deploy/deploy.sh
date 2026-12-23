@@ -35,6 +35,9 @@ if [[ ${1:-} == --rollback ]]; then
 fi
 
 [[ $# == 1 && -n $1 && $1 != -* ]] || { echo 'Usage: deploy.sh <git-ref>' >&2; exit 1; }
+grep -q '^PANEL_TOTP_KEY=' "$SECRETS/admin-cli.env" || {
+    echo 'The panel has no PANEL_TOTP_KEY; run "sudo bash deploy/panel-totp-key.sh install" once, then deploy' >&2; exit 1;
+}
 ref=$1
 mkdir -p "$BASE/releases"
 if [[ $ref =~ ^[0-9a-f]{40}$ ]]; then
@@ -112,13 +115,7 @@ admin_cli "$release" route:cache
 admin_cli "$release" view:cache
 for app in api admin; do
     user="clintra-$app"
-    # shellcheck disable=SC2016
-    env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/home/clintra \
-        APP_CONFIG_CACHE="$release/$app/bootstrap/cache/http.php" \
-        APP_ROUTES_CACHE="$release/$app/bootstrap/cache/http-routes.php" \
-        VIEW_COMPILED_PATH="$release/$app/bootstrap/cache/views-http" \
-        bash -c 'umask 077; cd "$1"; exec php artisan config:cache' bash "$release/$app"
-    chmod 640 "$release/$app/bootstrap/cache/http.php"
+    cache_http_config "$release" "$app"
     sudo -u "$user" env APP_CONFIG_CACHE="$release/$app/bootstrap/cache/http.php" \
         APP_ROUTES_CACHE="$release/$app/bootstrap/cache/http-routes.php" \
         VIEW_COMPILED_PATH="$release/$app/bootstrap/cache/views-http" \
@@ -129,6 +126,8 @@ for app in api admin; do
         php "$release/$app/artisan" view:cache
 done
 admin_cli "$release" filament:assets
+# A key that does not decrypt the stored admin TOTP seeds would lock every admin out: refuse before the switch.
+admin_cli "$release" panel:check-totp-key
 if [[ $drill == 0 ]]; then sudo -u postgres pgbackrest --stanza=clintra --type=incr backup; fi
 
 old=$(readlink -f "$BASE/current" 2>/dev/null || true)
@@ -138,6 +137,8 @@ switched=1
 if [[ -n $old ]]; then ln -sfn "$old" "$BASE/previous"; fi
 sudo systemctl reload php8.3-fpm
 api_cli "$release" clintra:preflight
+# After the switch, when the live release sends the key with every call: seeds written before N-8 are in clear.
+admin_cli "$release" panel:encrypt-totp-seeds
 if [[ $drill == 1 ]]; then
     curl --fail --silent --show-error --insecure --noproxy '*' --resolve "$APP_HOST:443:127.0.0.1" "https://$APP_HOST/" >/dev/null
     curl --fail --silent --show-error --insecure --noproxy '*' --resolve "$API_HOST:443:127.0.0.1" "https://$API_HOST/api/health" >/dev/null

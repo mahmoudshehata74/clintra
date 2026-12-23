@@ -13,7 +13,7 @@ document.addEventListener('click', (event) => {
   const copy = event.target.closest('[data-copy-code]');
   if (copy) {
     const value = document.querySelector('[data-minted-code]')?.textContent?.trim();
-    if (value) navigator.clipboard.writeText(value).then(() => { copy.textContent = 'اتنسخ الكود'; });
+    if (value) navigator.clipboard.writeText(value).then(() => { copy.textContent = copy.dataset.copied ?? 'اتنسخ الكود'; });
   }
 });
 document.addEventListener('input', (event) => {
@@ -22,3 +22,10 @@ document.addEventListener('input', (event) => {
   }
   if (event.target.name === 'otp') event.target.value = event.target.value.replace(/[٠-٩]/g, (n) => String(n.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (n) => String(n.charCodeAt(0) - 1776));
 });
+// Enrolment link: the token travels after '#', so it never reaches the server's logs; move it into the
+// form and drop it from the address bar and history.
+const enrolToken = document.querySelector('[data-enrol-token]');
+if (enrolToken && location.hash.length > 1) {
+  enrolToken.value = decodeURIComponent(location.hash.slice(1));
+  history.replaceState(null, '', location.pathname + location.search);
+}

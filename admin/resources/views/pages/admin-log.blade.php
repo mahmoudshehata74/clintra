@@ -3,6 +3,13 @@
     <main class="panel-main">
         @if (session('notice'))<p role="status" class="notice">{{ session('notice') }}</p>@endif
         @if ($error)<p role="alert" class="refusal">{{ $error }}</p>@endif
+        @if ($recentAdmins !== [])<section class="admin-notices" aria-labelledby="admin-notices-title"><h2 id="admin-notices-title">مسؤولين اتضافوا آخر 7 أيام</h2><p class="hint">لو إضافة منهم مش متوقعة، راجع سجل الإدارة فوراً.</p><ul>@endif
+        @foreach ($recentAdmins as $admin)
+            <li data-new-admin="{{ $admin['id'] }}">اتضاف مسؤول جديد: {{ $admin['name'] }} <bdi dir="ltr">{{ $admin['email'] }}</bdi> يوم <bdi dir="ltr">{{ (new DateTimeImmutable($admin['created_at']))->setTimezone(new DateTimeZone('Africa/Cairo'))->format('Y-m-d H:i') }}</bdi>،
+                @if ($admin['created_via'] === 'cli')من سطر الأوامر على السيرفر.@else بواسطة {{ $admin['created_by_name'] ?? 'مسؤول' }}@if ($admin['approved_by_name'])، ووافق {{ $admin['approved_by_name'] }}@endif.@endif
+</li>
+        @endforeach
+        @if ($recentAdmins !== [])</ul></section>@endif
         <form method="get" action="{{ route('filament.admin.pages.admin-log') }}" class="filters" aria-label="فلاتر سجل الإدارة">
             @foreach (['admin_user_id'=>'المسؤول'] as $key=>$label)
             <label class="field" for="filter-{{ $key }}">{{ $label }}<input class="in" id="filter-{{ $key }}" name="{{ $key }}" dir="ltr" value="{{ is_scalar($filters[$key] ?? '') ? ($filters[$key] ?? '') : '' }}" maxlength="100"></label>

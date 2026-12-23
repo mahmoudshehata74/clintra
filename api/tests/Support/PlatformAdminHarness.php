@@ -24,7 +24,21 @@ trait PlatformAdminHarness
             config(['database.connections.platform_panel' => $config]);
         }
 
-        return DB::connection('platform_panel');
+        $panel = DB::connection('platform_panel');
+        // The panel sends PANEL_TOTP_KEY per call; tests set the test key once per session.
+        $panel->selectOne("SELECT set_config('clintra.totp_key', ?, false)", [$this->platformTotpKey()]);
+
+        return $panel;
+    }
+
+    protected function platformTotpKey(): string
+    {
+        $key = env('PANEL_TOTP_KEY');
+        if (! is_string($key) || $key === '') {
+            throw new \RuntimeException('phpunit.xml must provide the test PANEL_TOTP_KEY');
+        }
+
+        return $key;
     }
 
     protected function platformId(): string
@@ -43,10 +57,13 @@ trait PlatformAdminHarness
     {
         $admin = ['id' => $this->platformId(), 'email' => 'b1-'.$this->platformId().'@example.invalid',
             'password' => 'Correct-admin-password-123', 'secret' => '12345678901234567890'];
-        $this->asOwner()->insert(<<<'SQL'
-            INSERT INTO platform.admin_users(id,email,name,password_hash,totp_secret,must_change_password)
-            VALUES (?::uuid,?,'Test admin',platform_crypto.crypt(?,platform_crypto.gen_salt('bf',12)),decode(?,'hex'),false)
-        SQL, [$admin['id'], $admin['email'], $admin['password'], bin2hex($admin['secret'])]);
+        $this->asOwner()->transaction(function ($db) use ($admin) {
+            $db->selectOne("SELECT set_config('clintra.totp_key', ?, true)", [$this->platformTotpKey()]);
+            $db->insert(<<<'SQL'
+                INSERT INTO platform.admin_users(id,email,name,password_hash,totp_secret_enc,must_change_password)
+                VALUES (?::uuid,?,'Test admin',platform_crypto.crypt(?,platform_crypto.gen_salt('bf',12)),platform.totp_encrypt(decode(?,'hex')),false)
+            SQL, [$admin['id'], $admin['email'], $admin['password'], bin2hex($admin['secret'])]);
+        });
         if ($overrides !== []) {
             $this->asOwner()->table('platform.admin_users')->where('id', $admin['id'])->update($overrides);
         }
@@ -112,6 +129,7 @@ trait PlatformAdminHarness
         }
 
         return $this->asOwner()->transaction(function ($db) use ($role, $work) {
+            $db->selectOne("SELECT set_config('clintra.totp_key', ?, true)", [$this->platformTotpKey()]);
             $db->statement('SET LOCAL ROLE '.$role);
             try {
                 return $work($db);

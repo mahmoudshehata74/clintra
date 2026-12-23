@@ -32,6 +32,10 @@ final class AdminLog extends Page
     #[Locked]
     public array $orgNames = [];
 
+    /** Admins created in the last 7 days, shown on this home page whatever the filters. */
+    #[Locked]
+    public array $recentAdmins = [];
+
     public static function canAccess(): bool
     {
         return Auth::guard('platform')->check() && ! Auth::guard('platform')->user()->must_change_password;
@@ -60,7 +64,8 @@ final class AdminLog extends Page
         $session = Auth::guard('platform')->id();
         $names = $platform->orgNames($session, array_values(array_unique(array_filter(array_column($this->rows, 'org_id')))));
         $clinics = $platform->orgList($session);
-        foreach ([$names, $clinics] as $read) {
+        $admins = $platform->adminList($session);
+        foreach ([$names, $clinics, $admins] as $read) {
             if (! $read['ok']) {
                 $this->error = Refusal::message($read);
                 $this->rows = [];
@@ -74,6 +79,7 @@ final class AdminLog extends Page
             }
         }
         $this->orgNames = $names['names'];
+        $this->recentAdmins = $admins['recent'];
         $this->clinics = array_map(fn ($row) => ['org_id' => $row['id'], 'org_name' => $row['name']], $clinics['clinics']);
     }
 
