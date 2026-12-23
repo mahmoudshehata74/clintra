@@ -351,6 +351,10 @@ export async function bookDirect(device: Device, org: LiveOrg, date: ClinicDay, 
       cancel_reason: null,
       rescheduled_from: null,
       care_plan_item_id: null,
+      // The owner's booking, like the op below: the template is whichever of today's visits
+      // IndexedDB lists first, so its creator is anyone's, and the server refuses a creator
+      // other than the signed-in person (actor_mismatch).
+      created_by: deviceRow.membership_id,
       created_at: new Date(now).toISOString(),
       rev: 1,
     };
