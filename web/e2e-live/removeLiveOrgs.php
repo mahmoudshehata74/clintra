@@ -25,7 +25,19 @@ use Illuminate\Support\Facades\DB;
 
 require __DIR__.'/../../api/vendor/autoload.php';
 $app = require __DIR__.'/../../api/bootstrap/app.php';
-$app->make(Kernel::class)->bootstrap();
+// A refusal (the testing-database guard while booting, or this script's own
+// checks below) must exit non-zero: the framework's handler would print it
+// and exit 0, and the caller would carry on as if the fixtures had run.
+try {
+    $app->make(Kernel::class)->bootstrap();
+} catch (Throwable $error) {
+    fwrite(STDERR, $error->getMessage().PHP_EOL);
+    exit(1);
+}
+set_exception_handler(static function (Throwable $error): void {
+    fwrite(STDERR, $error->getMessage().PHP_EOL);
+    exit(1);
+});
 
 $db = DB::connection('pgsql_fixtures');
 if ($db->getDatabaseName() !== 'clintra_test') {

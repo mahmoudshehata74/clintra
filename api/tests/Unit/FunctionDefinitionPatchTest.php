@@ -51,3 +51,22 @@ test('an anchor found twice fails', function () {
 test('whitespace is not invented where the anchor has none', function () {
     FunctionDefinitionPatch::apply('public.f(jsonb)', 'a := b ;', ['a := b;' => 'a := c;']);
 })->throws(RuntimeException::class, 'found 0 times');
+
+test('an empty or whitespace-only anchor is refused instead of inserting text anywhere', function (string $anchor) {
+    FunctionDefinitionPatch::apply('public.f(jsonb)', 'BEGIN  x := 1;  END', [$anchor => 'y := 2;']);
+})->with(['empty' => [''], 'spaces' => ['   '], 'newline' => ["\n"]])
+    ->throws(RuntimeException::class, 'public.f(jsonb): an anchor must contain text, not only whitespace.');
+
+test('several anchors in one call are each replaced once, in order', function () {
+    expect(FunctionDefinitionPatch::apply('public.f(jsonb)', "BEGIN\n a := 1;\n b := 2;\nEND", ['a := 1;' => 'a := 3;', 'b := 2;' => 'b := 4;']))
+        ->toBe("BEGIN\n a := 3;\n b := 4;\nEND");
+});
+
+test('regular expression characters in an anchor are matched literally', function () {
+    $definition = "IF p->>'otp' ~ '^[0-9]{6}$' AND (x).y = ANY(\$1) THEN";
+
+    expect(FunctionDefinitionPatch::apply('public.f(jsonb)', $definition, ["'^[0-9]{6}$'" => "'^[0-9]{8}$'", '(x).y = ANY($1)' => 'true']))
+        ->toBe("IF p->>'otp' ~ '^[0-9]{8}$' AND true THEN");
+    expect(fn () => FunctionDefinitionPatch::apply('public.f(jsonb)', $definition, ['[0-9]{7}' => 'z']))
+        ->toThrow(RuntimeException::class, 'found 0 times');
+});

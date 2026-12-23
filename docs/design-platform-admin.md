@@ -648,15 +648,18 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, platform, pg_temp AS
 DECLARE
   v_state jsonb := platform.admin_session_actor(p_session, p_otp, true);
   v_admin uuid := (v_state->>'admin_user_id')::uuid;
-  v_org uuid;
+  v_org uuid; v_revoked timestamptz; v_reason text := v_state->>'reason';
 BEGIN
-  IF (v_state->>'ok')::boolean THEN
-    SELECT org_id INTO v_org FROM device WHERE id = p_device_id AND org_id = p_org AND revoked_at IS NULL;
+  -- A sketch; the function itself (000061, 000086) also takes the clinic's sync lock and
+  -- writes the clinic's audit row. A device of another clinic is unknown; one already
+  -- revoked answers `unchanged` (it is not filtered out as unknown).
+  IF v_reason IS NULL THEN
+    SELECT org_id, revoked_at INTO v_org, v_revoked FROM device WHERE id = p_device_id AND org_id = p_org;
+    v_reason := CASE WHEN v_org IS NULL THEN 'not_found' WHEN v_revoked IS NOT NULL THEN 'unchanged' END;
   END IF;
-  IF NOT (v_state->>'ok')::boolean OR v_org IS NULL THEN
-    PERFORM platform.admin_log_write(p_log_id, v_admin, 'device.revoke', v_org, p_device_id, false,
-                                     coalesce(v_state->>'reason', 'not_found'), v_state);
-    RETURN jsonb_build_object('ok', false, 'reason', coalesce(v_state->>'reason', 'not_found'));
+  IF v_reason IS NOT NULL THEN
+    PERFORM platform.admin_log_write(p_log_id, v_admin, 'device.revoke', v_org, p_device_id, false, v_reason, v_state);
+    RETURN jsonb_build_object('ok', false, 'reason', v_reason);
   END IF;
   UPDATE device SET revoked_at = now() WHERE id = p_device_id;
   DELETE FROM personal_access_tokens WHERE tokenable_type = 'App\Models\Device' AND tokenable_id = p_device_id;
