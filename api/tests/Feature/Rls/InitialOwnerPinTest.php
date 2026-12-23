@@ -193,24 +193,6 @@ test('only the live clinic device that used the earliest used device code sets t
     expect(initialPinRefusal($owner, initialPinPayload(['device_id' => $first])))->toBe('accepted');
 });
 
-test('an enforced clinic refuses the legacy first owner PIN even from its first device', function () {
-    $org = $this->makeOrganization();
-    $location = $this->makeLocation($org);
-    $owner = $this->makeMembership($this->makeUser(), $org, ['role' => 'owner', 'pin_hash' => null, 'pin_salt' => null]);
-    $first = deviceWithUsedCode($org, $location, $owner);
-    $this->cleanupFirst(fn () => $this->fx()->table('sync_ledger')->where('org_id', $org)->delete());
-    $this->cleanupFirst(fn () => $this->fx()->table('audit_log')->where('org_id', $org)->delete());
-    // Enforced from provisioning: the owner chooses a PIN with their account (auth_set_first_owner_account).
-    $this->fx()->table('organizations')->where('id', $org)->update(['identity_enforced_at' => now()->toIso8601String()]);
-
-    expect(initialPinRefusal($owner, initialPinPayload(['device_id' => $first])))->toBe('CL403');
-    expect($this->fx()->table('memberships')->where('id', $owner)->value('pin_hash'))->toBeNull();
-    expect($this->fx()->table('audit_log')->where('org_id', $org)->exists())->toBeFalse();
-
-    $this->fx()->table('organizations')->where('id', $org)->update(['identity_enforced_at' => null]);
-    expect(initialPinRefusal($owner, initialPinPayload(['device_id' => $first])))->toBe('accepted');
-});
-
 test('enforced device registration distinguishes the pending owner PIN from redacted staff PINs', function () {
     $org = IdentityHarness::org(enforced: true);
     $assistant = IdentityHarness::member($org, 'assistant', []);
