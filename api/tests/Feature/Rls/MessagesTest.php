@@ -111,8 +111,9 @@ test('both tables are forced under RLS, granted to clintra_app, and carry rev wi
              WHERE table_name = ? AND grantee = 'clintra_app' ORDER BY privilege_type",
             [$table]
         ))->pluck('privilege_type')->all();
-        // messages are never deleted (the applier refuses it); templates are.
-        expect($grants)->toBe($table === 'messages' ? ['INSERT', 'SELECT', 'UPDATE'] : ['DELETE', 'INSERT', 'SELECT', 'UPDATE']);
+        // messages are never deleted (the applier refuses it); templates are. UPDATE is granted per
+        // column (000088, SyncedFixedColumnsTest).
+        expect($grants)->toBe($table === 'messages' ? ['INSERT', 'SELECT'] : ['DELETE', 'INSERT', 'SELECT']);
 
         $rev = $this->asOwner()->selectOne(
             "SELECT data_type, is_nullable FROM information_schema.columns WHERE table_name = ? AND column_name = 'rev'",

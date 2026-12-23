@@ -21,7 +21,8 @@ function archiveOp(string $patientId, string $orgId, ?string $archivedAt, int $b
             'org_id' => $orgId,
             'full_name' => 'patient',
             'archived_at' => $archivedAt,
-            'created_at' => now()->toIso8601String(),
+            // A device sends the stored value; created_at is fixed (000088), so a different one is refused.
+            'created_at' => test()->asOwner()->table('patients')->where('id', $patientId)->value('created_at') ?? now()->toIso8601String(),
         ],
         'created_at' => now()->toIso8601String(),
     ];
