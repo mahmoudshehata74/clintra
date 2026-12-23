@@ -1208,6 +1208,28 @@ document's "Sequence-backed audit ordering" section above claimed
 true — `clintra_app` held the standard full-CRUD grant on `audit_log`
 from the moment the table was created. Both are corrected above and here.
 
+## Fixed columns of synced tables
+
+The same standard grant gave `clintra_app` `UPDATE` on every column of
+every synced table, so within its own clinic a device could push an update
+that rewrote who recorded a prescription or payment and when, or moved a
+prescription, invoice or payment to another patient, visit or invoice. RLS
+keeps all of that inside the organization; it says nothing about which
+columns may change.
+
+`2026_09_12_000083` (memberships, practitioners) and
+`2026_09_12_000088_narrow_synced_table_updates.php` (every other synced
+table) replace the table-level `UPDATE` with the columns devices actually
+change, found from every update path in `web/src/db` and the columns the
+web unit tests see change. The sync applier compares a pushed whole-row
+update with the stored row: a fixed column carrying its stored value is
+left out of the `UPDATE`; one that would change refuses the op
+(`column_not_writable`, which the device shows in its sync review). A table
+with no writable column (payments, membership links) refuses every update.
+Visits keep `patient_id`, `created_by` and `created_at` writable on purpose:
+a new booking reuses a freed slot's row. `tests/Feature/Rls/SyncedFixedColumnsTest.php`
+asserts each table's grant and the push outcomes.
+
 ## Hardening pass: hand-rolled token verification in ApplyMembership
 
 `ApplyMembership` carries the entire isolation guarantee for every
