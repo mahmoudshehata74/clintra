@@ -71,3 +71,32 @@ it("dispatches the support auth-error path on any 401 and wipes only support sto
   expect(await clinic.preferences.get("clinic-marker")).toEqual({ key: "clinic-marker", value: "keep" });
   clinic.close();
 });
+
+it("treats a 429 for an unrecognized token as the end of support, and no other 429", async () => {
+  vi.resetModules();
+  const events = new EventTarget();
+  const responses = [
+    new Response(JSON.stringify({ error: "too_many_attempts" }), { status: 429 }),
+    new Response("Too Many Attempts.", { status: 429 }),
+    new Response(JSON.stringify({ error: "too_many_attempts", token_state: "unrecognized" }), { status: 429 }),
+  ];
+  const supportFetch = vi.fn(async () => responses.shift()!);
+  vi.stubGlobal("window", Object.assign(events, {
+    location: { hash: "#support=single-use", pathname: "/", search: "" },
+    history: { state: null, replaceState: vi.fn() }, fetch: supportFetch,
+  }));
+  vi.stubGlobal("document", { documentElement: { dataset: {} } });
+  vi.stubGlobal("sessionStorage", { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+  const { observeSupport401 } = await import("./supportMode");
+  let ended = 0;
+  events.addEventListener("clintra:sync-auth-error", () => { ended++; });
+  observeSupport401();
+
+  const sync = await window.fetch("/api/sync/pull");
+  await window.fetch("/api/sync/pull");
+  expect(ended).toBe(0);
+  // The caller still reads the body the observer looked at.
+  expect(await sync.json()).toEqual({ error: "too_many_attempts" });
+  await window.fetch("/api/sync/pull");
+  expect(ended).toBe(1);
+});

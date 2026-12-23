@@ -18,13 +18,31 @@ let support = supportEntryCode !== null || stored;
 if (support && typeof document !== "undefined") document.documentElement.dataset.supportMode = "true";
 let originalFetch: typeof fetch | null = null;
 
+/**
+ * A 429 the API gives only to a token it does not recognize (its per-address
+ * limit on unknown tokens): for a support tab, revoked while someone else
+ * holds its address over that limit, this is the 401 it would otherwise
+ * never see before the session expires. Any other 429 (the per-token sync
+ * limit of a valid session) keeps the session.
+ */
+async function unrecognizedToken(response: Response): Promise<boolean> {
+  try {
+    const body: unknown = await response.clone().json();
+    return typeof body === "object" && body !== null && (body as { token_state?: unknown }).token_state === "unrecognized";
+  } catch {
+    return false;
+  }
+}
+
 /** Observe every request from this support tab, including auxiliary identity requests. */
 export function observeSupport401(): void {
   if (!support || typeof window === "undefined" || originalFetch) return;
   originalFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const response = await originalFetch!(input, init);
-    if (response.status === 401) window.dispatchEvent(new Event("clintra:sync-auth-error"));
+    if (response.status === 401 || (response.status === 429 && await unrecognizedToken(response))) {
+      window.dispatchEvent(new Event("clintra:sync-auth-error"));
+    }
     return response;
   };
 }

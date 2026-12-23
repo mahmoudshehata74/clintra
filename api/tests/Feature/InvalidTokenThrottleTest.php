@@ -26,7 +26,7 @@ test('made-up tokens from one address are refused with 429 once past the limit, 
     }
 
     $this->withToken('999|another-made-up-token')->getJson('/api/sync/pull')
-        ->assertStatus(429)->assertJson(['error' => 'too_many_attempts']);
+        ->assertStatus(429)->assertJson(['error' => 'too_many_attempts', 'token_state' => 'unrecognized']);
     // A request with no token at all counts the same way.
     $this->flushHeaders();
     $this->getJson('/api/sync/pull')->assertStatus(429);
