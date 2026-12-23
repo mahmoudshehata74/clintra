@@ -10,14 +10,18 @@ fixture or superuser password. Use an independent `APP_KEY` and domain.
 ## Local setup
 
 Requirements: PHP 8.3+ with pdo_pgsql, intl, zip, mbstring, openssl; Composer;
-the API database already migrated through 000060. Provision accounts only with
-the API host's `clintra:admin:create` command. No panel migrations or sign-up.
+the API database already migrated. Create the first admin with the API host's
+`clintra:admin:create` command (it asks for PANEL_TOTP_KEY without echo); add
+the others from the panel's المسؤولين page, which issues a one-time enrolment
+link (`/enrol#token`). No panel migrations or sign-up.
 
 ```powershell
 cd admin
 composer install
 Copy-Item .env.example .env
 # Set DB_ADMIN_APP_PASSWORD to the panel role password, and DB_SSLMODE for this host.
+# Set PANEL_TOTP_KEY (see .env.example), then encrypt seeds still stored in clear:
+php artisan panel:encrypt-totp-seeds
 php artisan key:generate
 php artisan filament:assets
 php artisan serve --host=127.0.0.1 --port=8001
@@ -107,6 +111,8 @@ into a new worktree.
 Prepare the API test database using its documented role setup and migrations.
 Create an ignored admin `.env.testing` with an independent key, `DB_DATABASE=clintra_test`,
 `DB_ADMIN_APP_PASSWORD`, host/port and SSL mode, and no other database password.
+Tests, browser servers and the fixture helper use the committed test-only
+PANEL_TOTP_KEY from `phpunit.xml` and `playwright.config.ts`.
 For browser servers, the panel `.env` must also target clintra_test. Then:
 
 ```powershell

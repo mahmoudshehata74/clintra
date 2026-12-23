@@ -23,7 +23,14 @@ final class Platform
         'admin_add_practitioner' => ['uuid', 'text', 'jsonb', 'uuid'],
         'admin_provision_organization' => ['uuid', 'text', 'jsonb', 'uuid'],
         'admin_set_practitioner_active' => ['uuid', 'text', 'uuid', 'uuid', 'boolean', 'uuid'],
+        'admin_admin_list' => ['uuid'], 'admin_create_admin' => ['uuid', 'text', 'jsonb', 'uuid'],
+        'admin_approve_admin' => ['uuid', 'text', 'uuid', 'text', 'uuid'],
+        'admin_enrolment_begin' => ['jsonb'], 'admin_enrolment_complete' => ['jsonb'],
+        'admin_encrypt_totp_seeds' => [], 'admin_totp_key_check' => [],
     ];
+
+    /** PANEL_TOTP_KEY: 32 random bytes, base64. */
+    public const KEY_PATTERN = '/^[A-Za-z0-9+\/]{43}=$/D';
 
     public function whoami(?string $session): array
     {
@@ -133,6 +140,50 @@ final class Platform
             is_string($reason) ? $reason : null, (string) Str::uuid()]);
     }
 
+    public function adminList(string $session): array
+    {
+        return $this->call('admin_admin_list', [$session]);
+    }
+
+    /** $tokenHash only while fewer than two admins are enrolled; otherwise the request waits for approval. */
+    public function createAdmin(string $session, mixed $otp, mixed $email, mixed $name, ?string $tokenHash): array
+    {
+        $payload = ['request_id' => (string) Str::uuid(), 'email' => $email, 'name' => $name];
+        if ($tokenHash !== null) {
+            $payload['token_hash'] = $tokenHash;
+        }
+
+        return $this->call('admin_create_admin', [$session, is_string($otp) ? $otp : null, $payload, (string) Str::uuid()]);
+    }
+
+    public function approveAdmin(string $session, mixed $otp, string $request, string $tokenHash): array
+    {
+        return $this->call('admin_approve_admin', [$session, is_string($otp) ? $otp : null, $request, $tokenHash, (string) Str::uuid()]);
+    }
+
+    public function enrolmentBegin(string $tokenHash, ?string $ip, string $userAgent): array
+    {
+        return $this->call('admin_enrolment_begin', [['token_hash' => $tokenHash, 'ip' => $ip,
+            'user_agent' => $userAgent, 'log_id' => (string) Str::uuid()]]);
+    }
+
+    public function enrolmentComplete(string $tokenHash, string $password, string $otp, ?string $ip, string $userAgent): array
+    {
+        return $this->call('admin_enrolment_complete', [['token_hash' => $tokenHash, 'password' => $password, 'otp' => $otp,
+            'ip' => $ip, 'user_agent' => $userAgent, 'log_id' => (string) Str::uuid()]]);
+    }
+
+    public function encryptTotpSeeds(): int
+    {
+        return $this->call('admin_encrypt_totp_seeds', []);
+    }
+
+    /** @return array{encrypted: int, readable: int, clear: int} */
+    public function totpKeyCheck(): array
+    {
+        return $this->call('admin_totp_key_check', []);
+    }
+
     public function figures(string $session, mixed $from = null, mixed $to = null): array
     {
         $dates = array_map(self::databaseDate(...), [$from, $to]);
@@ -173,20 +224,32 @@ final class Platform
         return $date && $date->format('Y-m-d') === $value ? $value : 'infinity';
     }
 
-    private function call(string $function, array $arguments): array
+    private function call(string $function, array $arguments): mixed
     {
+        $key = config('panel.totp_key');
+        if (! is_string($key) || ! preg_match(self::KEY_PATTERN, $key)) {
+            // Never names the value: a malformed key may still be most of the real one.
+            throw new \RuntimeException('PANEL_TOTP_KEY is missing or malformed.');
+        }
         $casts = implode(',', array_map(fn ($type) => '?::'.$type, self::SIGNATURES[$function]));
         $bindings = array_map(fn ($value) => is_array($value) || is_object($value) ? json_encode($value, JSON_THROW_ON_ERROR) : $value, $arguments);
         $sql = $function === 'admin_org_figures'
             ? "SELECT coalesce(jsonb_agg(f),'[]'::jsonb) AS result FROM platform.admin_org_figures($casts) f"
             : 'SELECT platform.'.$function.'('.$casts.') AS result';
         try {
-            return json_decode(DB::selectOne($sql, $bindings)->result, true, flags: JSON_THROW_ON_ERROR);
+            // The key is a bound, transaction-local setting: it is never SQL text and ends with the call.
+            $result = DB::transaction(function () use ($key, $sql, $bindings) {
+                DB::selectOne("SELECT set_config('clintra.totp_key', ?, true)", [$key]);
+
+                return DB::selectOne($sql, $bindings)->result;
+            });
+
+            return json_decode($result, true, flags: JSON_THROW_ON_ERROR);
         } catch (QueryException $exception) {
             if ($exception->getCode() === '22023') {
                 return ['ok' => false, 'reason' => 'invalid_payload'];
             }
-            // Bound credentials must not be included in an exception chain or application log.
+            // Bound credentials and the key must not be included in an exception chain or application log.
             throw new \RuntimeException('The panel database is unavailable (SQLSTATE '.$exception->getCode().').');
         }
     }

@@ -4,8 +4,9 @@
     "license": "proprietary",
     "require": {
         "php": "^8.3",
-        "laravel/framework": "13.49.0",
-        "filament/filament": "4.17.7"
+        "chillerlan/php-qrcode": "5.0.5",
+        "filament/filament": "4.17.7",
+        "laravel/framework": "13.49.0"
     },
     "require-dev": {
         "pestphp/pest": "4.7.8",

@@ -43,6 +43,32 @@ final class Refusal
         };
     }
 
+    public static function adminMessage(array $result): string
+    {
+        return match ($result['reason'] ?? '') {
+            'email_taken' => 'البريد ده متسجّل لمسؤول أو عليه طلب إضافة مفتوح',
+            'expired' => 'طلب إضافة المسؤول انتهى، اطلبه تاني',
+            'approval_unavailable' => 'الموافقة مش متاحة دلوقتي، اطلب إضافة المسؤول تاني',
+            'unchanged' => 'الطلب ده اتنفّذ قبل كده',
+            'not_found' => 'الطلب ده مش موجود',
+            'invalid_payload' => 'راجع البريد والاسم وحاول تاني',
+            default => self::message($result),
+        };
+    }
+
+    public static function enrolMessage(array $result): string
+    {
+        return match ($result['reason'] ?? '') {
+            'not_found' => 'الرابط ده مش صحيح، اطلب رابط جديد من المسؤول',
+            'expired' => 'الرابط ده خلص، اطلب رابط جديد من المسؤول',
+            'unchanged' => 'الرابط ده اتستخدم قبل كده',
+            'step_up_failed' => 'كود التحقق مش صح، استخدم الكود اللي ظاهر في التطبيق دلوقتي',
+            'invalid_payload' => 'كلمة السر لازم تكون من 12 لحد 72 بايت',
+            'rate_limited' => 'محاولات كتير، استنى ربع ساعة',
+            default => 'الطلب ماكملش، حاول تاني',
+        };
+    }
+
     public static function message(array $result): string
     {
         if ($result['all_sessions_ended'] ?? false) {

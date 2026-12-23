@@ -26,6 +26,12 @@ final class ActionLabels
         'cli.admin_create' => 'إضافة مسؤول (سطر الأوامر)',
         'cli.org_disable' => 'إيقاف العيادة (سطر الأوامر)',
         'cli.org_enable' => 'تشغيل العيادة (سطر الأوامر)',
+        'admin.create' => 'إضافة مسؤول',
+        'admin.create_approve' => 'الموافقة على إضافة مسؤول',
+        'admin.enrol' => 'تفعيل حساب مسؤول جديد',
+        'cli.admin_totp_reset' => 'كود تحقق جديد لمسؤول (سطر الأوامر)',
+        'cli.totp_key_rotate' => 'تغيير مفتاح أكواد التحقق (سطر الأوامر)',
+        'cli.totp_seeds_encrypt' => 'تشفير أكواد التحقق (سطر الأوامر)',
     ];
 
     public static function row(string $action, array $detail): string
@@ -34,6 +40,7 @@ final class ActionLabels
         return match ($detail['operation'] ?? null) {
             'org.detail' => 'عرض العيادة',
             'org.list', 'org.names' => 'عرض أسماء العيادات',
+            'admins.view' => 'عرض المسؤولين',
             default => 'عرض الأرقام',
         };
     }

@@ -23,14 +23,20 @@ test('the only connection authenticates as the panel role and application SQL ca
     expect(array_keys(config('database.connections')))->toBe(['pgsql']);
     expect(DB::selectOne('SELECT current_user AS role')->role)->toBe('clintra_admin_app');
     $queries = [];
-    DB::listen(function ($query) use (&$queries) {
+    $keyBindings = 0;
+    DB::listen(function ($query) use (&$queries, &$keyBindings) {
         $queries[] = $query->sql;
+        $keyBindings += in_array(config('panel.totp_key'), $query->bindings, true) ? 1 : 0;
     });
     $response = $this->withSession(['platform_session_id' => $this->fixture['session']])->get('/panel/admin-log')->assertOk()->assertDontSee($this->fixture['session'], false);
     expect($response->headers->get('Cache-Control'))->toContain('no-store');
     expect($queries)->not->toBeEmpty();
-    foreach ($queries as $sql) {
-        expect($sql)->toMatch('/^SELECT platform\.admin_(whoami|log_page|org_names|org_list)\(/');
+    // Every function call is preceded by the transaction-local key, always bound, never SQL text.
+    $calls = array_values(array_filter($queries, fn ($sql) => $sql !== "SELECT set_config('clintra.totp_key', ?, true)"));
+    expect(count($queries))->toBe(2 * count($calls))->and($keyBindings)->toBe(count($calls));
+    foreach ($calls as $sql) {
+        expect($sql)->toMatch('/^SELECT platform\.admin_(whoami|log_page|org_names|org_list|admin_list)\(/')
+            ->not->toContain(config('panel.totp_key'));
     }
     foreach (['platform.admin_users', 'platform.admin_sessions', 'platform.admin_log', 'public.patients'] as $table) {
         expect(fn () => DB::select('SELECT * FROM '.$table))->toThrow(QueryException::class);

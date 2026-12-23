@@ -13,10 +13,10 @@ final class ResolvePlatformSession
         $guard = Auth::guard('platform');
         $guard->setRequest($request);
         $user = $guard->user();
-        if ($user === null && ! $request->routeIs('filament.admin.auth.login', 'panel.sign-in', 'panel.logout')) {
+        if ($user === null && ! $request->routeIs('filament.admin.auth.login', 'panel.sign-in', 'panel.logout', 'panel.enrol', 'panel.enrol-start', 'panel.enrol-complete')) {
             return redirect()->route('filament.admin.auth.login');
         }
-        if ($user?->must_change_password && ! $request->routeIs('filament.admin.pages.change-password', 'panel.password', 'panel.logout', 'filament.admin.auth.logout')) {
+        if ($user?->must_change_password && ! $request->routeIs('filament.admin.pages.change-password', 'panel.password', 'panel.logout', 'filament.admin.auth.logout', 'panel.enrol', 'panel.enrol-start', 'panel.enrol-complete')) {
             return redirect()->route('filament.admin.pages.change-password');
         }
 
