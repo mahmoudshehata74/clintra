@@ -227,14 +227,31 @@ test("search by name returns a result under 0.5 second with 5000 patients", asyn
   const dialog = page.getByRole("dialog");
   const searchInput = dialog.getByPlaceholder(S.bookingSearchPlaceholder);
 
-  const start = Date.now();
+  // Timed in the page, from the input event to the first frame that shows the
+  // result: an expect() poll re-checks at ~100, 350, 850 ms, so timing around
+  // it reported a ~400 ms search as ~920 ms whenever it missed one check.
+  // The row is matched by its exact text: the "+ مريض جديد باسم «...»" row
+  // always renders alongside any results and contains the query as a
+  // substring of its own longer text.
+  // The listener is installed (awaited) before typing, then the result is awaited.
+  await searchInput.evaluate((input, name) => {
+    const dialogElement = input.closest('[role="dialog"]')!;
+    (window as unknown as { searchShown: Promise<number> }).searchShown = new Promise<number>((resolve) => {
+      input.addEventListener("input", () => {
+        const start = performance.now();
+        const check = () => {
+          const shown = [...dialogElement.querySelectorAll("*")].some((element) =>
+            element.childElementCount === 0 && element.textContent?.trim() === name);
+          if (shown) resolve(performance.now() - start);
+          else requestAnimationFrame(check);
+        };
+        requestAnimationFrame(check);
+      }, { once: true });
+    });
+  }, targetName);
   await searchInput.fill(targetName);
-  // exact: true — the "+ مريض جديد باسم «...»" row always renders alongside
-  // any results once the query is non-empty, and it contains the exact
-  // typed query (hence the exact patient name here) as a substring of its
-  // own longer text, which would otherwise make this locator ambiguous.
+  const elapsedMs = Math.round(await page.evaluate(() => (window as unknown as { searchShown: Promise<number> }).searchShown));
   await expect(dialog.getByText(targetName, { exact: true })).toBeVisible();
-  const elapsedMs = Date.now() - start;
 
   console.log(`[hardening] search among 5000 patients: ${elapsedMs}ms`);
   expect(elapsedMs).toBeLessThan(500);

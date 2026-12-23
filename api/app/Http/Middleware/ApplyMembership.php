@@ -72,6 +72,8 @@ class ApplyMembership
                 return response()->json([
                     'error' => 'too_many_attempts',
                     'message' => 'محاولات كثيرة جدًا — حاول لاحقًا',
+                    // Only an unrecognized token reaches this limit: a support tab wipes on it as on a 401.
+                    'token_state' => 'unrecognized',
                 ], 429);
             }
             RateLimiter::hit($invalidKey, 60);
