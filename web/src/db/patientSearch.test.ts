@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { VisitSource } from "../domain/visitSource";
 import { VisitStatus } from "../domain/visitStatus";
 import { id } from "../domain/id";
@@ -127,6 +127,31 @@ describe("searchPatients", () => {
     const byId = new Map(results.map((r) => [r.patient.id, r.lastVisitDate]));
     expect(byId.get(withHistory.id)).toBe("2026-01-05");
     expect(byId.get(withoutHistory.id)).toBeNull();
+  });
+
+  it("takes the latest completed visit of each match through the patient index, never every visit", async () => {
+    const patient = makePatient({ full_name: "رانيا فوزي" });
+    const other = makePatient({ full_name: "شريف حامد" });
+    await db.patients.bulkAdd([patient, other]);
+    const visit = (patientId: string, visitDate: string, status: VisitStatus, position: number) => ({
+      id: id(), org_id: "org-1", location_id: "loc-1", practitioner_id: "practitioner-1", patient_id: patientId,
+      service_id: null, care_plan_item_id: null, visit_date: visitDate, position, scheduled_at: null, status,
+      is_overbooked: false, source: VisitSource.Phone, arrived_at: null, started_at: null, ended_at: null,
+      cancel_reason: null, rescheduled_from: null, created_by: "membership-1", created_at: `${visitDate}T08:00:00.000Z`,
+      note: null, rev: 1,
+    });
+    await db.visits.bulkAdd([
+      visit(patient.id, "2026-01-05", VisitStatus.Completed, 1),
+      visit(patient.id, "2026-02-10", VisitStatus.Completed, 1),
+      visit(patient.id, "2026-03-01", VisitStatus.Booked, 1),
+      visit(other.id, "2026-04-01", VisitStatus.Completed, 1),
+    ]);
+    const fullRead = vi.spyOn(db.visits, "toArray");
+
+    const results = await searchPatients(db, "رانيا");
+
+    expect(results.map((r) => [r.patient.id, r.lastVisitDate])).toEqual([[patient.id, "2026-02-10"]]);
+    expect(fullRead).not.toHaveBeenCalled();
   });
 });
 

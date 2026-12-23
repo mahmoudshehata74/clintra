@@ -56,12 +56,14 @@ export async function searchPatients(
     return [];
   }
 
-  const allVisits = await db.visits.toArray();
+  // Only the matches' completed visits, through the [patient_id+status]
+  // index: reading every visit cost most of a search on a busy clinic.
+  const completed = await db.visits
+    .where("[patient_id+status]")
+    .anyOf(matches.map((patient) => [patient.id, VisitStatus.Completed]))
+    .toArray();
   const lastCompletedByPatient = new Map<string, ClinicDay>();
-  for (const visit of allVisits) {
-    if (visit.status !== VisitStatus.Completed) {
-      continue;
-    }
+  for (const visit of completed) {
     const existing = lastCompletedByPatient.get(visit.patient_id);
     if (!existing || visit.visit_date > existing) {
       lastCompletedByPatient.set(visit.patient_id, visit.visit_date);

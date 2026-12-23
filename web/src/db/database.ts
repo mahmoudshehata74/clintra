@@ -652,6 +652,14 @@ export class ClintraDatabase extends Dexie {
         row.rev ??= 1;
       });
     });
+
+    // Patient search reads the completed visits of its few matches through
+    // this index instead of every visit (db/patientSearch.ts). Restates
+    // visits' full index list, as Dexie requires.
+    this.version(31).stores({
+      visits:
+        "id, [org_id+location_id+visit_date+status], [practitioner_id+visit_date], &[practitioner_id+visit_date+position], &[practitioner_id+visit_date+unique_scheduled_at], [patient_id+status]",
+    });
   }
 }
 
