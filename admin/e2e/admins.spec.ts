@@ -42,6 +42,11 @@ async function stepUp(page: Page, form: ReturnType<Page['locator']>, button: str
   await dialog.getByLabel('كود التحقق', { exact: true }).fill(command('otp', who.id).otp);
   await dialog.getByRole('button', { name: 'تأكيد', exact: true }).click();
 }
+async function openAdmins(page: Page) {
+  // In the account menu (a disclosure on narrow screens), next to the password change.
+  if (page.viewportSize()!.width <= 640) await page.locator('.mobile-account summary').click();
+  await page.getByRole('link', { name: 'المسؤولين', exact: true }).filter({ visible: true }).click();
+}
 async function shot(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: `${shots}/n8-${test.info().project.name}-${name}.png`, fullPage: true });
@@ -60,7 +65,7 @@ async function enrolPage(browser: Browser, link: string) {
 }
 async function createAlone(page: Page, email: string): Promise<string> {
   await signIn(page, fixture);
-  await page.getByRole('link', { name: 'المسؤولين', exact: true }).first().click();
+  await openAdmins(page);
   await expect(page.getByRole('heading', { name: 'إضافة مسؤول', exact: true })).toBeVisible();
   const form = page.locator('form').filter({ has: page.getByLabel('الاسم', { exact: true }) });
   await form.getByLabel('البريد الإلكتروني', { exact: true }).fill(email);
@@ -147,7 +152,7 @@ test('two-admin-approval', async ({ page, browser }) => {
   try {
     const email = `b4-${randomUUID()}@example.invalid`;
     await signIn(page, fixture);
-    await page.getByRole('link', { name: 'المسؤولين', exact: true }).first().click();
+    await openAdmins(page);
     await expect(page.locator('[data-approval-needed]')).toBeVisible();
     const form = page.locator('form').filter({ has: page.getByLabel('الاسم', { exact: true }) });
     await form.getByLabel('البريد الإلكتروني', { exact: true }).fill(email);
@@ -162,7 +167,7 @@ test('two-admin-approval', async ({ page, browser }) => {
     const second = await browser.newContext({ extraHTTPHeaders: forwardedFor(approver.id), viewport: test.info().project.use.viewport });
     const approverPage = await second.newPage();
     await signIn(approverPage, approver);
-    await approverPage.getByRole('link', { name: 'المسؤولين', exact: true }).first().click();
+    await openAdmins(approverPage);
     const request = approverPage.locator('[data-admin-request]').filter({ hasText: email });
     await stepUp(approverPage, request.locator('form'), 'الموافقة', approver);
     await expect(approverPage.getByRole('heading', { name: 'رابط التفعيل جاهز', exact: true })).toBeVisible();
