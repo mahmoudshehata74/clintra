@@ -175,6 +175,13 @@ and new code built and run back to back:
 | few visits | 256 → 174 ms | 879 → 269 ms |
 | 20,000 completed visits | 919 → 174 ms | 1405 → 267 ms |
 
+Since 2026-12-23 the hardening test times the search in the page, from the
+input event to the first frame showing the result: timing around an
+`expect().toBeVisible()` poll (re-checks at ~100, 350, 850 ms) reported a
+~400 ms search as ~920 ms whenever it missed one check, which made the test
+flaky at the 500 ms limit. Measured that way it reads 254–344 ms (10 runs, two
+workers, Chromium 161).
+
 Under the gate's two-worker load the hardening test above measured 887 ms on
 Chromium 161 with the visits index alone, and 389 ms with the snapshot.
 
