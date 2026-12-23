@@ -458,7 +458,8 @@ test('both tables have ENABLE and FORCE row level security, one scope policy wit
             SELECT privilege_type FROM information_schema.role_table_grants
             WHERE grantee = 'clintra_app' AND table_name = ? ORDER BY privilege_type
         SQL, [$table]))->pluck('privilege_type')->all();
-        expect($grants)->toBe(['DELETE', 'INSERT', 'SELECT', 'UPDATE']);
+        // UPDATE is granted per column (000088, SyncedFixedColumnsTest).
+        expect($grants)->toBe(['DELETE', 'INSERT', 'SELECT']);
     }
 
     $policies = collect($this->asOwner()->select(<<<'SQL'

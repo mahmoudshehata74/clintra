@@ -277,7 +277,8 @@ test('a stale base_rev is rejected and the row is unchanged', function () {
         'entity_id' => $createOp['entity_id'],
         'action' => 'update',
         'base_rev' => 99,
-        'payload' => ['id' => $createOp['entity_id'], 'org_id' => $credential['orgId'], 'full_name' => 'اسم معدل', 'created_at' => now()->toIso8601String()],
+        // The stored created_at: a different one (fixed, 000088) would be refused before the rev check.
+        'payload' => ['id' => $createOp['entity_id'], 'org_id' => $credential['orgId'], 'full_name' => 'اسم معدل', 'created_at' => $createOp['payload']['created_at']],
     ]);
 
     $response = pushOps($credential['token'], [$staleUpdate]);
