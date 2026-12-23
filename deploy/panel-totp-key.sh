@@ -46,9 +46,16 @@ fi
 [[ -s $key_file ]] || { echo "No $key_file; run install first" >&2; exit 1; }
 current=$(readlink -f "$BASE/current")
 [[ -d $current ]] || { echo 'No active release' >&2; exit 1; }
+# The new key is kept on disk before any seed is re-encrypted: if a later step fails, the
+# seeds stay readable with $key_file.pending (install it with the same steps as below).
+if [[ -e $key_file.pending ]]; then
+    echo "$key_file.pending exists from an unfinished rotation; install or remove it first" >&2; exit 1
+fi
+(umask 077 && printf '%s\n' "$new_key" >"$key_file.pending")
 # Admins cannot sign in from here until the panel's config cache holds the new key.
 printf '%s\n%s\n' "$(cat "$key_file")" "$new_key" | api_cli "$current" clintra:admin:rotate-totp-key
 install_key "$new_key"
+rm -f "$key_file.pending"
 admin_cli "$current" config:cache
 chmod 600 "$current/admin/bootstrap/cache/cli.php"
 sudo -u clintra bash -c "$(declare -f cache_http_config); cache_http_config \"\$1\" admin" bash "$current"
