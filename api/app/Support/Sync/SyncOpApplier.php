@@ -338,7 +338,9 @@ class SyncOpApplier
         unset($attributes['id']);
 
         $attributes = $this->writableAttributes($table, $op['entity_id'], $attributes);
-        if ($attributes === null) {
+        // Nothing left to write: every column the op names is fixed (a payment, a membership link), so
+        // there is no update a device may make, whether or not the values differ.
+        if ($attributes === null || $attributes === []) {
             return $this->rejected($op, 'column_not_writable');
         }
 
