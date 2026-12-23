@@ -39,6 +39,8 @@
              database (api/README.md) — tests must never run against the
              dev database. CI provisions and migrates the same name. -->
         <env name="DB_DATABASE" value="clintra_test"/>
+        <!-- Test-only key; production generates its own in deploy/bootstrap.sh. -->
+        <env name="PANEL_TOTP_KEY" value="Y2xpbnRyYSB0ZXN0LW9ubHkgUEFORUxfVE9UUF9LRVk="/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

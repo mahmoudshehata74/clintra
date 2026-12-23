@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\PanelTotpKey;
+use Illuminate\Console\Command;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Tests\Support\PlatformAdminHarness;
@@ -26,6 +28,16 @@ test('admin create prints one password one TOTP URI ten recovery codes and logs 
     try {
         $before = $db->table('platform.admin_log')->count();
         $email = 'create-'.$this->platformId().'@example.invalid';
+        // The hidden PANEL_TOTP_KEY prompt answers with the test key.
+        app()->instance(PanelTotpKey::class, new class($this->platformTotpKey()) extends PanelTotpKey
+        {
+            public function __construct(private string $key) {}
+
+            public function ask(Command $command, string $label): ?string
+            {
+                return $this->key;
+            }
+        });
         expect(Artisan::call('clintra:admin:create', ['email' => strtoupper($email), 'name' => 'Created admin']))->toBe(0);
         $output = Artisan::output();
         expect(substr_count($output, 'Password: '))->toBe(1)->and(substr_count($output, 'TOTP URI: '))->toBe(1);
@@ -51,7 +63,8 @@ test('admin create prints one password one TOTP URI ten recovery codes and logs 
                 $buffer &= (1 << $bits) - 1;
             }
         }
-        expect(bin2hex($bytes))->toBe($db->selectOne("SELECT encode(totp_secret,'hex') AS secret FROM platform.admin_users WHERE id=?", [$admin->id])->secret);
+        expect($admin->totp_secret)->toBeNull();
+        expect(bin2hex($bytes))->toBe($db->selectOne("SELECT encode(platform_crypto.pgp_sym_decrypt_bytea(totp_secret_enc,?),'hex') AS secret FROM platform.admin_users WHERE id=?", [$this->platformTotpKey(), $admin->id])->secret);
         preg_match_all('/^([a-f0-9]{32})\r?$/m', $output, $recovery);
         expect($recovery[1])->toHaveCount(10)->and(array_unique($recovery[1]))->toHaveCount(10);
         $hashes = $db->table('platform.admin_recovery_codes')->where('admin_user_id', $admin->id)->pluck('code_hash')->sort()->values()->all();
