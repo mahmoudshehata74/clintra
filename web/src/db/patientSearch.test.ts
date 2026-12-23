@@ -3,7 +3,8 @@ import { VisitSource } from "../domain/visitSource";
 import { VisitStatus } from "../domain/visitStatus";
 import { id } from "../domain/id";
 import { ClintraDatabase } from "./database";
-import { searchPatients } from "./patientSearch";
+import { searchPatients, warmPatientSearch } from "./patientSearch";
+import { liveQuery } from "dexie";
 import { AuditAction, type Patient } from "./types";
 import { mutate } from "./mutate";
 
@@ -209,5 +210,46 @@ describe("searchPatients arabic letter and digit folding", () => {
 
     const results = await searchPatients(db, "123");
     expect(results.map((r) => r.patient.id)).toEqual([patient.id]);
+  });
+});
+
+describe("searchPatients snapshot", () => {
+  it("sees a patient added and a patient renamed after an earlier search", async () => {
+    const first = makePatient({ full_name: "نادية كمال" });
+    await db.patients.add(first);
+    expect((await searchPatients(db, "نادية")).map((r) => r.patient.id)).toEqual([first.id]);
+
+    const second = makePatient({ full_name: "نادية سمير" });
+    await db.patients.add(second);
+    expect((await searchPatients(db, "نادية")).map((r) => r.patient.id).sort()).toEqual([first.id, second.id].sort());
+
+    await db.patients.update(first.id, { full_name: "هالة كمال" });
+    expect((await searchPatients(db, "نادية")).map((r) => r.patient.id)).toEqual([second.id]);
+    expect((await searchPatients(db, "هالة")).map((r) => r.patient.id)).toEqual([first.id]);
+  });
+
+  it("keeps a live search observing patients and visits while it serves the snapshot", async () => {
+    const patient = makePatient({ full_name: "عادل منصور" });
+    await db.patients.add(patient);
+    warmPatientSearch(db);
+    const emitted: Array<Array<[string, string | null]>> = [];
+    const subscription = liveQuery(() => searchPatients(db, "عادل")).subscribe((results) => {
+      emitted.push(results.map((r) => [r.patient.id, r.lastVisitDate]));
+    });
+    await vi.waitFor(() => expect(emitted.at(-1)).toEqual([[patient.id, null]]));
+
+    const other = makePatient({ full_name: "عادل فهمي" });
+    await db.patients.add(other);
+    await vi.waitFor(() => expect(emitted.at(-1)?.map(([id]) => id).sort()).toEqual([patient.id, other.id].sort()));
+
+    await db.visits.add({
+      id: id(), org_id: "org-1", location_id: "loc-1", practitioner_id: "practitioner-1", patient_id: patient.id,
+      service_id: null, care_plan_item_id: null, visit_date: "2026-05-02", position: 1, scheduled_at: null,
+      status: VisitStatus.Completed, is_overbooked: false, source: VisitSource.Phone, arrived_at: null, started_at: null,
+      ended_at: null, cancel_reason: null, rescheduled_from: null, created_by: "membership-1",
+      created_at: "2026-05-02T08:00:00.000Z", note: null, rev: 1,
+    });
+    await vi.waitFor(() => expect(emitted.at(-1)).toContainEqual([patient.id, "2026-05-02"]));
+    subscription.unsubscribe();
   });
 });
