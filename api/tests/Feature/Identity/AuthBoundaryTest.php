@@ -278,7 +278,9 @@ test('two connections setting the first owner PIN: the second waits for the firs
         ->and($this->fx()->table('audit_log')->where('org_id', $org['orgId'])->where('entity', 'memberships')->count())->toBe(1);
 });
 
-test('in an enforced organization the first owner PIN needs the device proof, and a staff token sets nobody\'s PIN', function () {
+// An enforced clinic's owner chooses a PIN only through owner setup, so the legacy
+// first-owner endpoint refuses even the first device with its proof.
+test('in an enforced organization the initial owner PIN endpoint needs the device proof and then refuses everyone', function () {
     $org = IdentityHarness::org(enforced: true);
     $this->fx()->table('memberships')->where('id', $org['ownerId'])->update(['pin_hash' => null, 'pin_salt' => null]);
     $this->makeActivationCode($org['orgId'], $org['locationId'], ActivationCode::generate(), [
@@ -293,5 +295,6 @@ test('in an enforced organization the first owner PIN needs the device proof, an
     IdentityHarness::send([...$org, 'token' => $staffToken], 'POST', '/api/auth/initial-pin', $body)->assertNotFound();
     expect($this->fx()->table('memberships')->where('id', $org['ownerId'])->value('pin_hash'))->toBeNull();
 
-    IdentityHarness::send($org, 'POST', '/api/auth/initial-pin', $body)->assertOk();
+    IdentityHarness::send($org, 'POST', '/api/auth/initial-pin', $body)->assertNotFound();
+    expect($this->fx()->table('memberships')->where('id', $org['ownerId'])->value('pin_hash'))->toBeNull();
 });
