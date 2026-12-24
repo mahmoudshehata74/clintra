@@ -125,6 +125,26 @@ test("a refused setup keeps the screen with the server's message", async ({ page
   await expect(dialog).toBeVisible();
 });
 
+test("a retry after a lost answer finds the account made: it says so and pulls at once to leave setup", async ({ page }) => {
+  await enforcedClinic(page, "this_device");
+  await page.route("**/api/auth/owner-setup", (route) => route.fulfill({ status: 409, json: {
+    error: "owner_account_exists", message: text.ownerAccountExists,
+  } }));
+
+  const dialog = ownerDialog(page);
+  await dialog.getByLabel(text.username).fill("owner");
+  await dialog.getByLabel(text.password, { exact: true }).fill(password);
+  await dialog.getByLabel(text.confirmPassword).fill(password);
+  await dialog.getByLabel(text.pin, { exact: true }).fill("2468");
+  await dialog.getByLabel(text.confirmPin).fill("2468");
+  // The screen asks for a sync cycle itself, rather than leaving the owner on a screen with no sign-in until the timer.
+  const pull = page.waitForRequest((request) => /\/api\/sync\/pull/.test(request.url()), { timeout: 5000 });
+  await dialog.getByRole("button", { name: text.save }).click();
+
+  await expect(dialog.getByRole("alert")).toHaveText(text.ownerSetupAlreadyDone);
+  await pull;
+});
+
 test("a device the server does not take setup from moves to waiting, with recovery, instead of retrying forever", async ({ page }) => {
   await enforcedClinic(page, "this_device");
   await page.route("**/api/auth/owner-setup", (route) => route.fulfill({ status: 403, json: {
