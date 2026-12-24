@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Ltr from "../../components/Ltr";
 import PageMain from "../../components/PageMain";
+import ScrollEdgeFade from "../../components/ScrollEdgeFade";
 import Button from "../../components/ui/Button";
 import Card, { CardHead } from "../../components/ui/Card";
 import Field, { TextInput } from "../../components/ui/Field";
@@ -8,6 +9,7 @@ import ToggleGroup from "../../components/ui/ToggleGroup";
 import { db } from "../../db/database";
 import type { Membership } from "../../db/types";
 import { useLiveQuery } from "../../db/useLiveQuery";
+import { useScrollEdges } from "../../components/useScrollEdges";
 import type { Piastres } from "../../domain/money";
 import { clockTimeInCairo, todayInCairo, type ClinicDay } from "../../domain/time";
 import { formatMoneyAmount } from "../money";
@@ -169,7 +171,7 @@ function ReportView({ report, onDownload }: { report: Report; onDownload: () => 
           {report.rows.length === 0 ? (
             <p className="text-[13px] text-muted">{T.noRows}</p>
           ) : (
-            <div className="overflow-x-auto rounded-control border border-rule">
+            <ReportTableFrame>
               <table className="w-full border-separate border-spacing-0 tabular-nums">
                 <thead>
                   <tr>
@@ -196,11 +198,28 @@ function ReportView({ report, onDownload }: { report: Report; onDownload: () => 
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ReportTableFrame>
           )}
         </div>
       </section>
     </Card>
+  );
+}
+
+/**
+ * The table's frame: it scrolls sideways when the columns outgrow it, and a
+ * fade over an edge shows more columns are that way.
+ */
+function ReportTableFrame({ children }: { children: ReactNode }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const edges = useScrollEdges(scroller);
+  return (
+    <div className="relative overflow-hidden rounded-control border border-rule">
+      <div ref={scroller} data-scroll-x className="overflow-x-auto">
+        {children}
+      </div>
+      <ScrollEdgeFade edges={edges} startColor="to-card" endColor="to-card" />
+    </div>
   );
 }
 

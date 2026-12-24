@@ -100,5 +100,6 @@ export interface SheetPanelFootProps {
  * SheetPanelBody scrolls underneath it.
  */
 export function SheetPanelFoot({ children }: SheetPanelFootProps) {
-  return <div className="sticky bottom-0 z-10 flex gap-2 border-t border-hair bg-field px-5 py-[14px]">{children}</div>;
+  // Wraps when its actions outgrow a phone's width, rather than crushing one.
+  return <div className="sticky bottom-0 z-10 flex flex-wrap gap-2 border-t border-hair bg-field px-5 py-[14px]">{children}</div>;
 }

@@ -30,7 +30,8 @@ const GROUP_LAYOUT: Record<ToggleChipVariant, string> = {
   service: "flex flex-wrap gap-[6px]",
   filter: "flex flex-wrap gap-[6px]",
   tab: "flex gap-1",
-  patientTab: "flex gap-0.5 overflow-x-auto",
+  // Wraps rather than scrolls, so no tab ever sits hidden past a phone's edge.
+  patientTab: "flex flex-wrap gap-0.5",
   channel: "flex gap-1 rounded-control border border-rule bg-field p-[3px]",
 };
 

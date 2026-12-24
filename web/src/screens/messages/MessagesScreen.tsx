@@ -152,7 +152,7 @@ function TemplateList({ selectedKey, onSelect }: { selectedKey: string; onSelect
     >
       {/* `.msg-side-h` */}
       <h2 className="px-4 pb-2.5 text-[11px] font-bold tracking-[0.05em] text-muted">{T.templatesHeading}</h2>
-      <div className="flex gap-2 overflow-x-auto px-4 pb-1 md:flex-col md:gap-0 md:overflow-visible md:px-0 md:pb-0">
+      <div data-scroll-x className="flex gap-2 overflow-x-auto px-4 pb-1 md:flex-col md:gap-0 md:overflow-visible md:px-0 md:pb-0">
         {MESSAGE_TEMPLATES.map((template) => {
           const isActive = template.key === selectedKey;
           return (

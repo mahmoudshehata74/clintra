@@ -10,6 +10,8 @@ import type { Role } from "../domain/role";
 import type { ClinicDay } from "../domain/time";
 import SyncStatusChip from "../screens/day/SyncStatusChip";
 import AppearanceToggle from "./AppearanceToggle";
+import ScrollEdgeFade from "./ScrollEdgeFade";
+import { useScrollEdges } from "./useScrollEdges";
 import { formatAppBarDate } from "./appBarDate";
 import Button from "./ui/Button";
 import { appBarStrings, sidebarStrings } from "./strings";
@@ -175,7 +177,8 @@ const ITEM_ACTIVE = "border-copper bg-glass/[0.14] text-on-dark";
  * tied to a practitioner) and "settings" (owner only, the same gate the day
  * screen's own settings entry always used). When the items outgrow the bar
  * (a narrow phone) or the rail (a short window), it scrolls, so the last one
- * stays reachable. Rendering is generic over whatever that returns, so a later
+ * stays reachable; on the bottom bar the current item is scrolled into view
+ * and a fade over an edge shows more items lie that way. Rendering is generic over whatever that returns, so a later
  * task that appends an item needs no change here, only an icon entry above.
  *
  * Below the `sm` breakpoint the rail becomes a fixed bottom bar instead of a
@@ -277,43 +280,54 @@ export default function AppShell({
   const items = navItemsFor(role, hasPractitioner, useIdentityAccess(), hasActivePractitioner)
     .filter((item) => !isSupportMode() || item.key !== "dashboard");
   const activeNavItem = useRef<HTMLButtonElement>(null);
+  const nav = useRef<HTMLElement>(null);
+  const navEdges = useScrollEdges(nav, items.map((item) => item.key).join());
   useLayoutEffect(() => {
     if (window.matchMedia("(max-width: 639px)").matches) {
-      activeNavItem.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      // Centred, so the current item never sits under an edge's fade.
+      activeNavItem.current?.scrollIntoView({ block: "nearest", inline: "center" });
     }
   }, [activeItem]);
 
   return (
     <div className="flex min-h-screen flex-col-reverse sm:flex-row">
-      <nav
-        aria-label={sidebarStrings.navAriaLabel}
-        className="fixed inset-x-0 bottom-0 z-40 flex items-stretch gap-1 overflow-x-auto border-t-2 border-copper bg-[linear-gradient(135deg,var(--color-ink)_0%,var(--color-ink-2)_100%)] px-2 py-1.5 shadow-m print:hidden sm:sticky sm:top-0 sm:h-screen sm:w-56 sm:flex-col sm:overflow-y-auto sm:items-stretch sm:gap-1 sm:border-e-2 sm:border-t-0 sm:p-3"
-      >
-        <div className="hidden items-center gap-[10px] px-1 pb-4 sm:flex">
-          <BrandLogo />
-          <p className="text-base font-semibold leading-[1.15] tracking-[-0.01em] text-on-dark">
-            {appBarStrings.brandName}
-          </p>
-        </div>
+      {/* Below `sm` this box is the fixed bottom bar, holding the scrolling
+          nav and the fades that show more items past an edge; from `sm` up
+          it steps aside (display: contents) and the nav is the side rail. */}
+      <div className="fixed inset-x-0 bottom-0 z-40 print:hidden sm:contents">
+        <nav
+          ref={nav}
+          aria-label={sidebarStrings.navAriaLabel}
+          data-scroll-x
+          className="z-40 flex items-stretch gap-1 overflow-x-auto border-t-2 border-copper bg-[linear-gradient(135deg,var(--color-ink)_0%,var(--color-ink-2)_100%)] px-2 py-1.5 shadow-m print:hidden sm:sticky sm:top-0 sm:h-screen sm:w-56 sm:flex-col sm:overflow-y-auto sm:items-stretch sm:gap-1 sm:border-e-2 sm:border-t-0 sm:p-3"
+        >
+          <div className="hidden items-center gap-[10px] px-1 pb-4 sm:flex">
+            <BrandLogo />
+            <p className="text-base font-semibold leading-[1.15] tracking-[-0.01em] text-on-dark">
+              {appBarStrings.brandName}
+            </p>
+          </div>
 
-        {items.map((item) => {
-          const isActive = item.key === activeItem;
-          return (
-            <button
-              key={item.key}
-              ref={isActive ? activeNavItem : undefined}
-              data-support-nav
-              type="button"
-              onClick={() => onSelect(item.key)}
-              aria-current={isActive ? "page" : undefined}
-              className={`${ITEM_BASE} ${isActive ? ITEM_ACTIVE : ITEM_INACTIVE}`}
-            >
-              <SidebarIcon path={ICON_PATHS[item.key]} />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+          {items.map((item) => {
+            const isActive = item.key === activeItem;
+            return (
+              <button
+                key={item.key}
+                ref={isActive ? activeNavItem : undefined}
+                data-support-nav
+                type="button"
+                onClick={() => onSelect(item.key)}
+                aria-current={isActive ? "page" : undefined}
+                className={`${ITEM_BASE} ${isActive ? ITEM_ACTIVE : ITEM_INACTIVE}`}
+              >
+                <SidebarIcon path={ICON_PATHS[item.key]} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      <ScrollEdgeFade edges={navEdges} startColor="to-ink-2" endColor="to-ink" className="top-0.5 bottom-0 sm:hidden" />
+      </div>
       <div className="min-w-0 flex-1 pb-16 sm:pb-0">
         <AppBar title={title} today={today} whoName={whoName} supportAdminName={supportAdminName} />
         {children}

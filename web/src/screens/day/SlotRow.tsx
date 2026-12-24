@@ -41,6 +41,12 @@ interface SlotRowProps {
   showEmptyFormHint?: boolean;
 }
 
+// The row's tappable part (time | patient): the whole first line below `sm`,
+// the space the trailing column leaves from `sm` up. min-w-0 on it and
+// minmax(0,1fr) on the patient column let a long name truncate instead of
+// pushing the trailing column out of the row.
+const ROW_MAIN = "grid min-w-0 grow basis-full grid-cols-[60px_minmax(0,1fr)] items-center gap-3.5 text-start sm:basis-0";
+
 const REOPENED_STATUSES = new Set<string>([VisitStatus.Cancelled, VisitStatus.NoShow]);
 
 // in_room and no_show are the two statuses whose `.until` text is a live
@@ -54,6 +60,11 @@ const LIVE_UNTIL_STATUSES = new Set<string>([VisitStatus.InRoom, VisitStatus.NoS
  * area and keeps its exact advance/open-form/cooldown behaviour from before
  * this task; the overflow menu and visit-form pill sit beside the status
  * pill in the trailing column, all centred in the row.
+ *
+ * Below `sm` a visit row takes two lines: time and patient on the first (the
+ * patient gets all the width left), the status pill, visit-form chip and
+ * menu on the second, at the end, under the patient column. From `sm` up they
+ * share the one line, as before.
  */
 export default function SlotRow({
   time,
@@ -129,28 +140,28 @@ export default function SlotRow({
       <span className={`truncate text-sm font-semibold leading-[1.3] tracking-[-0.005em] ${visual.nameClassName}`}>
         {patient?.full_name}
       </span>
-      <span className={`flex flex-wrap items-center gap-1.5 text-[11px] ${visual.metaClassName}`}>
+      <span className={`flex items-center gap-1.5 whitespace-nowrap text-[11px] ${visual.metaClassName}`}>
         {isExtraAtTime && (
-          <Badge appearance="soft" tone="neutral">
+          <Badge appearance="soft" tone="neutral" className="shrink-0">
             {dayScreenStrings.overbookedRowBadge}
           </Badge>
         )}
         {isOutsideHours && (
-          <Badge appearance="soft" tone="warning">
+          <Badge appearance="soft" tone="warning" className="shrink-0">
             {dayScreenStrings.outsideHoursRowBadge}
           </Badge>
         )}
-        {service && <span>{service.name}</span>}
+        {service && <span className="min-w-0 truncate">{service.name}</span>}
         {phoneDisplay && (
           <>
             <span aria-hidden="true" className="h-[3px] w-[3px] flex-none rounded-full bg-faint" />
-            <Ltr className="font-mono text-[10.5px] tracking-[0.02em]">{phoneDisplay}</Ltr>
+            <Ltr className="shrink-0 font-mono text-[10.5px] tracking-[0.02em]">{phoneDisplay}</Ltr>
           </>
         )}
-        {REOPENED_STATUSES.has(visit.status) && <span>{dayScreenStrings.slotAvailableAgain}</span>}
+        {REOPENED_STATUSES.has(visit.status) && <span className="shrink-0">{dayScreenStrings.slotAvailableAgain}</span>}
       </span>
       {actorLabel && (
-        <span className="mt-0.5 text-[10px] text-muted">
+        <span className="mt-0.5 truncate text-[10px] text-muted">
           {dayScreenStrings.recordedByPrefix} {actorLabel}
           {recency?.kind === "yesterday" && ` · ${dayScreenStrings.actorYesterdaySuffix}`}
           {recency?.kind === "earlier" && (
@@ -161,34 +172,36 @@ export default function SlotRow({
           )}
         </span>
       )}
-      {showEmptyFormHint && <span className="text-[10px] text-muted">{dayScreenStrings.visitFormEmptyHint}</span>}
+      {showEmptyFormHint && <span className="truncate text-[10px] text-muted">{dayScreenStrings.visitFormEmptyHint}</span>}
     </span>
   );
 
   return (
     <li
       data-visit-row-id={visit.id}
-      className={`relative flex items-center gap-3.5 border-b border-hair px-[18px] py-3 transition-colors duration-150 last:border-b-0 before:absolute before:inset-y-0 before:start-0 before:w-[3px] before:content-[''] hover:bg-field ${visual.stripeClassName} ${visual.rowBgClassName}`}
+      className={`relative flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-hair px-[18px] py-3 transition-colors duration-150 last:border-b-0 before:absolute before:inset-y-0 before:start-0 before:w-[3px] before:content-[''] hover:bg-field ${visual.stripeClassName} ${visual.rowBgClassName}`}
     >
       {isTappable ? (
         <button
           type="button"
           onClick={handleClick}
           disabled={onPrimaryAction ? disablePrimaryAction : undefined}
-          className="grid flex-1 grid-cols-[60px_1fr] items-center gap-3.5 text-start"
+          className={ROW_MAIN}
         >
           {timeBlock}
           {whoBlock}
         </button>
       ) : (
-        <div className="grid flex-1 grid-cols-[60px_1fr] items-center gap-3.5 text-start">
+        <div className={ROW_MAIN}>
           {timeBlock}
           {whoBlock}
         </div>
       )}
       {/* `.slot .state`, centred in the row like the prototype's; the
-          visit-form chip and the menu sit beside it on the same line. */}
-      <div className="flex flex-none items-center gap-1.5">
+          visit-form chip and the menu sit beside it on the same line. Below
+          `sm` they take the second line, inset by the time column (60px)
+          and its gap. */}
+      <div className="flex basis-full items-center justify-end gap-1.5 ps-[74px] sm:basis-auto sm:flex-none sm:ps-0">
         <Badge {...visual.badge} shape="pill">
           {visitStatusLabel(visit.status, patient?.gender)}
         </Badge>

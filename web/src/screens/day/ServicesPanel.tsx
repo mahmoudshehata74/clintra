@@ -132,7 +132,9 @@ export default function ServicesPanel({ orgId }: { orgId: string }) {
                 ) : undefined
               }
             >
-              <span className="min-w-0 text-[13.5px] font-semibold text-text">
+              {/* Below 600px the name takes the row's first line and the rest
+                  sit on the second, at the end. */}
+              <span className="min-w-0 text-[13.5px] font-semibold text-text max-[600px]:col-span-full">
                 {service.name}
                 {/* A real space before the tag: without one, Chrome joins the
                     name's last letter to the tag's first across the span. */}
@@ -143,7 +145,7 @@ export default function ServicesPanel({ orgId }: { orgId: string }) {
                   </>
                 )}
               </span>
-              <Badge appearance="soft" tone="neutral" className="tabular-nums">
+              <Badge appearance="soft" tone="neutral" className="tabular-nums max-[600px]:justify-self-end">
                 <Ltr>{service.duration_minutes}</Ltr> {dayScreenStrings.serviceDurationSuffix}
               </Badge>
               <Price amount={service.default_price} />

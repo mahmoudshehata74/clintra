@@ -47,6 +47,11 @@ function Chevron({ direction }: { direction: "up" | "down" }) {
   );
 }
 
+// The row's tappable part: the whole first line below `sm`, the space the
+// actions leave from `sm` up. min-w-0 lets the patient column shrink, so a
+// long name truncates instead of pushing the actions out of the row.
+const ROW_MAIN = "flex min-w-0 grow basis-full items-center gap-3.5 text-start sm:basis-0";
+
 const QNUM_LOOK: Record<QueueRowKind, string> = {
   current:
     "border-transparent bg-[linear-gradient(135deg,var(--color-copper)_0%,var(--color-copper-2)_100%)] text-on-copper shadow-[0_3px_10px_color-mix(in_srgb,var(--color-copper)_40%,transparent)]",
@@ -61,6 +66,11 @@ const QNUM_LOOK: Record<QueueRowKind, string> = {
  * visit is the one being seen now, next in line, already done, or still
  * waiting. Everything a row can do today — advance, the overflow menu, the
  * visit-form pill — still works exactly as before this task.
+ *
+ * Below `sm` a row with actions takes two lines: position, patient and wait
+ * column on the first (the patient gets all the width left), the actions on
+ * the second, at the end, under the patient column. From `sm` up they share
+ * the one line, as before.
  */
 export default function QueueRow({
   visit,
@@ -79,6 +89,7 @@ export default function QueueRow({
   isOutsideHours = false,
 }: QueueRowProps) {
   const isTappable = !isSupportMode() && Boolean(onPrimaryAction);
+  const hasActions = Boolean(onOpenVisitForm || reorder || menu);
 
   const rowContent = (
     <>
@@ -90,17 +101,19 @@ export default function QueueRow({
       <span className="flex min-w-0 flex-1 flex-col">
         <span className={`truncate text-sm font-semibold ${kind === "done" ? "text-muted" : "text-text"}`}>
           {patient?.full_name}
-          {kind === "next" && <span className="sr-only">{dayScreenStrings.queueNextBadge}</span>}
         </span>
+        {/* Outside the truncated name: an absolute box escapes a clip whose
+            box is not its containing block, and would widen the page. */}
+        {kind === "next" && <span className="sr-only">{dayScreenStrings.queueNextBadge}</span>}
         {(service || metaPhrase) && (
-          <span className="mt-px text-[11.5px] text-muted">
+          <span className="mt-px truncate text-[11.5px] text-muted">
             {service?.name}
             {service && metaPhrase && " · "}
             {metaPhrase}
           </span>
         )}
-        {actorLabel && <span className="mt-0.5 text-[10px] text-muted">{dayScreenStrings.recordedByPrefix} {actorLabel}</span>}
-        {showEmptyFormHint && <span className="text-[10px] text-muted">{dayScreenStrings.visitFormEmptyHint}</span>}
+        {actorLabel && <span className="mt-0.5 truncate text-[10px] text-muted">{dayScreenStrings.recordedByPrefix} {actorLabel}</span>}
+        {showEmptyFormHint && <span className="truncate text-[10px] text-muted">{dayScreenStrings.visitFormEmptyHint}</span>}
         {isOutsideHours && (
           <span className="mt-0.5">
             <Badge appearance="soft" tone="warning">
@@ -129,53 +142,58 @@ export default function QueueRow({
       // changes), so "is this the next-in-line row" is otherwise unreadable
       // from the rendered page.
       data-queue-row-kind={kind}
-      className="flex items-center gap-3.5 border-b border-hair px-[18px] py-[13px] last:border-b-0"
+      className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-hair px-[18px] py-[13px] last:border-b-0"
     >
       {isTappable ? (
         <button
           type="button"
           onClick={onPrimaryAction}
           disabled={disablePrimaryAction}
-          className="flex flex-1 items-center gap-3.5 text-start"
+          className={ROW_MAIN}
         >
           {rowContent}
         </button>
       ) : (
-        <div className="flex flex-1 items-center gap-3.5 text-start">{rowContent}</div>
+        <div className={ROW_MAIN}>{rowContent}</div>
       )}
-      {onOpenVisitForm && (
-        <button
-          data-support-nav
-          type="button"
-          onClick={onOpenVisitForm}
-          className="shrink-0 rounded-chip bg-field px-2 py-0.5 text-xs text-muted hover:bg-green-wash hover:text-green"
-        >
-          {dayScreenStrings.visitFormPillLabel}
-        </button>
+      {hasActions && (
+        // The 52px start inset is the position badge (38px) and its gap.
+        <div className="flex basis-full items-center justify-end gap-3.5 ps-[52px] sm:basis-auto sm:flex-none sm:ps-0">
+          {onOpenVisitForm && (
+            <button
+              data-support-nav
+              type="button"
+              onClick={onOpenVisitForm}
+              className="shrink-0 rounded-chip bg-field px-2 py-0.5 text-xs text-muted hover:bg-green-wash hover:text-green"
+            >
+              {dayScreenStrings.visitFormPillLabel}
+            </button>
+          )}
+          {reorder && (
+            <span className="flex shrink-0 gap-1">
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label={dayScreenStrings.queueMoveUpLabel(patient?.full_name ?? "")}
+                disabled={!reorder.onMoveUp}
+                onClick={reorder.onMoveUp}
+              >
+                <Chevron direction="up" />
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label={dayScreenStrings.queueMoveDownLabel(patient?.full_name ?? "")}
+                disabled={!reorder.onMoveDown}
+                onClick={reorder.onMoveDown}
+              >
+                <Chevron direction="down" />
+              </Button>
+            </span>
+          )}
+          {menu && <VisitMenu actions={menu} />}
+        </div>
       )}
-      {reorder && (
-        <span className="flex shrink-0 gap-1">
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={dayScreenStrings.queueMoveUpLabel(patient?.full_name ?? "")}
-            disabled={!reorder.onMoveUp}
-            onClick={reorder.onMoveUp}
-          >
-            <Chevron direction="up" />
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={dayScreenStrings.queueMoveDownLabel(patient?.full_name ?? "")}
-            disabled={!reorder.onMoveDown}
-            onClick={reorder.onMoveDown}
-          >
-            <Chevron direction="down" />
-          </Button>
-        </span>
-      )}
-      {menu && <VisitMenu actions={menu} />}
     </li>
   );
 }

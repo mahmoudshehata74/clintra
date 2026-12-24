@@ -113,7 +113,8 @@ export default function SettingsSheet({ practitionerId, locationId, orgId, onDis
           value={panel}
           onChange={setPanel}
           options={available}
-          className="overflow-x-auto"
+          // Wraps rather than scrolls, so no tab ever sits hidden past a phone's edge.
+          className="flex-wrap"
         />
       </div>
 
