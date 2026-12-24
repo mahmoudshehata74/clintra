@@ -4,6 +4,7 @@ import AppearanceToggle from "../components/AppearanceToggle";
 import Button from "../components/ui/Button";
 import Field, { TextInput } from "../components/ui/Field";
 import { db } from "../db/database";
+import { MUTATION_EVENT_NAME } from "../db/mutate";
 import type { DeviceRegistration } from "../db/types";
 import IdentityScreen from "./IdentityScreen";
 import { IdentityRequestError, setupOwnerAccount } from "./identityClient";
@@ -60,6 +61,13 @@ export function OwnerSetup({ device, hold, onDone }: {
       setCreated({ username: result.username, membershipId: result.credential.membership_id });
     } catch (problem) {
       hold(false);
+      if (problem instanceof IdentityRequestError && problem.code === "owner_account_exists") {
+        // An earlier attempt created the account but its answer was lost. This screen offers no
+        // sign-in: ask for a sync now, whose pull ends owner setup and opens the sign-in screen.
+        setError(text.ownerSetupAlreadyDone);
+        window.dispatchEvent(new Event(MUTATION_EVENT_NAME));
+        return;
+      }
       setError(problem instanceof IdentityRequestError ? problem.message : text.connectionFailed);
     } finally {
       setBusy(false);
