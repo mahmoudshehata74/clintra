@@ -1,0 +1,334 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { registrationStrings as activation } from "../src/auth/registrationStrings";
+import { reportsStrings as R } from "../src/screens/reports/strings";
+import { prepareAudit } from "./auditSupport";
+import { layoutFindings } from "./layoutGuard";
+import {
+  advanceRowTo,
+  AUTH,
+  closeSheet,
+  fillNewPlan,
+  gotoSeededDay,
+  karimWorkspaceOnPlanDay,
+  lockOverlay,
+  login,
+  MSG,
+  openAuditLog,
+  openMessagesPage,
+  OWNER_NAME,
+  OWNER_PIN,
+  PATIENTS,
+  PLAN,
+  PLAN_DIAGNOSIS,
+  PLAN_GOAL,
+  planSheet,
+  PROFILE,
+  profileTab,
+  putRows,
+  QUEUE_DR,
+  readStore,
+  reloadAs,
+  rowFor,
+  S,
+  SEEDED_DAY,
+  selectPractitioner,
+  sidebar,
+  SIDEBAR,
+  syncSettled,
+  ASSISTANT_NAME,
+} from "./support";
+
+// The layout guard: the main screens and their sheets, at every phone width
+// and the tablet width, in light and in dark, with long Arabic names, each
+// state measured by layoutGuard.ts. A finding is a layout to fix in the app,
+// never a check to loosen. The widths are walked inside each test, so the
+// guard runs once, on the desktop project.
+
+const WIDTHS = [320, 360, 390, 412, 768] as const;
+const THEMES = ["light", "dark"] as const;
+const HEIGHT = 844;
+
+/** What every seeded patient, service and the assistant are renamed to end with. */
+const LONG_NAME_TAIL = "عبد الرحمن محمد عبد الحميد السيد الشرقاوي";
+const LONG_SERVICE_TAIL = "وجلسة متابعة وتأهيل حركي متكاملة";
+const OWNER = { name: OWNER_NAME, pin: OWNER_PIN };
+
+test.beforeEach(async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "the guard walks every width itself");
+  await prepareAudit(page, "light");
+  await page.setViewportSize({ width: 390, height: HEIGHT });
+});
+
+/** The top open dialog, or the page when none is open. */
+function topLayer(page: Page): Locator {
+  return page.getByRole("dialog").last();
+}
+
+/**
+ * Measures `scope` at every width in both themes and asserts nothing was
+ * found, listing every finding at once. Ends back at 390 px, light.
+ */
+async function guard(page: Page, label: string, scope: Locator = page.locator("body")): Promise<void> {
+  const findings: string[] = [];
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: HEIGHT });
+    for (const theme of THEMES) {
+      await page.emulateMedia({ colorScheme: theme });
+      // Two frames: the resize's layout, then anything a resize observer set.
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await expect(scope, `${label}: visible at ${width}px`).toBeVisible();
+      for (const finding of await layoutFindings(scope)) {
+        findings.push(`${width}px ${theme}: ${finding}`);
+      }
+    }
+  }
+  await page.setViewportSize({ width: 390, height: HEIGHT });
+  await page.emulateMedia({ colorScheme: "light" });
+  expect(findings, `${label}: layout findings`).toEqual([]);
+}
+
+type Stored = Record<string, unknown> & { id: string };
+
+/**
+ * Gives every patient and service a long name and the assistant a long
+ * display name, written straight to the store, then reloads as the owner.
+ * The names keep their seeded start, so the shared helpers still find them.
+ */
+async function lengthenNames(page: Page): Promise<void> {
+  await syncSettled(page);
+  const patients = await readStore<Stored & { full_name: string }>(page, "patients");
+  const services = await readStore<Stored & { name: string }>(page, "services");
+  const users = await readStore<Stored & { full_name: string }>(page, "users");
+  const memberships = await readStore<Stored & { user_id: string; role: string }>(page, "memberships");
+  const assistantUser = users.find((user) => user.full_name === ASSISTANT_NAME);
+  const assistant = memberships.filter((membership) => membership.user_id === assistantUser?.id);
+  await putRows(page, [
+    ...patients.map((patient) => ({ store: "patients", value: { ...patient, full_name: `${patient.full_name} ${LONG_NAME_TAIL}` } })),
+    ...services.map((service) => ({ store: "services", value: { ...service, name: `${service.name} ${LONG_SERVICE_TAIL}` } })),
+    ...assistant.map((membership) => ({ store: "memberships", value: { ...membership, display_name: `${ASSISTANT_NAME} ${LONG_NAME_TAIL}` } })),
+  ]);
+  await reloadAs(page, OWNER);
+}
+
+async function seededDayWithLongNames(page: Page): Promise<void> {
+  await gotoSeededDay(page, OWNER);
+  await lengthenNames(page);
+}
+
+async function openFromMenu(page: Page, name: string, item: string): Promise<Locator> {
+  await rowFor(page, name).first().getByRole("button", { name: S.menuOpenAriaLabel, exact: true }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+  const sheet = topLayer(page);
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+async function closeTop(page: Page): Promise<void> {
+  const count = await page.getByRole("dialog").count();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(count - 1);
+}
+
+test("day, slots: the page and its sheets", async ({ page }) => {
+  await seededDayWithLongNames(page);
+  await expect(rowFor(page, PATIENTS.mona)).toContainText(S.statusBooked);
+  await guard(page, "day slots page");
+
+  await guard(page, "move sheet", await openFromMenu(page, PATIENTS.mona, S.moveMenuLabel));
+  await closeTop(page);
+
+  await rowFor(page, PATIENTS.yasmin).getByRole("button", { name: S.visitFormPillLabel, exact: true }).click();
+  await expect(topLayer(page).getByPlaceholder(S.visitFormComplaintPlaceholder)).toBeVisible();
+  await guard(page, "visit form sheet", topLayer(page));
+  await closeTop(page);
+
+  await page.getByRole("button", { name: S.bookingRunButtonLabel, exact: true }).click();
+  const booking = topLayer(page);
+  await booking.getByPlaceholder(S.bookingSearchPlaceholder).fill(PATIENTS.omar);
+  const omar = booking.getByRole("button").filter({ hasText: PATIENTS.omar }).filter({ hasNotText: S.newPatientButtonPrefix }).first();
+  await expect(omar).toBeVisible();
+  await guard(page, "booking sheet, results", booking);
+  await omar.click();
+  await booking.getByRole("button", { name: /^\d{1,2}:\d{2}$/ }).first().click();
+  await expect(booking.getByRole("button", { name: S.bookingConfirmButton, exact: true })).toBeVisible();
+  await guard(page, "booking sheet, slot and service", booking);
+  await closeTop(page);
+
+  await advanceRowTo(page, PATIENTS.karim, S.statusInRoom);
+  await advanceRowTo(page, PATIENTS.karim, S.statusCompleted);
+  const invoice = await openFromMenu(page, PATIENTS.karim, S.invoiceMenuLabel);
+  await expect(invoice.getByText(S.invoiceTotalLabel).first()).toBeVisible();
+  await guard(page, "invoice sheet", invoice);
+  await closeTop(page);
+
+  await page.getByRole("button", { name: S.cashCloseButtonLabel, exact: true }).click();
+  await guard(page, "cash close sheet", topLayer(page));
+  await closeTop(page);
+
+  await openAuditLog(page);
+  await guard(page, "audit sheet", topLayer(page));
+  await closeTop(page);
+});
+
+test("day, queue: the page with waiting rows", async ({ page }) => {
+  await seededDayWithLongNames(page);
+  await selectPractitioner(page, QUEUE_DR);
+  await expect(page.getByText(S.queueSummaryCurrentTurnLabel)).toBeVisible();
+  await expect(page.locator('[data-queue-row-kind="waiting"]').first()).toBeVisible();
+  await guard(page, "day queue page");
+});
+
+test("patient profile: every tab", async ({ page }) => {
+  await seededDayWithLongNames(page);
+  const profile = await openFromMenu(page, PATIENTS.karim, PROFILE.menuLabel);
+  for (const tab of [PROFILE.tabAll, PROFILE.tabVisits, PROFILE.tabRx, PROFILE.tabMessages, PROFILE.tabPayments, PROFILE.tabNotes]) {
+    await profileTab(profile, tab).click();
+    await expect(profileTab(profile, tab)).toHaveAttribute("aria-pressed", "true");
+    await guard(page, `patient profile, ${tab} tab`, profile);
+  }
+});
+
+test("settings: every tab", async ({ page }) => {
+  await seededDayWithLongNames(page);
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navSettings, exact: true }).click();
+  const settings = topLayer(page);
+  await expect(settings.getByText(S.settingsHoursTab, { exact: true })).toBeVisible();
+  for (const tab of [S.settingsHoursTab, S.settingsServicesTab, S.settingsStaffTab, S.settingsPractitionersTab]) {
+    await settings.getByRole("button", { name: tab, exact: true }).click();
+    await guard(page, `settings, ${tab}`, settings);
+  }
+});
+
+test("other screens: patients, messages, reports, dashboard, doctor's day", async ({ page }) => {
+  await seededDayWithLongNames(page);
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navPatients, exact: true }).click();
+  await page.getByPlaceholder(PROFILE.searchPlaceholder).fill("ي");
+  await expect(page.getByRole("button").filter({ hasText: PATIENTS.karim }).first()).toBeVisible();
+  await guard(page, "patients page, results");
+
+  await openMessagesPage(page);
+  await expect(page.getByRole("navigation", { name: MSG.templatesHeading })).toBeVisible();
+  await guard(page, "messages page");
+
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navReports, exact: true }).click();
+  await page.getByLabel(R.fromLabel, { exact: true }).fill(SEEDED_DAY);
+  await page.getByLabel(R.toLabel, { exact: true }).fill(SEEDED_DAY);
+  await page.getByRole("group", { name: R.reportsNavLabel, exact: true }).getByRole("button", { name: R.titleVisits, exact: true }).click();
+  await expect(page.getByRole("region", { name: R.titleVisits, exact: true }).getByRole("table")).toBeVisible();
+  await guard(page, "reports page, visits");
+
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navDashboard, exact: true }).click();
+  await expect(sidebar(page).getByRole("button", { name: SIDEBAR.navDashboard, exact: true })).toHaveAttribute("aria-current", "page");
+  await guard(page, "dashboard");
+
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navDoctor, exact: true }).click();
+  await expect(sidebar(page).getByRole("button", { name: SIDEBAR.navDoctor, exact: true })).toHaveAttribute("aria-current", "page");
+  await guard(page, "doctor's day");
+});
+
+test("care plan sheet", async ({ page }) => {
+  const workspace = await karimWorkspaceOnPlanDay(page);
+  const plan = await fillNewPlan(page, workspace, PLAN_GOAL, [{ service: "كشف عام", count: "3", gap: "7" }]);
+  await plan.getByLabel(PLAN.diagnosisField, { exact: true }).fill(PLAN_DIAGNOSIS);
+  await plan.getByRole("button", { name: PLAN.startAction, exact: true }).click();
+  await expect(plan.getByRole("heading", { name: PLAN.sessionsHeading, exact: true })).toBeVisible();
+  await closeSheet(plan);
+  await closeSheet(workspace);
+  await lengthenNames(page);
+  await rowFor(page, PATIENTS.karim).getByRole("button", { name: S.visitFormPillLabel, exact: true }).click();
+  await topLayer(page).getByRole("button", { name: new RegExp(PLAN.badgePrefix) }).click();
+  await expect(planSheet(page).getByRole("heading", { name: PLAN.sessionsHeading, exact: true })).toBeVisible();
+  await guard(page, "care plan sheet", planSheet(page));
+});
+
+test("lock screen: picker and PIN pad", async ({ page }) => {
+  await seededDayWithLongNames(page);
+  await page.reload();
+  const overlay = lockOverlay(page);
+  await expect(overlay.getByRole("button", { name: new RegExp(ASSISTANT_NAME) })).toBeVisible();
+  await guard(page, "lock picker", overlay);
+  await overlay.getByRole("button", { name: new RegExp(ASSISTANT_NAME) }).click();
+  await expect(overlay.getByRole("button", { name: "1", exact: true })).toBeVisible();
+  await guard(page, "lock pad", overlay);
+  await page.reload();
+  await login(page, OWNER);
+  await page.getByRole("button", { name: AUTH.lockButtonLabel, exact: true }).click();
+  await expect(overlay.getByRole("button", { name: "1", exact: true })).toBeVisible();
+  await guard(page, "re-lock pad", overlay);
+});
+
+test("owner setup", async ({ page }) => {
+  const text = JSON.parse(readFileSync(new URL("../../contract/identity-strings.json", import.meta.url), "utf8")) as Record<string, string>;
+  const enforcedAt = "2026-12-20T10:00:00.000Z";
+  const org_id = crypto.randomUUID();
+  const location_id = crypto.randomUUID();
+  const owner = {
+    id: crypto.randomUUID(), org_id, user_id: crypto.randomUUID(), display_name: `منى الشريف ${LONG_NAME_TAIL}`, role: "owner",
+    practitioner_id: null, location_scope: "all", practitioner_scope: "all", is_active: true, rev: 1,
+    username: null, permissions: ["reports.view", "staff.manage"], pin_hash: null, pin_salt: null,
+  };
+  await page.route("**/api/health", (route) => route.fulfill({ json: { time: new Date().toISOString() } }));
+  await page.route("**/api/devices/register", (route) => {
+    const body = route.request().postDataJSON();
+    return route.fulfill({ json: {
+      token: "1|layout-guard-fixture", device_id: body.device_id, org_id, location_id, membership_id: owner.id,
+      series: 1, identity_enforced_at: enforcedAt, owner_setup: "this_device",
+      organization: { id: org_id, name: `عيادة ${LONG_NAME_TAIL}`, plan_tier: "small", created_at: "2026-12-20T09:00:00Z" },
+      memberships: [owner], users: [{ id: owner.user_id, full_name: owner.display_name, is_active: true }],
+      locations: [{ id: location_id, org_id, name: "الفرع الرئيسي", is_active: true }], practitioners: [],
+    } });
+  });
+  await page.route(/\/api\/(sync|audit)\/(bootstrap|pull|push)(\?.*)?$/, (route) => {
+    if (route.request().method() === "POST") return route.fulfill({ json: { results: [] } });
+    return route.fulfill({ json: {
+      cursor: "0", has_more: false, rows: [], identity_enforced_at: enforcedAt,
+      identity_memberships: [{ id: owner.id, username: null, permissions: owner.permissions }],
+    } });
+  });
+  await page.goto("/");
+  const registration = page.getByRole("dialog", { name: activation.formAria });
+  await guard(page, "device activation", registration);
+  await registration.getByLabel(activation.phoneLabel).fill("+201001234567");
+  await registration.getByLabel(activation.codeLabel).fill("CLT-7F3K-9QRT-4XWM-2BCD");
+  await registration.getByRole("button", { name: activation.submitLabel }).click();
+  await registration.getByRole("button", { name: activation.startLabel, exact: true }).click();
+  const setup = page.getByRole("dialog", { name: text.ownerSetupTitle });
+  await expect(setup).toBeVisible();
+  await guard(page, "owner setup", setup);
+});
+
+test("the bottom bar and the reports table fade at an edge with more past it, and the bar shows the current item", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: HEIGHT });
+  await gotoSeededDay(page, OWNER);
+  const bar = sidebar(page);
+  const fade = (edge: "start" | "end") => page.locator(`[data-scroll-fade="${edge}"]`);
+  // On the day screen, the first items: more past the end only.
+  await expect(fade("end")).toBeVisible();
+  await expect(fade("start")).toHaveCount(0);
+
+  // An item past the edge, once current, is scrolled into view. The click is
+  // dispatched in the page: Playwright's own click would scroll it first.
+  const dashboard = bar.getByRole("button", { name: SIDEBAR.navDashboard, exact: true });
+  await expect(dashboard).not.toBeInViewport({ ratio: 1 });
+  await dashboard.dispatchEvent("click");
+  await expect(dashboard).toHaveAttribute("aria-current", "page");
+  await expect(dashboard).toBeInViewport({ ratio: 1 });
+  await expect(fade("start")).toBeVisible();
+  await bar.evaluate((nav) => nav.scrollTo({ left: -nav.scrollWidth }));
+  await expect(fade("start")).toBeVisible();
+  await expect(fade("end")).toHaveCount(0);
+
+  await bar.getByRole("button", { name: SIDEBAR.navReports, exact: true }).click();
+  // The visits report's table is wider than the phone: its end fades.
+  await page.getByLabel(R.fromLabel, { exact: true }).fill(SEEDED_DAY);
+  await page.getByLabel(R.toLabel, { exact: true }).fill(SEEDED_DAY);
+  await page.getByRole("group", { name: R.reportsNavLabel, exact: true }).getByRole("button", { name: R.titleVisits, exact: true }).click();
+  const table = page.getByRole("region", { name: R.titleVisits, exact: true });
+  await expect(table.getByRole("table")).toBeVisible();
+  await expect(table.locator('[data-scroll-fade="end"]')).toBeVisible();
+  await expect(table.locator('[data-scroll-fade="start"]')).toHaveCount(0);
+  await table.locator("[data-scroll-x]").evaluate((scroller) => scroller.scrollTo({ left: -scroller.scrollWidth }));
+  await expect(table.locator('[data-scroll-fade="start"]')).toBeVisible();
+  await expect(table.locator('[data-scroll-fade="end"]')).toHaveCount(0);
+});
