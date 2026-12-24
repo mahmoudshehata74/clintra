@@ -37,6 +37,11 @@
         "sort-packages": true,
         "allow-plugins": {
             "pestphp/pest-plugin": true
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-fzw3-cjhk-3239": "Accepted until a Filament release accepts openspout >= 5.16.1 (scripts/check-openspout-blocker.sh fails then): the panel never imports files and Filament's import/export endpoints answer 404."
+            }
         }
     },
     "minimum-stability": "stable",
