@@ -119,6 +119,13 @@ changed template only when bootstrap is rerun, which is safe on a completed
 host (deploy/README.md).
 The API host answers with `default-src 'none'`.
 
+The Vercel project (`web/vercel.json`) is a demo only, not a deployment
+path: it serves the app with no real API, and it will be deleted once the
+VPS is live. It sends the same security headers and policy as the app host,
+with `connect-src 'self'` because the demo talks to no API origin (the same
+test keeps it equal to the source). Vercel's preview toolbar, which loads
+scripts from another origin, is blocked by that policy.
+
 ## 9. Provision the first organization and device
 
 From the CLI environment run `php artisan clintra:provision`. Record
