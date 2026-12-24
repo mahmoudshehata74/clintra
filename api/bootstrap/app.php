@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\ApplyMembership;
+use App\Http\Middleware\CompressSyncResponse;
 use App\Http\Middleware\IsolationProbeEnabled;
 use App\Http\Middleware\RequireDeviceProofWhenBound;
 use App\Http\Middleware\RequirePersonProof;
@@ -27,6 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // X-Membership-Id bridge.
         $middleware->alias([
             'membership' => ApplyMembership::class,
+            'gzip' => CompressSyncResponse::class,
             'device.proof' => RequireDeviceProofWhenBound::class,
             'person' => RequirePersonProof::class,
             'isolation.probe' => IsolationProbeEnabled::class,
