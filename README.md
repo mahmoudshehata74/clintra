@@ -22,4 +22,6 @@ Laravel 13 on PHP 8.3+, PostgreSQL, Sanctum for device tokens. See
 `api/README.md` for setup.
 
 ## Deployment
-Pushes to `main` deploy automatically via Vercel.
+Production runs on a single VPS ([docs/deployment.md](docs/deployment.md)).
+Pushes to `main` also update a Vercel demo of the web app with no real API;
+it will be deleted once the VPS is live.

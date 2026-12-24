@@ -18,6 +18,29 @@ test("every response of the app host carries exactly the policy, with the API ho
   expect(policies).toEqual(headerBlocks.map(() => policy));
 });
 
+test("the Vercel demo sends the app host's headers, with no API origin", () => {
+  const template = read("../../deploy/nginx/app.conf.template");
+  const serverBlock = template.slice(template.indexOf("root "), template.indexOf("location "));
+  const nginxHeaders = [...serverBlock.matchAll(/add_header ([\w-]+) (?:"([^"]*)"|(\S+)) always;/g)].map(
+    ([, key, quoted, bare]) => ({ key, value: quoted ?? bare }),
+  );
+  const vercel = JSON.parse(read("../vercel.json")) as {
+    headers: { source: string; headers: { key: string; value: string }[] }[];
+  };
+  // The demo has no real API, so the policy allows this origin only.
+  expect(vercel.headers).toEqual([
+    {
+      source: "/(.*)",
+      headers: nginxHeaders.map((header) =>
+        header.key === "Content-Security-Policy"
+          ? { key: header.key, value: contentSecurityPolicy({ apiOrigin: null }) }
+          : header,
+      ),
+    },
+  ]);
+  expect(nginxHeaders.map((header) => header.key)).toContain("Content-Security-Policy");
+});
+
 test("the policy runs nothing but the app's own scripts and styles", () => {
   const directives = new Map(
     contentSecurityPolicy({ apiOrigin: "https://api.example" })
