@@ -263,6 +263,16 @@ test('each of the three roles owns exactly its own function, and only that role 
     expect($ownerByName['provision_organization'])->toBe('clintra_provision');
     expect($ownerByName['mint_activation_code'])->toBe('clintra_mint');
     expect($ownerByName['register_device'])->toBe('clintra_register');
+
+    // Re-created whole by text patches since (000073, 000080, 000082): each keeps SECURITY DEFINER and its
+    // pinned search_path, without which a caller's schema could shadow the tables it writes.
+    foreach (['provision_organization', 'mint_activation_code', 'register_device'] as $name) {
+        $definition = $this->asOwner()->selectOne(
+            "SELECT p.prosecdef AS security_definer, p.proconfig::text AS config FROM pg_proc p
+             WHERE p.proname = ? AND p.pronamespace = 'public'::regnamespace", [$name]);
+        expect($definition->security_definer)->toBeTrue($name)
+            ->and($definition->config)->toBe('{"search_path=public, pg_temp"}', $name);
+    }
 });
 
 test('panel doctor state grants stay on the named columns and the panel role cannot read templates', function () {
