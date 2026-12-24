@@ -80,9 +80,12 @@ phone from provisioning — just two different activation codes and two
 different device IDs. That's expected, not a bug. If you want the two
 devices to show different *actors* in the audit trail and sync review
 screens (recommended — it makes the conflict scenarios much easier to
-read), add a second staff membership from Device 1's owner-only Settings
-→ Staff panel after scenario 2, let it sync to Device 2, and log each
-device into a different membership's PIN at the lock screen from then on.
+read), add a second staff member from Device 1's owner-only Settings →
+Staff panel after scenario 2 (on an enforced clinic, the default, this
+gives them a username and password), let it sync to Device 2, and sign each
+device in as a different person from then on: on an enforced clinic with
+their username and password the first time on a device, then their PIN at
+the lock screen; on a `--legacy` clinic with their PIN only.
 
 ---
 
@@ -162,7 +165,13 @@ this app, pointed at `http://<LAN_IP>:4173` (`docs/local-network.md`).
 3. Submit.
 
 **Expected:** registration succeeds and the app moves past the
-registration screen into the lock screen or day screen.
+registration screen. On an enforced clinic (the default) Device 1 is the
+clinic's first device, so it shows **"إنشاء حسابك"**: the owner chooses a
+username, a password (twice) and a 4-digit PIN (twice) in one step, sees
+the chosen username once, and continues into the day screen. A device
+refused as first (another device used an earlier code) shows a waiting
+screen with owner recovery instead. On a `--legacy` clinic the app asks
+for the owner's PIN and opens the lock screen, then the day screen.
 
 **Verify in Postgres**, scoped exactly as scenario 1's second query
 (same `membership_id`):
@@ -220,7 +229,11 @@ from scenario 1 — expect two rows now, the new one with `used_at IS NULL`.
 accepts the owner's phone).
 
 **Expected/verify:** identical to scenario 2, against the scenario 3
-code's row. After this, `SELECT * FROM personal_access_tokens` should
+code's row, except the screen: on an enforced clinic Device 2 is not the
+first device, so it waits for the owner's account (made on Device 1) and
+then offers **sign-in** with the username and password from scenario 2,
+followed by the PIN at the lock screen; it never shows "إنشاء حسابك". On a
+`--legacy` clinic it opens the lock screen for the owner's PIN. After this, `SELECT * FROM personal_access_tokens` should
 show two rows, and both devices' local `device` tables should show the
 same `org_id`/`location_id`/`membership_id` but different `id` (device
 id) and different `token`.
