@@ -419,6 +419,17 @@ build, e2e with `--grep-invert '@screenshot'`, Pest, then `test:live`.
 Require zero flaky, retried, or timed-out tests and record the gate on the
 exact merge tree in the pull request.
 
+The `dependency-audit` workflow runs on every pull request into `main` and
+weekly: `composer audit` for `api` and `admin`, `pnpm audit --prod` for
+`web`, all from the lock files. One advisory is accepted:
+`PKSA-fzw3-cjhk-3239` in openspout, ignored with its reason in
+`admin/composer.json`, because the panel never imports files and Filament's
+import/export endpoints answer 404. Every Filament release still requires
+openspout ^4, and only openspout 5.16.1 and later is fixed.
+`scripts/check-openspout-blocker.sh` asks Composer whether some stable
+Filament release now accepts the fixed openspout, and fails the workflow
+once one does: upgrade then and remove the ignore entry.
+
 The preflight tests establish migration metadata inside their own rolled
 back transactions, including both mismatch directions. The command itself
 remains read-only and rejects either mismatch.

@@ -1,0 +1,53 @@
+name: dependency-audit
+
+# Runs on every PR into main and weekly, so an advisory published while no PR
+# is open is still caught. Audits read the lock files only; nothing is installed.
+on:
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          tools: composer:v2
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Audit the API's PHP dependencies
+        if: ${{ !cancelled() }}
+        working-directory: api
+        run: composer audit --locked --no-interaction
+
+      - name: Audit the panel's PHP dependencies
+        if: ${{ !cancelled() }}
+        working-directory: admin
+        run: composer audit --locked --no-interaction
+
+      - name: Audit the web app's production dependencies
+        if: ${{ !cancelled() }}
+        working-directory: web
+        run: pnpm audit --prod
+
+      - name: Check the accepted openspout advisory is still blocked upstream
+        if: ${{ !cancelled() }}
+        run: bash scripts/check-openspout-blocker.sh
