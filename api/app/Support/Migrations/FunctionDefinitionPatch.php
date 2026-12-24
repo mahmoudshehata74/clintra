@@ -29,6 +29,11 @@ final class FunctionDefinitionPatch
     public static function apply(string $signature, string $definition, array $changes): string
     {
         foreach ($changes as $before => $after) {
+            // An empty anchor would match between any two characters (or, with
+            // edge whitespace, between two spaces) and insert text anywhere.
+            if (trim((string) $before) === '') {
+                throw new RuntimeException("{$signature}: an anchor must contain text, not only whitespace.");
+            }
             // Whitespace at an anchor's edges only says the text stands on
             // its own; the body keeps its own whitespace there.
             $leading = preg_match('/^\s/', $before) === 1;
