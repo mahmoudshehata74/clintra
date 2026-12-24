@@ -55,3 +55,29 @@ test('a valid token from an address past the limit still gets through: the limit
 
     $this->withToken($credential['token'])->getJson('/api/sync/pull')->assertOk();
 });
+
+test('addresses of one IPv6 /64 share one budget, and another /64 keeps its own', function () {
+    $key = RateLimitKey::address('invalid-token', '2001:db8:aa:1::1');
+    $this->beforeApplicationDestroyed(fn () => RateLimiter::clear($key));
+    RateLimiter::clear($key);
+    // 120 made-up tokens, each from a different address of the same /64.
+    for ($i = 0; $i < 120; $i++) {
+        $this->withServerVariables(['REMOTE_ADDR' => sprintf('2001:db8:aa:1::%x', $i + 1)])
+            ->withToken($i.'|made-up')->getJson('/api/sync/pull')->assertStatus(401);
+    }
+    $this->withServerVariables(['REMOTE_ADDR' => '2001:db8:aa:1:ffff:ffff:ffff:ffff'])
+        ->withToken('999|made-up')->getJson('/api/sync/pull')->assertStatus(429);
+    $this->withServerVariables(['REMOTE_ADDR' => '2001:db8:aa:2::1'])
+        ->withToken('999|made-up')->getJson('/api/sync/pull')->assertStatus(401);
+    RateLimiter::clear(RateLimitKey::address('invalid-token', '2001:db8:aa:2::1'));
+});
+
+test('the address budget comes back once its minute has passed', function () {
+    for ($i = 0; $i < 120; $i++) {
+        $this->withToken($i.'|made-up')->getJson('/api/sync/pull');
+    }
+    $this->withToken('999|made-up')->getJson('/api/sync/pull')->assertStatus(429);
+
+    $this->travel(61)->seconds();
+    $this->withToken('1000|made-up')->getJson('/api/sync/pull')->assertStatus(401);
+});
