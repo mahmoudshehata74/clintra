@@ -508,3 +508,15 @@ test('bootstrap returns an active plan and the plan of a windowed patient, with 
 
     forgetCarePlans($credential['orgId']);
 });
+
+test('the database stores only the plan and session statuses the applier accepts', function () {
+    $fixture = carePlanFixture();
+    $this->cleanupFirst(fn () => forgetCarePlans($fixture['credential']['orgId']));
+    // Derived states (completed, stalled; done, booked, suggested) are never stored.
+    expect(fn () => $this->fx()->table('care_plans')->insert(carePlanRow($fixture, ['status' => 'completed'])))
+        ->toThrow(QueryException::class, 'care_plans_status_check');
+    $plan = carePlanRow($fixture);
+    $this->fx()->table('care_plans')->insert($plan);
+    expect(fn () => $this->fx()->table('care_plan_items')->insert(carePlanItemRow($fixture, $plan['id'], 1, ['status' => 'done'])))
+        ->toThrow(QueryException::class, 'care_plan_items_status_check');
+});
