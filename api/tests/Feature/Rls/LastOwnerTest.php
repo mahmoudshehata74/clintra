@@ -67,3 +67,17 @@ test('two owners deactivated in one push: the first goes, the second is the last
     $this->fx()->table('audit_log')->where('entity_id', $other)->delete();
     $this->fx()->table('sync_ledger')->where('op_id', $first['op_id'])->delete();
 });
+
+test('on an enforced clinic the last owner, signing the op themselves, still cannot deactivate themselves', function () {
+    $org = \Tests\Support\IdentityHarness::org(enforced: true);
+    $credential = \Tests\Support\IdentityHarness::credential($org, $org['ownerId']);
+    $owner = (array) $this->fx()->table('memberships')->where('id', $org['ownerId'])->first();
+    $op = lastOwnerOp($owner, ['is_active' => false]);
+
+    $result = \Tests\Support\IdentityHarness::send($org, 'POST', '/api/sync/push',
+        ['ops' => [\Tests\Support\IdentityHarness::signOp($org, $op, $credential)]])->assertOk()->json('results.0');
+
+    expect($result)->toMatchArray(['op_id' => $op['op_id'], 'status' => 'rejected', 'reason' => 'last_owner']);
+    $stored = $this->fx()->table('memberships')->where('id', $owner['id'])->first();
+    expect([$stored->role, $stored->is_active, (int) $stored->rev])->toBe(['owner', true, (int) $owner['rev']]);
+});
