@@ -86,7 +86,12 @@ HTTP and CLI configuration caches, and switches `current` atomically. The
 five newest release directories are retained. Run `deploy.sh --rollback`
 as `clintra` to switch back to `previous`; it does not reverse database
 migrations. Migrations must therefore stay backward-compatible with the
-previous release. Do not use `migrate:fresh`, `db:wipe`, DROP, or TRUNCATE
+previous release. One that changes a database function's signature (as
+000086 did for three panel actions) is not: the release still live answers
+those calls with errors from the migration until the switch, a few seconds
+later, and after a `--rollback` until the next deploy. Prefer adding a new
+signature and dropping the old one a release later; otherwise deploy such a
+release when nobody is using the panel. Do not use `migrate:fresh`, `db:wipe`, DROP, or TRUNCATE
 against the production `clintra` database.
 
 On the API and panel hosts nginx passes only `/index.php` (the front
