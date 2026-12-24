@@ -38,12 +38,12 @@ Route::middleware(['membership', 'throttle:auth', 'person:enforced'])
 // throttle:sync is token-keyed, not IP-keyed — see
 // App\Providers\AppServiceProvider's own comment for why.
 Route::middleware(['membership', 'throttle:sync'])->post('/sync/push', [SyncPushController::class, 'push']);
-Route::middleware(['membership', 'throttle:sync'])->get('/sync/pull', [SyncPullController::class, 'pull']);
+Route::middleware(['membership', 'throttle:sync', 'gzip'])->get('/sync/pull', [SyncPullController::class, 'pull']);
 
 // A fresh device's fast path to a usable day screen — see
 // App\Support\Sync\SyncBootstrapPuller's own doc comment. Additive only:
 // GET /sync/pull above is completely unchanged by this route's existence.
-Route::middleware(['membership', 'throttle:sync'])->get('/sync/bootstrap', [SyncBootstrapController::class, 'bootstrap']);
+Route::middleware(['membership', 'throttle:sync', 'gzip'])->get('/sync/bootstrap', [SyncBootstrapController::class, 'bootstrap']);
 
 // Adding a staff member happens on the server, online only — see
 // App\Http\Controllers\StaffController. Same middleware as sync.
@@ -79,7 +79,7 @@ Route::middleware(['membership', 'throttle:auth'])->post('/auth/initial-pin', [I
 // Device audit rows up and down — see App\Http\Controllers\DeviceAuditController
 // and docs/audit-sync.md. Same middleware as sync.
 Route::middleware(['membership', 'throttle:sync'])->post('/audit/push', [DeviceAuditController::class, 'push']);
-Route::middleware(['membership', 'throttle:sync'])->get('/audit/pull', [DeviceAuditController::class, 'pull']);
+Route::middleware(['membership', 'throttle:sync', 'gzip'])->get('/audit/pull', [DeviceAuditController::class, 'pull']);
 
 Route::get('/health', [DeploymentProbeController::class, 'health']);
 
