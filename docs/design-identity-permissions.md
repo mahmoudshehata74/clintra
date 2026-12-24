@@ -730,6 +730,10 @@ The first device then calls `POST /api/auth/owner-setup` once
 by owner recovery (3.7) from another registered device. A device told
 `this_device` whose setup the server refuses (codes used out of the order
 they were made) moves to the waiting screen, which offers recovery.
+Owner setup is the only way an enforced clinic's owner gets a PIN: the
+legacy `POST /api/auth/initial-pin` (`set_initial_owner_pin`) refuses every
+enforced clinic with 404, even from the first device with its proof, and
+stays as it was for clinics that are not enforced.
 
 The panel (`platform.admin_provision_organization`) and `clintra:provision`
 create every clinic this way; `clintra:provision --legacy` creates one the
