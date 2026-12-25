@@ -140,27 +140,29 @@ export default function SlotRow({
       <span className={`truncate text-sm font-semibold leading-[1.3] tracking-[-0.005em] ${visual.nameClassName}`}>
         {patient?.full_name}
       </span>
-      {/* One line of inline parts that truncates as a whole: nothing in it
-          can push past the row, and the ellipsis falls at its end. */}
+      {/* One line of parts that truncates as a whole: nothing in it can
+          push past the row, and the ellipsis falls at its end. Each part is
+          an inline-block, an atomic box, so Arabic letters never join
+          across two parts; the service name ellipsizes inside its own. */}
       <span className={`truncate text-[11px] leading-5 ${visual.metaClassName}`}>
         {isExtraAtTime && (
-          <Badge appearance="soft" tone="neutral" className="me-1.5 align-middle">
+          <Badge appearance="soft" tone="neutral" className="me-1.5 inline-block align-middle leading-none">
             {dayScreenStrings.overbookedRowBadge}
           </Badge>
         )}
         {isOutsideHours && (
-          <Badge appearance="soft" tone="warning" className="me-1.5 align-middle">
+          <Badge appearance="soft" tone="warning" className="me-1.5 inline-block align-middle leading-none">
             {dayScreenStrings.outsideHoursRowBadge}
           </Badge>
         )}
-        {service && <span className="me-1.5">{service.name}</span>}
+        {service && <span className="me-1.5 inline-block max-w-full truncate align-top">{service.name}</span>}
         {phoneDisplay && (
           <>
             <span aria-hidden="true" className="me-1.5 inline-block h-[3px] w-[3px] rounded-full bg-faint align-middle" />
             <Ltr className="me-1.5 font-mono text-[10.5px] tracking-[0.02em]">{phoneDisplay}</Ltr>
           </>
         )}
-        {REOPENED_STATUSES.has(visit.status) && <span>{dayScreenStrings.slotAvailableAgain}</span>}
+        {REOPENED_STATUSES.has(visit.status) && <span className="inline-block align-top">{dayScreenStrings.slotAvailableAgain}</span>}
       </span>
       {actorLabel && (
         <span className="mt-0.5 truncate text-[10px] text-muted">
