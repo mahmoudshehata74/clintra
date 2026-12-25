@@ -91,9 +91,11 @@ async function guard(page: Page, label: string, scope: Locator = page.locator("b
 type Stored = Record<string, unknown> & { id: string };
 
 /**
- * Gives every patient and service a long name and the assistant a long
- * display name, written straight to the store, then reloads as the owner.
- * The names keep their seeded start, so the shared helpers still find them.
+ * Gives every patient a long name and a phone, every service a long name
+ * and the assistant a long display name, written straight to the store,
+ * then reloads as the owner. The names keep their seeded start, so the
+ * shared helpers still find them; the phone gives the slot rows their
+ * longest meta line (service · phone · "available again").
  */
 async function lengthenNames(page: Page): Promise<void> {
   await syncSettled(page);
@@ -104,7 +106,10 @@ async function lengthenNames(page: Page): Promise<void> {
   const assistantUser = users.find((user) => user.full_name === ASSISTANT_NAME);
   const assistant = memberships.filter((membership) => membership.user_id === assistantUser?.id);
   await putRows(page, [
-    ...patients.map((patient) => ({ store: "patients", value: { ...patient, full_name: `${patient.full_name} ${LONG_NAME_TAIL}` } })),
+    ...patients.map((patient) => ({
+      store: "patients",
+      value: { ...patient, full_name: `${patient.full_name} ${LONG_NAME_TAIL}`, phone: patient.phone ?? "+201001234567" },
+    })),
     ...services.map((service) => ({ store: "services", value: { ...service, name: `${service.name} ${LONG_SERVICE_TAIL}` } })),
     ...assistant.map((membership) => ({ store: "memberships", value: { ...membership, display_name: `${ASSISTANT_NAME} ${LONG_NAME_TAIL}` } })),
   ]);

@@ -145,10 +145,17 @@ export async function layoutFindings(scope: Locator): Promise<string[]> {
         }
       }
 
-      // 1. Truncated text too narrow to read.
-      for (const element of new Set(texts.map((text) => text.element))) {
+      // 1. Truncated text too narrow to read, down to none at all: an
+      //    ellipsis box squeezed to zero width still counts.
+      for (const element of all) {
         const style = getComputedStyle(element);
-        if (style.textOverflow === "ellipsis" && element.scrollWidth > element.clientWidth + 1 && element.clientWidth < minTruncated) {
+        if (
+          style.textOverflow === "ellipsis" &&
+          element.textContent?.trim() &&
+          element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+          element.scrollWidth > element.clientWidth + 1 &&
+          element.clientWidth < minTruncated
+        ) {
           findings.push(`truncated to ${element.clientWidth}px: ${describe(element)}`);
         }
       }
@@ -173,12 +180,33 @@ export async function layoutFindings(scope: Locator): Promise<string[]> {
         }
       }
 
-      // 3. Boxes that escape their row or card, or the viewport.
+      // 3. Boxes that escape their row or card, or the viewport. In-flow
+      //    content must stay inside the content box (running into a row's
+      //    padding is escaping it too); a box positioned out of flow below
+      //    the container is placed against its padding box by design, so it
+      //    must stay inside the border box.
+      const contentBox = (element: HTMLElement): Box => {
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          left: rect.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
+          right: rect.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
+          top: rect.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop),
+          bottom: rect.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom),
+        };
+      };
       for (const { element, box } of boxes) {
         const { container, freeX, freeY } = containerOf(element);
-        const limit: Box = container
-          ? container.getBoundingClientRect()
-          : { left: 0, right: viewportWidth, top: -Infinity, bottom: Infinity };
+        let positioned = false;
+        for (let node: HTMLElement | null = element; container && node && node !== container; node = node.parentElement) {
+          const position = getComputedStyle(node).position;
+          positioned ||= position === "absolute" || position === "fixed";
+        }
+        const limit: Box = !container
+          ? { left: 0, right: viewportWidth, top: -Infinity, bottom: Infinity }
+          : positioned
+            ? container.getBoundingClientRect()
+            : contentBox(container);
         const outX = !freeX && (box.left < limit.left - tolerance || box.right > limit.right + tolerance);
         const outY = !freeY && container !== null && (box.top < limit.top - tolerance || box.bottom > limit.bottom + tolerance);
         if (outX || outY) {

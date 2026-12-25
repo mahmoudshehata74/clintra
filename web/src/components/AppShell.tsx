@@ -293,13 +293,16 @@ export default function AppShell({
     <div className="flex min-h-screen flex-col-reverse sm:flex-row">
       {/* Below `sm` this box is the fixed bottom bar, holding the scrolling
           nav and the fades that show more items past an edge; from `sm` up
-          it steps aside (display: contents) and the nav is the side rail. */}
-      <div className="fixed inset-x-0 bottom-0 z-40 print:hidden sm:contents">
+          it steps aside (display: contents) and the nav is the side rail.
+          The nav and the fades each hide in print themselves. The fade
+          colours follow the nav's 135deg gradient in this right-to-left
+          layout: ink-2 at the start (right), ink at the end (left). */}
+      <div className="fixed inset-x-0 bottom-0 z-40 sm:contents">
         <nav
           ref={nav}
           aria-label={sidebarStrings.navAriaLabel}
           data-scroll-x
-          className="z-40 flex items-stretch gap-1 overflow-x-auto border-t-2 border-copper bg-[linear-gradient(135deg,var(--color-ink)_0%,var(--color-ink-2)_100%)] px-2 py-1.5 shadow-m print:hidden sm:sticky sm:top-0 sm:h-screen sm:w-56 sm:flex-col sm:overflow-y-auto sm:items-stretch sm:gap-1 sm:border-e-2 sm:border-t-0 sm:p-3"
+          className="flex items-stretch gap-1 overflow-x-auto border-t-2 border-copper bg-[linear-gradient(135deg,var(--color-ink)_0%,var(--color-ink-2)_100%)] px-2 py-1.5 shadow-m print:hidden sm:sticky sm:top-0 sm:z-40 sm:h-screen sm:w-56 sm:flex-col sm:overflow-y-auto sm:items-stretch sm:gap-1 sm:border-e-2 sm:border-t-0 sm:p-3"
         >
           <div className="hidden items-center gap-[10px] px-1 pb-4 sm:flex">
             <BrandLogo />
@@ -326,7 +329,7 @@ export default function AppShell({
             );
           })}
         </nav>
-      <ScrollEdgeFade edges={navEdges} startColor="to-ink-2" endColor="to-ink" className="top-0.5 bottom-0 sm:hidden" />
+        <ScrollEdgeFade edges={navEdges} startColor="to-ink-2" endColor="to-ink" className="top-0.5 bottom-0 sm:hidden" />
       </div>
       <div className="min-w-0 flex-1 pb-16 sm:pb-0">
         <AppBar title={title} today={today} whoName={whoName} supportAdminName={supportAdminName} />

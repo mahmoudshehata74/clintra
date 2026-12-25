@@ -158,7 +158,7 @@ export default function QueueRow({
       )}
       {hasActions && (
         // The 52px start inset is the position badge (38px) and its gap.
-        <div className="flex basis-full items-center justify-end gap-3.5 ps-[52px] sm:basis-auto sm:flex-none sm:ps-0">
+        <div className="flex basis-full items-center justify-end gap-3.5 ps-[52px] sm:flex-none sm:ps-0">
           {onOpenVisitForm && (
             <button
               data-support-nav

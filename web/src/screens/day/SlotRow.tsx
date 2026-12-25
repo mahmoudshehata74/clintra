@@ -140,25 +140,27 @@ export default function SlotRow({
       <span className={`truncate text-sm font-semibold leading-[1.3] tracking-[-0.005em] ${visual.nameClassName}`}>
         {patient?.full_name}
       </span>
-      <span className={`flex items-center gap-1.5 whitespace-nowrap text-[11px] ${visual.metaClassName}`}>
+      {/* One line of inline parts that truncates as a whole: nothing in it
+          can push past the row, and the ellipsis falls at its end. */}
+      <span className={`truncate text-[11px] leading-5 ${visual.metaClassName}`}>
         {isExtraAtTime && (
-          <Badge appearance="soft" tone="neutral" className="shrink-0">
+          <Badge appearance="soft" tone="neutral" className="me-1.5 align-middle">
             {dayScreenStrings.overbookedRowBadge}
           </Badge>
         )}
         {isOutsideHours && (
-          <Badge appearance="soft" tone="warning" className="shrink-0">
+          <Badge appearance="soft" tone="warning" className="me-1.5 align-middle">
             {dayScreenStrings.outsideHoursRowBadge}
           </Badge>
         )}
-        {service && <span className="min-w-0 truncate">{service.name}</span>}
+        {service && <span className="me-1.5">{service.name}</span>}
         {phoneDisplay && (
           <>
-            <span aria-hidden="true" className="h-[3px] w-[3px] flex-none rounded-full bg-faint" />
-            <Ltr className="shrink-0 font-mono text-[10.5px] tracking-[0.02em]">{phoneDisplay}</Ltr>
+            <span aria-hidden="true" className="me-1.5 inline-block h-[3px] w-[3px] rounded-full bg-faint align-middle" />
+            <Ltr className="me-1.5 font-mono text-[10.5px] tracking-[0.02em]">{phoneDisplay}</Ltr>
           </>
         )}
-        {REOPENED_STATUSES.has(visit.status) && <span className="shrink-0">{dayScreenStrings.slotAvailableAgain}</span>}
+        {REOPENED_STATUSES.has(visit.status) && <span>{dayScreenStrings.slotAvailableAgain}</span>}
       </span>
       {actorLabel && (
         <span className="mt-0.5 truncate text-[10px] text-muted">
@@ -201,7 +203,7 @@ export default function SlotRow({
           visit-form chip and the menu sit beside it on the same line. Below
           `sm` they take the second line, inset by the time column (60px)
           and its gap. */}
-      <div className="flex basis-full items-center justify-end gap-1.5 ps-[74px] sm:basis-auto sm:flex-none sm:ps-0">
+      <div className="flex basis-full items-center justify-end gap-1.5 ps-[74px] sm:flex-none sm:ps-0">
         <Badge {...visual.badge} shape="pill">
           {visitStatusLabel(visit.status, patient?.gender)}
         </Badge>
