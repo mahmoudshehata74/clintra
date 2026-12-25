@@ -105,7 +105,18 @@ async function lengthenNames(page: Page): Promise<void> {
   const memberships = await readStore<Stored & { user_id: string; role: string }>(page, "memberships");
   const assistantUser = users.find((user) => user.full_name === ASSISTANT_NAME);
   const assistant = memberships.filter((membership) => membership.user_id === assistantUser?.id);
+  // An extra visit at the slots doctor's first booked time: its row carries
+  // the overbooked badge before its long service name.
+  const visits = await readStore<Stored & { patient_id: string; status: string; visit_date: string; practitioner_id: string }>(page, "visits");
+  const mona = patients.find((patient) => patient.full_name === PATIENTS.mona)!;
+  const hoda = patients.find((patient) => patient.full_name === PATIENTS.hoda)!;
+  const booked = visits.find((visit) => visit.patient_id === mona.id && visit.status === "booked" && visit.visit_date === SEEDED_DAY);
+  const overbooked = booked ? [{ ...booked, id: "layout-guard-overbooked", patient_id: hoda.id, position: 99 }] : [];
+  for (const visit of overbooked) {
+    delete (visit as Record<string, unknown>).unique_scheduled_at;
+  }
   await putRows(page, [
+    ...overbooked.map((visit) => ({ store: "visits", value: visit })),
     ...patients.map((patient) => ({
       store: "patients",
       value: { ...patient, full_name: `${patient.full_name} ${LONG_NAME_TAIL}`, phone: patient.phone ?? "+201001234567" },
@@ -138,6 +149,7 @@ async function closeTop(page: Page): Promise<void> {
 test("day, slots: the page and its sheets", async ({ page }) => {
   await seededDayWithLongNames(page);
   await expect(rowFor(page, PATIENTS.mona)).toContainText(S.statusBooked);
+  await expect(page.getByText(S.overbookedRowBadge, { exact: true })).toBeVisible();
   await guard(page, "day slots page");
 
   await guard(page, "move sheet", await openFromMenu(page, PATIENTS.mona, S.moveMenuLabel));
