@@ -27,7 +27,8 @@ const BASE =
  */
 const VARIANT_LOOK: Record<ToggleChipVariant, { base: string; unpressed: string; pressed: string }> = {
   service: {
-    base: "rounded-control border-[1.5px] px-[14px] py-[7px] text-[12.5px] font-semibold",
+    // A long service name ellipsizes inside the chip rather than push it past its row.
+    base: "max-w-full truncate rounded-control border-[1.5px] px-[14px] py-[7px] text-[12.5px] font-semibold",
     unpressed: "border-rule bg-field text-muted",
     pressed: "border-green bg-green-wash text-green",
   },

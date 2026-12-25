@@ -984,9 +984,11 @@ export default function DayScreen({
           actions={
             <>
               {nextVisit && (
-                <Button variant="onDarkCopper" onClick={() => focusVisitRow(nextVisit.id)}>
+                // max-w-full and the name's min-w-0 let a long name truncate
+                // inside the slab instead of pushing the button past its edge.
+                <Button variant="onDarkCopper" className="max-w-full" onClick={() => focusVisitRow(nextVisit.id)}>
                   {dayScreenStrings.slabNextActionPrefix}{" "}
-                  <span className="font-bold">{dynamicData.patientsById.get(nextVisit.patient_id)?.full_name}</span>
+                  <span className="min-w-0 truncate font-bold">{dynamicData.patientsById.get(nextVisit.patient_id)?.full_name}</span>
                   {" · "}
                   {isQueueMode ? (
                     <>
