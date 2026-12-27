@@ -127,6 +127,35 @@ For local B1 tests, keep `DB_ADMIN_APP_PASSWORD` only in the ignored
 `api/.env.testing`, alongside the test database configuration. Never put
 the panel login credentials in the deployed API environment.
 
+### Phase 2 and 4 roles
+
+After the admin roles, run the feature-role script the same way, with the
+worker's password in the required `worker_password` psql variable:
+
+```sql
+-- Set worker_password from the deployment secret store in this session.
+\i api/scripts/provision-feature-roles.sql
+-- The script creates, if missing:
+CREATE ROLE clintra_jobs NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
+CREATE ROLE clintra_forms NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
+CREATE ROLE clintra_admin_features NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
+CREATE ROLE clintra_worker LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;
+GRANT clintra_jobs, clintra_forms, clintra_admin_features TO clintra_owner;
+GRANT CONNECT ON DATABASE <current database> TO clintra_worker;
+```
+
+`clintra_jobs`, `clintra_forms` and `clintra_admin_features` own the
+`SECURITY DEFINER` functions of phases 2 and 4 (the job functions, form
+publishing, and the panel's clinic switches); each migration that creates
+one grants its role `CREATE` for that step and revokes it again, so none
+keeps `CREATE` on a schema. `clintra_worker` is the background worker's
+login (`php artisan clintra:work`, the `pgsql_worker` connection): it owns
+nothing, inherits nothing, logs no bind parameters, and holds `EXECUTE` on
+the job functions only (`tests/Feature/Rls/FeatureRolesTest.php`). Its
+password lives only in the worker's environment and, for tests, as
+`DB_WORKER_PASSWORD` in the ignored `api/.env.testing`; the API's request
+processes never hold it. A repeat run does not rotate it.
+
 A fourth role, **local and CI only**: the RLS isolation suite
 (`tests/Feature/Rls`) needs to insert fixture data (an organization, a
 membership, ...) without a membership already in place to grant RLS scope —
@@ -218,15 +247,20 @@ second.
      CI — schema owner, `USAGE` for `clintra_app`, `CREATE ON SCHEMA public`
      for each of the six `NOLOGIN` roles, `CONNECT` for `clintra_app` and
      `clintra_fixtures`, `USAGE` for `clintra_fixtures`, and the default
-     privileges for `clintra_fixtures`.
+     privileges for `clintra_fixtures`; then, still connected to that
+     database, `\i` the admin-role and feature-role scripts with their
+     password variables (`admin_app_password` = `DB_ADMIN_APP_PASSWORD`,
+     `worker_password` = `DB_WORKER_PASSWORD`), as
+     `api/scripts/provision-ci-database.sh` does.
    No `BEGIN`/`COMMIT` around it: `CREATE DATABASE` cannot run in a
    transaction.
 2. Run it, entering the `postgres` password when asked:
    `psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -f <file>`
 3. Delete the file.
 4. Check, as `clintra_owner` (no superuser needed): every role exists with
-   its attributes, `clintra_owner` is a member of the six `NOLOGIN` roles,
-   both databases exist.
+   its attributes, `clintra_owner` is a member of the six `NOLOGIN` roles
+   (and of the admin and feature scripts' function roles), both databases
+   exist.
 5. Migrate and test:
 
 ```

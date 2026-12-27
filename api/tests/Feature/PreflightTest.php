@@ -54,9 +54,18 @@ test('preflight inspects the test database read-only and reports the production 
             'identity CORS headers configured', 'trusted proxies are explicit', 'isolation probe off', 'no unused framework routes'] as $check) {
             expect($output)->toContain('PASS '.$check);
         }
-        foreach (['clintra_owner', 'clintra_app', 'clintra_rls', 'clintra_provision', 'clintra_mint', 'clintra_register', 'clintra_staff', 'clintra_auth'] as $role) {
+        foreach (['clintra_owner', 'clintra_app', 'clintra_rls', 'clintra_provision', 'clintra_mint', 'clintra_register', 'clintra_staff', 'clintra_auth',
+            'clintra_jobs', 'clintra_forms', 'clintra_admin_features', 'clintra_worker'] as $role) {
             expect($output)->toContain("PASS role {$role} attributes");
         }
+        foreach (['clintra_jobs', 'clintra_forms', 'clintra_admin_features'] as $role) {
+            expect($output)->toContain("PASS clintra_owner membership {$role}");
+        }
+        expect($output)->toContain('PASS clintra_app has no role memberships')
+            ->toContain('PASS clintra_worker has no role memberships')
+            ->toContain('PASS clintra_worker NOINHERIT')
+            ->toContain('PASS clintra_worker granted to no role')
+            ->toContain('PASS clintra_worker logs no parameters');
         expect($output)->toContain('FAIL clintra_fixtures absent');
         // The suite runs as "testing", never as production.
         expect($output)->toContain('FAIL APP_ENV production');

@@ -2101,3 +2101,26 @@ shared by several organizations is split into one row per organization
 (the organization whose audit log created it keeps the id); down() merges
 the rows of one phone back.
 
+
+## Phase 2 and 4 roles
+
+`api/scripts/provision-feature-roles.sql` adds four roles
+(`docs/design-phase-2-4.md`, "Database roles"):
+
+| Role | Attributes | Purpose |
+|---|---|---|
+| `clintra_jobs` | `NOLOGIN BYPASSRLS`, member of `clintra_owner` | owns the job functions (claiming and finishing review and message jobs, the patient link's answer) |
+| `clintra_forms` | `NOLOGIN BYPASSRLS`, member of `clintra_owner` | owns the form publishing function |
+| `clintra_admin_features` | `NOLOGIN BYPASSRLS`, member of `clintra_owner` | owns the panel functions that set a clinic's assistant and automatic-message switches |
+| `clintra_worker` | `LOGIN NOBYPASSRLS NOINHERIT`, member of nothing, parameter logging off | the background worker's login; holds `EXECUTE` on the job functions and nothing else |
+
+The function roles follow every earlier function role: a migration creates
+a function as its owner (`DROP FUNCTION IF EXISTS` as `clintra_owner` first,
+for `migrate:fresh`), grants the role `CREATE` on the schema for that step
+only and revokes it after, and grants the role exactly the columns its
+bodies read and write. `tests/Feature/Rls/FeatureRolesTest.php` pins each
+role's attributes, the functions it owns, every table and column privilege
+it holds, and every function the worker can execute; a migration that
+changes any of them changes that test with it. `clintra:preflight` checks
+the four roles' attributes, the owner's three memberships, and that the
+worker belongs to nothing and inherits nothing.

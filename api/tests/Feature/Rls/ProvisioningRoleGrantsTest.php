@@ -188,7 +188,7 @@ test('B5 admin device and mint roles have column-exact grants and no admin accou
 test('every non-bypass clintra role is in the reviewed RLS set', function () {
     $roles = test()->asOwner()->select("SELECT rolname FROM pg_roles WHERE left(rolname,8)='clintra_' AND NOT rolbypassrls ORDER BY rolname");
     $actual = array_column($roles, 'rolname');
-    $expected = ['clintra_admin_app', 'clintra_admin_auth', 'clintra_admin_mint', 'clintra_admin_provision', 'clintra_app', 'clintra_owner'];
+    $expected = ['clintra_admin_app', 'clintra_admin_auth', 'clintra_admin_mint', 'clintra_admin_provision', 'clintra_app', 'clintra_owner', 'clintra_worker'];
     if (test()->asOwner()->selectOne("SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='clintra_fixtures') AS present")->present
         && test()->asOwner()->selectOne("SELECT rolbypassrls FROM pg_roles WHERE rolname='clintra_fixtures'")->rolbypassrls === false) {
         $expected[] = 'clintra_fixtures';

@@ -146,6 +146,7 @@ if [[ $recover == 1 ]]; then
     recover_secret "$SECRETS/db-owner" root clintra 640 'Offline clintra_owner password' '^[a-fA-F0-9]{64}$'
     recover_secret "$SECRETS/db-app" root clintra 640 'Offline clintra_app password' '^[a-fA-F0-9]{64}$'
     recover_secret "$SECRETS/db-admin" root clintra 640 'Offline clintra_admin_app password' '^[a-fA-F0-9]{64}$'
+    recover_secret "$SECRETS/db-worker" root clintra 640 'Offline clintra_worker password' '^[a-fA-F0-9]{64}$'
     recover_secret "$SECRETS/api-key" root clintra 640 'Offline API APP_KEY' '^base64:[A-Za-z0-9+/]{43}=$'
     recover_secret "$SECRETS/admin-key" root clintra 640 'Offline panel APP_KEY' '^base64:[A-Za-z0-9+/]{43}=$'
     # Admin TOTP seeds in the backup are encrypted with it; checked against the restored database below.
@@ -157,6 +158,7 @@ else
     secret_once "$SECRETS/db-owner" root clintra 640 "$(openssl rand -hex 32)"
     secret_once "$SECRETS/db-app" root clintra 640 "$(openssl rand -hex 32)"
     secret_once "$SECRETS/db-admin" root clintra 640 "$(openssl rand -hex 32)"
+    secret_once "$SECRETS/db-worker" root clintra 640 "$(openssl rand -hex 32)"
     secret_once "$SECRETS/api-key" root clintra 640 "base64:$(openssl rand -base64 32)"
     secret_once "$SECRETS/admin-key" root clintra 640 "base64:$(openssl rand -base64 32)"
     if [[ ! -e $SECRETS/panel-totp-key ]]; then
@@ -191,6 +193,7 @@ fi
 OWNER_PASSWORD=$(cat "$SECRETS/db-owner")
 APP_PASSWORD=$(cat "$SECRETS/db-app")
 ADMIN_PASSWORD=$(cat "$SECRETS/db-admin")
+WORKER_PASSWORD=$(cat "$SECRETS/db-worker")
 API_KEY=$(cat "$SECRETS/api-key")
 ADMIN_KEY=$(cat "$SECRETS/admin-key")
 PANEL_TOTP_KEY=$(cat "$SECRETS/panel-totp-key")
@@ -291,8 +294,12 @@ fi
     printf '\\set owner_password %s\n' "$OWNER_PASSWORD"
     printf '\\set app_password %s\n' "$APP_PASSWORD"
     printf '\\set admin_app_password %s\n' "$ADMIN_PASSWORD"
+    printf '\\set worker_password %s\n' "$WORKER_PASSWORD"
+    # The role scripts send passwords as literals: keep this session out of the server log.
+    printf "SET log_statement = 'none';\nSET log_min_duration_statement = -1;\nSET log_min_error_statement = 'panic';\n"
     printf '\\i %s/api/scripts/provision-roles.sql\n' "$BASE/source"
     printf '\\i %s/api/scripts/provision-admin-roles.sql\n' "$BASE/source"
+    printf '\\i %s/api/scripts/provision-feature-roles.sql\n' "$BASE/source"
 } | sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d clintra >/dev/null
 [[ $(sudo -u postgres psql -XAtqc "SELECT count(*) FROM pg_roles WHERE rolname = 'clintra_fixtures'") == 0 ]] || {
     echo 'clintra_fixtures exists; refusing production setup' >&2; exit 1;
@@ -353,11 +360,12 @@ if [[ $recover == 1 ]]; then
         }
         sudo -u postgres pgbackrest --stanza=clintra check
     fi
-    for role in owner app admin; do
+    for role in owner app admin worker; do
         case $role in
             owner) db_role=clintra_owner; db_password=$OWNER_PASSWORD ;;
             app) db_role=clintra_app; db_password=$APP_PASSWORD ;;
             admin) db_role=clintra_admin_app; db_password=$ADMIN_PASSWORD ;;
+            worker) db_role=clintra_worker; db_password=$WORKER_PASSWORD ;;
         esac
         PGPASSWORD="$db_password" psql -XAt -h 127.0.0.1 -p 5432 -U "$db_role" -d clintra -c 'SELECT 1' >/dev/null || {
             echo "Offline password for $db_role does not match restored cluster" >&2; exit 1;
