@@ -258,8 +258,9 @@ second.
    `psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -f <file>`
 3. Delete the file.
 4. Check, as `clintra_owner` (no superuser needed): every role exists with
-   its attributes, `clintra_owner` is a member of the six `NOLOGIN` roles,
-   both databases exist.
+   its attributes, `clintra_owner` is a member of the six `NOLOGIN` roles
+   (and of the admin and feature scripts' function roles), both databases
+   exist.
 5. Migrate and test:
 
 ```

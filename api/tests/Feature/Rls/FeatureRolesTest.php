@@ -35,7 +35,7 @@ function featureRolePrivileges(string $role): array
     return array_merge(array_column($tables, 'grant'), array_column($columns, 'grant'));
 }
 
-test('the three function roles are NOLOGIN BYPASSRLS members of the migration owner', function () {
+test('the three function roles are NOLOGIN BYPASSRLS roles whose only member is the migration owner', function () {
     $rows = $this->asOwner()->select(<<<'SQL'
         SELECT rolname,rolcanlogin,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls,rolinherit,
                pg_has_role('clintra_owner',oid,'MEMBER') AS member
@@ -49,6 +49,11 @@ test('the three function roles are NOLOGIN BYPASSRLS members of the migration ow
             ->and($role->rolbypassrls)->toBeTrue()
             ->and($role->rolinherit)->toBeTrue()
             ->and($role->member)->toBeTrue();
+        $members = array_column($this->asOwner()->select(
+            'SELECT r.rolname FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member WHERE m.roleid = ?::regrole ORDER BY 1',
+            [$role->rolname],
+        ), 'rolname');
+        expect($members)->toBe(['clintra_owner'], $role->rolname);
     }
 });
 
@@ -84,12 +89,38 @@ test('the worker can execute no function yet and holds no table or column privil
                OR has_any_column_privilege('clintra_worker',c.oid,'SELECT,INSERT,UPDATE,REFERENCES'))
     SQL);
     expect($tables)->toBe([]);
+    $sequences = $this->asOwner()->select(<<<'SQL'
+        SELECT n.nspname||'.'||c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+        WHERE n.nspname IN ('public','platform','platform_crypto')
+          -- CASE: the planner may evaluate the privilege before the relkind filter.
+          AND CASE WHEN c.relkind = 'S' THEN has_sequence_privilege('clintra_worker',c.oid,'USAGE,SELECT,UPDATE') ELSE false END
+    SQL);
+    expect($sequences)->toBe([]);
     expect(featureRolePrivileges('clintra_worker'))->toBe([]);
 });
 
-test('the function roles own no function and hold no table or column privilege until a migration gives them one', function () {
+test('the function roles own no function and hold no table, column or other function until a migration gives them one', function () {
     foreach (FEATURE_FUNCTION_ROLES as $role) {
         expect(featureRoleFunctions($role))->toBe([], $role);
         expect(featureRolePrivileges($role))->toBe([], $role);
+        $executable = $this->asOwner()->select(<<<'SQL'
+            SELECT n.nspname||'.'||p.proname AS name FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+            WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND p.proowner <> ?::regrole
+              AND has_schema_privilege(?, n.oid, 'USAGE') AND has_function_privilege(?, p.oid, 'EXECUTE') ORDER BY 1
+        SQL, [$role, $role, $role]);
+        expect(array_column($executable, 'name'))->toBe([], $role);
+    }
+});
+
+test('none of the four roles may create objects in a schema or the database', function () {
+    foreach ([...FEATURE_FUNCTION_ROLES, 'clintra_worker'] as $role) {
+        $schemas = $this->asOwner()->select(<<<'SQL'
+            SELECT nspname FROM pg_namespace
+            WHERE nspname NOT IN ('pg_catalog','information_schema','pg_toast') AND nspname NOT LIKE 'pg_temp_%'
+              AND nspname NOT LIKE 'pg_toast_temp_%' AND has_schema_privilege(?, oid, 'CREATE') ORDER BY 1
+        SQL, [$role]);
+        expect(array_column($schemas, 'nspname'))->toBe([], $role);
+        expect($this->asOwner()->selectOne("SELECT has_database_privilege(?, current_database(), 'CREATE') AS allowed", [$role])->allowed)
+            ->toBeFalse($role);
     }
 });

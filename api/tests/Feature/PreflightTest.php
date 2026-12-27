@@ -63,7 +63,9 @@ test('preflight inspects the test database read-only and reports the production 
         }
         expect($output)->toContain('PASS clintra_app has no role memberships')
             ->toContain('PASS clintra_worker has no role memberships')
-            ->toContain('PASS clintra_worker NOINHERIT');
+            ->toContain('PASS clintra_worker NOINHERIT')
+            ->toContain('PASS clintra_worker granted to no role')
+            ->toContain('PASS clintra_worker logs no parameters');
         expect($output)->toContain('FAIL clintra_fixtures absent');
         // The suite runs as "testing", never as production.
         expect($output)->toContain('FAIL APP_ENV production');

@@ -44,11 +44,14 @@ Then run the feature-role script on the same database. It creates the three
 function owners of phases 2 and 4 (`clintra_jobs`, `clintra_forms`,
 `clintra_admin_features`, `NOLOGIN BYPASSRLS`, members of `clintra_owner`)
 and the background worker's login, `clintra_worker` (`LOGIN NOBYPASSRLS
-NOINHERIT`, parameter logging off, `CONNECT` only), from the required
-`worker_password` psql variable (`docs/design-phase-2-4.md`, "Database
-roles"). Migrations that create their functions need these roles, so an
-existing server runs this script (or reruns `deploy/bootstrap.sh`, which
-does) before deploying the release that brings them.
+NOINHERIT`, parameter logging off, `CONNECT` and nothing beyond what
+`PUBLIC` holds), from the required `worker_password` psql variable
+(`docs/design-phase-2-4.md`, "Database roles"). The script keeps its own
+statements out of the server log, and stops when an existing role's
+attributes differ from these. Migrations that create their functions need
+these roles: a server bootstrapped before them gets them once from
+`deploy/feature-roles.sh install` (`deploy/README.md`), and `deploy.sh`
+refuses to deploy until they exist.
 
 The production cluster excludes `clintra_fixtures`. Keep test data and the
 `clintra_test` database on the development or test cluster.
