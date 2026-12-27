@@ -1,4 +1,11 @@
 \set ON_ERROR_STOP on
+-- The worker's password is sent to the server as a literal below: keep every
+-- statement of this session out of the server log, whatever the cluster's
+-- logging settings are.
+SET log_statement = 'none';
+SET log_min_duration_statement = -1;
+SET log_min_error_statement = 'panic';
+
 \if :{?worker_password}
 \else
   \echo 'Missing psql variable worker_password'
@@ -15,14 +22,16 @@ SELECT :'worker_password' <> '' AS password_valid
 
 -- Run after provision-roles.sql and provision-admin-roles.sql as the
 -- cluster administrator, connected to the target database. Existing roles
--- and their passwords are never changed.
+-- and their passwords are never changed; an existing role whose attributes
+-- differ from these stops the script (checked at the end).
 --
 -- clintra_jobs, clintra_forms and clintra_admin_features own SECURITY
 -- DEFINER functions (docs/design-phase-2-4.md, "Database roles"); a
 -- migration grants each the CREATE it needs for its own step and revokes it
--- again. clintra_worker is the login of the background worker
--- (php artisan clintra:work): it owns nothing and is granted EXECUTE on the
--- job functions only, by the migrations that create them.
+-- again, so none is granted CREATE here. clintra_worker is the login of the
+-- background worker (php artisan clintra:work): it owns nothing and is
+-- granted EXECUTE on the job functions only, by the migrations that create
+-- them.
 BEGIN;
 SELECT NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'clintra_worker') AS worker_new
 \gset
@@ -59,3 +68,18 @@ WHERE NOT EXISTS (
 )
 \gexec
 COMMIT;
+
+-- A role that already existed keeps its attributes; refuse one that does not
+-- match the role model rather than leave it in place silently.
+SELECT count(*) = 4 AS attributes_valid FROM pg_roles
+WHERE NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication AND (
+    (rolname IN ('clintra_jobs', 'clintra_forms', 'clintra_admin_features')
+        AND NOT rolcanlogin AND rolbypassrls AND rolinherit)
+    OR (rolname = 'clintra_worker' AND rolcanlogin AND NOT rolbypassrls AND NOT rolinherit
+        AND rolconfig @> ARRAY['log_parameter_max_length=0', 'log_parameter_max_length_on_error=0']))
+\gset
+\if :attributes_valid
+\else
+  \echo 'An existing phase 2 and 4 role differs from the role model; fix its attributes, then run this script again'
+  \quit 3
+\endif

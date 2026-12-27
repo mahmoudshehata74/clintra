@@ -295,6 +295,8 @@ fi
     printf '\\set app_password %s\n' "$APP_PASSWORD"
     printf '\\set admin_app_password %s\n' "$ADMIN_PASSWORD"
     printf '\\set worker_password %s\n' "$WORKER_PASSWORD"
+    # The role scripts send passwords as literals: keep this session out of the server log.
+    printf "SET log_statement = 'none';\nSET log_min_duration_statement = -1;\nSET log_min_error_statement = 'panic';\n"
     printf '\\i %s/api/scripts/provision-roles.sql\n' "$BASE/source"
     printf '\\i %s/api/scripts/provision-admin-roles.sql\n' "$BASE/source"
     printf '\\i %s/api/scripts/provision-feature-roles.sql\n' "$BASE/source"
@@ -358,11 +360,12 @@ if [[ $recover == 1 ]]; then
         }
         sudo -u postgres pgbackrest --stanza=clintra check
     fi
-    for role in owner app admin; do
+    for role in owner app admin worker; do
         case $role in
             owner) db_role=clintra_owner; db_password=$OWNER_PASSWORD ;;
             app) db_role=clintra_app; db_password=$APP_PASSWORD ;;
             admin) db_role=clintra_admin_app; db_password=$ADMIN_PASSWORD ;;
+            worker) db_role=clintra_worker; db_password=$WORKER_PASSWORD ;;
         esac
         PGPASSWORD="$db_password" psql -XAt -h 127.0.0.1 -p 5432 -U "$db_role" -d clintra -c 'SELECT 1' >/dev/null || {
             echo "Offline password for $db_role does not match restored cluster" >&2; exit 1;

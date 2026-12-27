@@ -38,6 +38,12 @@ fi
 grep -q '^PANEL_TOTP_KEY=' "$SECRETS/admin-cli.env" || {
     echo 'The panel has no PANEL_TOTP_KEY; run "sudo bash deploy/panel-totp-key.sh install" once, then deploy' >&2; exit 1;
 }
+# The phase 2 and 4 roles must exist before any migration that grants to them.
+feature_roles=$(PGPASSWORD=$(cat "$SECRETS/db-owner") psql -XAtq -h 127.0.0.1 -U clintra_owner -d clintra -c \
+    "SELECT count(*) FROM pg_roles WHERE rolname IN ('clintra_jobs', 'clintra_forms', 'clintra_admin_features', 'clintra_worker')")
+[[ -s $SECRETS/db-worker && $feature_roles == 4 ]] || {
+    echo 'The phase 2 and 4 database roles are missing; run "sudo bash deploy/feature-roles.sh install" from a checkout of this release once, then deploy' >&2; exit 1;
+}
 ref=$1
 mkdir -p "$BASE/releases"
 if [[ $ref =~ ^[0-9a-f]{40}$ ]]; then

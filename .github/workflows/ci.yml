@@ -201,8 +201,9 @@ jobs:
             $env = preg_replace("/^DB_OWNER_PASSWORD=.*/m", "DB_OWNER_PASSWORD=ci_owner_pw", $env);
             $env = preg_replace("/^DB_FIXTURES_USERNAME=.*/m", "DB_FIXTURES_USERNAME=clintra_fixtures", $env);
             $env = preg_replace("/^DB_FIXTURES_PASSWORD=.*/m", "DB_FIXTURES_PASSWORD=ci_fixtures_pw", $env);
+            $env = preg_replace("/^DB_WORKER_PASSWORD=.*/m", "DB_WORKER_PASSWORD=ci_worker_pw", $env);
             file_put_contents(".env", $env);
-            file_put_contents(".env.testing", preg_replace("/^DB_DATABASE=.*/m", "DB_DATABASE=clintra_test", $env)."\nDB_ADMIN_APP_PASSWORD=ci_admin_app_pw\nDB_WORKER_PASSWORD=ci_worker_pw\n");
+            file_put_contents(".env.testing", preg_replace("/^DB_DATABASE=.*/m", "DB_DATABASE=clintra_test", $env)."\nDB_ADMIN_APP_PASSWORD=ci_admin_app_pw\n");
           '
 
       - name: Run migrations (dev database)
@@ -299,8 +300,9 @@ jobs:
             $env = preg_replace("/^DB_OWNER_PASSWORD=.*/m", "DB_OWNER_PASSWORD=ci_owner_pw", $env);
             $env = preg_replace("/^DB_FIXTURES_USERNAME=.*/m", "DB_FIXTURES_USERNAME=clintra_fixtures", $env);
             $env = preg_replace("/^DB_FIXTURES_PASSWORD=.*/m", "DB_FIXTURES_PASSWORD=ci_fixtures_pw", $env);
+            $env = preg_replace("/^DB_WORKER_PASSWORD=.*/m", "DB_WORKER_PASSWORD=ci_worker_pw", $env);
             file_put_contents(".env", $env);
-            file_put_contents(".env.testing", preg_replace("/^DB_DATABASE=.*/m", "DB_DATABASE=clintra_test", $env)."\nDB_ADMIN_APP_PASSWORD=ci_admin_app_pw\nDB_WORKER_PASSWORD=ci_worker_pw\n");
+            file_put_contents(".env.testing", preg_replace("/^DB_DATABASE=.*/m", "DB_DATABASE=clintra_test", $env)."\nDB_ADMIN_APP_PASSWORD=ci_admin_app_pw\n");
           '
 
       - name: Migrate the panel test database

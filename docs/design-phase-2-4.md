@@ -24,9 +24,10 @@ scope, `FakeTransport`, and the existing safety nets (`StructuralRlsTest`,
 
 **Clinical content.** `web/src/domain/clinicalAccess.ts` stays the one
 reading rule. In an identity-enforced organization the server refuses a
-clinical write from anyone who is not a practitioner of that visit; every
-new clinical table and column gets that check in `SyncOpApplier`. A
-support session never receives clinical rows, columns, files or assistant
+clinical write from anyone who is not a practitioner (the visit's, for a
+visit's rows; any practitioner who can see the patient, for the clinical
+profile); every new clinical table and column gets that check in
+`SyncOpApplier` and a test. A support session never receives clinical rows, columns, files or assistant
 output.
 
 **Audit** names the patient and the action, never clinical text.
@@ -37,7 +38,9 @@ output.
 **Screens** reuse `web/src/components/ui` and the existing tokens; a new
 colour token only when a pair fails AA. Buttons in a row or grid are at
 least 44 px tall. Every page works at 360 px with no sideways scroll except
-the tooth chart, which scrolls inside itself. Every new page and sheet is
+the tooth chart, which scrolls inside itself. Every icon-only or
+colour-only state also has text for a screen reader. Every new page and
+sheet is
 in `web/e2e/layout-guard.spec.ts` and the contrast list of
 `web/src/designTokens.test.ts`.
 
@@ -79,8 +82,9 @@ again.
 
 The page "المتابعات" (after "المرضى", every role) lists four groups with
 counts: overdue, due this week, stalled care plans (with tiles; the value
-tile needs `reports.view`), and patients not seen for more than 180 days
-with nothing booked or open. Rows send a reminder (the new editable
+tile needs `reports.view`), and patients not archived whose last completed
+visit is more than 180 days ago, with nothing booked, no open follow-up and
+no plan under way. Rows send a reminder (the new editable
 template `followup_due`, "متابعة متأخرة"), book, or close the follow-up
 with a reason. "مقترح النهارده" suggests the reminder for follow-ups due
 within 2 days or up to 14 days late, not booked and not already reminded
@@ -91,7 +95,8 @@ for that due date.
 The weekly report is the first tab of "التقارير". A week runs Saturday to
 Friday in Cairo, and the page opens on the last finished one. Its rows: the
 no-show rate (`dashboardModel.noShowRate`, with the counts beside it, and
-only the counts when fewer than 5 visits were due), completed visits,
+only the counts when fewer than 5 visits were completed or missed),
+completed visits,
 cancellations, new patients (first completed visit ever in that week), the
 amount collected (counted as the dashboard counts it), the median wait
 (`started_at − arrived_at`) and the median consultation. The difference
@@ -122,8 +127,8 @@ has any (any doctor of the clinic, not this visit's) into this visit's, in
 one transaction, skipping a drug already there by normalised name.
 
 Saved prescriptions (`prescription_templates`, synced) belong to one
-practitioner, hold at most 20 drugs, and are validated and owner-checked on
-the server. A drug has *run out* when its printed day plus its days is
+practitioner, hold at most 20 drugs, and are validated on the server, which
+lets only that practitioner create or edit them. A drug has *run out* when its printed day plus its days is
 before today, it is not ongoing, and no later prescription of the patient
 names it again (used by P8).
 
@@ -181,8 +186,8 @@ checks data against it.
 The system forms are dental (FDI numbering, the patient's right on the
 left, findings per tooth and surface, a new visit starting from the
 patient's latest chart) and physiotherapy (pain, range of motion and muscle
-power, compared with earlier sessions). Both need a doctor of that
-specialty to check them before a clinic uses them.
+power, compared with earlier sessions). Neither has been checked by a doctor
+of its specialty yet; the hand-off says so.
 
 The owner chooses which form a doctor uses, and builds a clinic's own forms
 online (settings → forms): publishing writes the template and a new

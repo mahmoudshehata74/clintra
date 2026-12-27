@@ -42,10 +42,18 @@ class Preflight extends Command
                 'SELECT NOT EXISTS (SELECT 1 FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.member WHERE r.rolname = ?) AS ok', [$name],
             )->ok);
         }
-        // The worker logs in with its own secret and inherits nothing: it
-        // holds EXECUTE on the job functions, granted to it by name.
+        // The worker logs in with its own secret, inherits nothing and lends
+        // nothing: it holds EXECUTE on the job functions, granted to it by
+        // name, and its bind parameters never reach the log.
         $this->check('clintra_worker NOINHERIT', fn (): bool => DB::connection('pgsql')->selectOne(
             "SELECT NOT rolinherit AS ok FROM pg_roles WHERE rolname = 'clintra_worker'"
+        )?->ok === true);
+        $this->check('clintra_worker granted to no role', fn (): bool => DB::connection('pgsql')->selectOne(
+            "SELECT NOT EXISTS (SELECT 1 FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.roleid WHERE r.rolname = 'clintra_worker') AS ok"
+        )->ok);
+        $this->check('clintra_worker logs no parameters', fn (): bool => DB::connection('pgsql')->selectOne(
+            "SELECT coalesce(rolconfig @> ARRAY['log_parameter_max_length=0', 'log_parameter_max_length_on_error=0'], false) AS ok
+             FROM pg_roles WHERE rolname = 'clintra_worker'"
         )?->ok === true);
         foreach (['clintra_rls', 'clintra_provision', 'clintra_mint', 'clintra_register', 'clintra_staff', 'clintra_auth',
             'clintra_jobs', 'clintra_forms', 'clintra_admin_features'] as $role) {
