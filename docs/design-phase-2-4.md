@@ -99,12 +99,23 @@ Decisions taken while building it:
   days before it). A reminder for a date the doctor has since moved does not
   count.
 - "Later visit" means a later day than the visit that asked for the
-  follow-up, with the same practitioner.
+  follow-up, with the same practitioner. "No open follow-up" (lapsed) means
+  none still waiting: one the patient came back for stays `open` but no
+  longer counts.
+- A follow-up stands while its visit still names its patient and holds its
+  slot. A visit row freed and reused for another booking keeps its id, so the
+  visit's chips, the page and the suggestions ignore a follow-up that no
+  longer stands; the server checks patient, doctor and branch on create
+  only, so the earlier follow-up stays closable.
+- A follow-up the front desk closed shows its reason in the visit
+  ("اتقفلت: المريض رفض"), with no chip pressed. The doctor's name on a row
+  appears only when the clinic has more than one doctor.
 - The page's "احجز" opens the day screen's booking sheet with the patient
   chosen and the service chosen as usual (`BookingPrefill` without a session);
   a stalled plan's "احجز الجلسة" books its next session as the plan sheet does.
 - A stalled plan's "ابعت تذكير" sends `followup_due` on the plan's last booked
-  visit, its date the next session's; a lapsed patient's row offers
+  visit, its date the next session's, and is not offered while the next
+  session has no day; a lapsed patient's row offers
   "ابعت رسالة" (a custom message on the last visit) and "احجز", since there is
   no follow-up to close.
 - Row buttons and the visit's chips are 44 px tall (`.sm.plain` is the new

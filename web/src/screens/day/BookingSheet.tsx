@@ -396,12 +396,13 @@ export default function BookingSheet({
               <Button
                 variant="secondary"
                 size="sm"
+                className="min-h-11"
                 disabled={visitDate <= prefill.earliestDate}
                 onClick={() => prefill.onVisitDateChange(addDaysToClinicDay(visitDate, -1))}
               >
                 {dayScreenStrings.bookingPrefillPrevDay}
               </Button>
-              <Button variant="secondary" size="sm" onClick={() => prefill.onVisitDateChange(addDaysToClinicDay(visitDate, 1))}>
+              <Button variant="secondary" size="sm" className="min-h-11" onClick={() => prefill.onVisitDateChange(addDaysToClinicDay(visitDate, 1))}>
                 {dayScreenStrings.bookingPrefillNextDay}
               </Button>
             </span>

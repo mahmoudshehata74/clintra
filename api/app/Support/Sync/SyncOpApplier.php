@@ -1266,7 +1266,7 @@ class SyncOpApplier
         $visitId = $row['visit_id'] ?? null;
         $visit = is_string($visitId) && Str::isUuid($visitId) ? DB::table('visits')->where('id', $visitId)->first() : null;
 
-        if ($visit === null || ! $this->isFollowUpRow($row, $visit)) {
+        if ($visit === null || ! $this->isFollowUpRow($row, $visit, $stored === null)) {
             return $this->rejected($op, 'follow_up_invalid');
         }
 
@@ -1304,9 +1304,16 @@ class SyncOpApplier
     }
 
     /** @param  array<string, mixed>  $row */
-    private function isFollowUpRow(array $row, object $visit): bool
+    /**
+     * $isCreate: the patient, practitioner and branch are compared with the
+     * visit's on a create only. They are fixed afterwards (column_not_writable),
+     * while a freed visit row can be reused for another patient's booking
+     * (visits.patient_id stays writable), so comparing them again would
+     * refuse every later close of the original patient's follow-up.
+     */
+    private function isFollowUpRow(array $row, object $visit, bool $isCreate): bool
     {
-        foreach (['patient_id', 'practitioner_id', 'location_id'] as $column) {
+        foreach ($isCreate ? ['patient_id', 'practitioner_id', 'location_id'] : [] as $column) {
             if (! is_string($row[$column] ?? null) || strtolower($row[$column]) !== strtolower($visit->{$column} ?? '')) {
                 return false;
             }
@@ -1317,7 +1324,9 @@ class SyncOpApplier
             (int) substr($due, 5, 2), (int) substr($due, 8, 2), (int) substr($due, 0, 4))) {
             return false;
         }
-        $daysAfterVisit = Carbon::parse($visit->visit_date)->diffInDays(Carbon::parse($due), false);
+        // Calendar days in UTC: a Cairo day that starts at 01:00 (the spring-forward day) is still a whole day.
+        $daysAfterVisit = (int) round(Carbon::createFromFormat('!Y-m-d', (string) $visit->visit_date, 'UTC')
+            ->diffInDays(Carbon::createFromFormat('!Y-m-d', $due, 'UTC'), false));
         if ($daysAfterVisit < 1 || $daysAfterVisit > 730) {
             return false;
         }

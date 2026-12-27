@@ -138,6 +138,15 @@ describe("setVisitFollowUp", () => {
   it("refuses a visit that does not exist", async () => {
     await writesNothing(() => setVisitFollowUp(db, "no-such-visit", { kind: "none" }), FollowUpError.VisitNotFound);
   });
+
+  it("refuses a visit row reused for another patient after a follow-up was set on it, and leaves that follow-up alone", async () => {
+    const visit = await makeVisit();
+    const earlier = await setVisitFollowUp(db, visit.id, { kind: "due", dueDate: "2027-01-10" });
+    // The slot was freed and booked again for someone else, keeping the visit's id (db/visitBooking.ts).
+    await db.visits.update(visit.id, { patient_id: "patient-2" });
+    await writesNothing(() => setVisitFollowUp(db, visit.id, { kind: "due", dueDate: "2027-01-03" }), FollowUpError.OtherPatient);
+    expect(await db.follow_ups.get(earlier.id)).toEqual(earlier);
+  });
 });
 
 describe("closeFollowUp", () => {

@@ -356,3 +356,99 @@ test('followup_due is a message template key and an editable one', function () {
             'created_at' => now()->toIso8601String()],
     ])->assertOk()->assertJson(['results' => [['status' => 'accepted'], ['status' => 'accepted']]]);
 });
+
+// --- A reused visit row, the bootstrap, and the rest of the enforced paths -------
+
+test('a follow-up stays closable after its visit was cancelled and the row reused for another patient', function () {
+    $fixture = followUpFixture();
+    $token = $fixture['credential']['token'];
+    $row = followUpRow($fixture);
+    pushOps($token, [followUpOp($row)])->assertOk()->assertJsonPath('results.0.status', 'accepted');
+
+    // The slot is freed and booked again for someone else, keeping the visit's id (db/visitBooking.ts).
+    $other = $this->makePatient($fixture['credential']['orgId'], 'عمر جمال');
+    $this->fx()->table('visits')->where('id', $fixture['visitId'])->update(['patient_id' => $other, 'status' => 'booked']);
+
+    pushOps($token, [followUpOp(closedFollowUp($row, $fixture['credential']['membershipId'], 'refused'), 'update', 1)])->assertOk()
+        ->assertJsonPath('results.0.status', 'accepted');
+    expect(storedFollowUp($row['id']))->toMatchArray(['status' => 'closed', 'patient_id' => $fixture['patientId']]);
+});
+
+test('the bootstrap sends the window\'s follow-ups and the recently due open ones, never another clinic\'s', function () {
+    $fixture = followUpFixture(['visit_date' => now()->toDateString(), 'status' => 'completed']);
+    $credential = $fixture['credential'];
+    $orgId = $credential['orgId'];
+    $old = fn (int $days) => $this->makeVisit($orgId, $credential['locationId'], $fixture['practitionerId'], $fixture['patientId'],
+        $credential['membershipId'], ['status' => 'completed', 'visit_date' => now()->subDays($days)->toDateString(), 'position' => 100 + $days]);
+    $insert = function (string $visitId, int $daysAgo, array $overrides) use ($fixture) {
+        $this->fx()->table('follow_ups')->insert(array_merge(
+            followUpRow($fixture, ['visit_id' => $visitId, 'due_date' => now()->subDays($daysAgo)->addDays(14)->toDateString()]),
+            ['rev' => 1], $overrides,
+        ));
+    };
+    $inWindow = followUpRow($fixture, ['due_date' => now()->addDays(14)->toDateString()]);
+    $this->fx()->table('follow_ups')->insert($inWindow + ['rev' => 1]);
+    $openOldId = (string) Str::uuid();
+    $insert($old(150), 150, ['id' => $openOldId]);
+    $closedOldId = (string) Str::uuid();
+    $insert($old(120), 120, ['id' => $closedOldId, 'status' => 'closed', 'closed_reason' => 'refused',
+        'closed_by' => $credential['membershipId'], 'closed_at' => now()->toIso8601String()]);
+    $tooOldId = (string) Str::uuid();
+    $insert($old(400), 400, ['id' => $tooOldId]);
+    $foreign = followUpFixture(['visit_date' => now()->toDateString()]);
+    $foreignRow = followUpRow($foreign, ['due_date' => now()->addDays(7)->toDateString()]);
+    $this->fx()->table('follow_ups')->insert($foreignRow + ['rev' => 1]);
+
+    $sent = collect(drainBootstrap($credential['token']))->where('entity', 'follow_ups')->pluck('entity_id')->all();
+    expect($sent)->toContain($inWindow['id'], $openOldId);
+    expect($sent)->not->toContain($closedOldId)->not->toContain($tooOldId)->not->toContain($foreignRow['id']);
+    bootstrapPull($credential['token'], '12:')->assertOk();
+    bootstrapPull($credential['token'], '13:')->assertStatus(422);
+});
+
+test('in an enforced clinic another doctor, an owner with no practitioner, and the front desk reopening are refused', function () {
+    $org = IdentityHarness::org(enforced: true);
+    $specialty = $this->makeSpecialtyTemplate(null);
+    $practitioner = $this->makePractitioner($org['orgId'], $specialty);
+    $otherPractitioner = $this->makePractitioner($org['orgId'], $specialty, 'دكتور تاني');
+    $patient = $this->makePatient($org['orgId']);
+    $visit = $this->makeVisit($org['orgId'], $org['locationId'], $practitioner, $patient, $org['ownerId'],
+        ['status' => 'in_room', 'visit_date' => '2026-12-20']);
+    $doctor = IdentityHarness::member($org, 'practitioner', [], overrides: ['practitioner_id' => $practitioner]);
+    $otherDoctor = IdentityHarness::member($org, 'practitioner', [], overrides: ['practitioner_id' => $otherPractitioner]);
+    $desk = IdentityHarness::member($org, 'assistant', []);
+    $credentials = [];
+    foreach ([$doctor, $otherDoctor, $desk, $org['ownerId']] as $member) {
+        $credentials[$member] = IdentityHarness::credential($org, $member);
+    }
+    $send = function (string $membership, array $row, string $action, ?int $rev = null) use ($org, $credentials) {
+        $op = ['op_id' => (string) Str::uuid(), 'entity' => 'follow_ups', 'entity_id' => $row['id'], 'action' => $action,
+            'payload' => $row, 'created_at' => now()->toIso8601String()];
+        if ($rev !== null) {
+            $op['base_rev'] = $rev;
+        }
+
+        return IdentityHarness::send($org, 'POST', '/api/sync/push',
+            ['ops' => [IdentityHarness::signOp($org, $op, $credentials[$membership])]])->assertOk();
+    };
+    $row = [
+        'id' => (string) Str::uuid(), 'org_id' => $org['orgId'], 'location_id' => $org['locationId'], 'patient_id' => $patient,
+        'practitioner_id' => $practitioner, 'visit_id' => $visit, 'due_date' => '2027-01-03', 'status' => 'open',
+        'closed_reason' => null, 'closed_by' => null, 'closed_at' => null, 'created_at' => '2026-12-20T10:00:00+02:00',
+    ];
+
+    $send($otherDoctor, $row + ['created_by' => $otherDoctor], 'create')->assertJsonPath('results.0.reason', 'permission_denied');
+    $send($org['ownerId'], $row + ['created_by' => $org['ownerId']], 'create')->assertJsonPath('results.0.reason', 'permission_denied');
+    expect(storedFollowUp($row['id']))->toBeNull();
+
+    $closed = closedFollowUp($row + ['created_by' => $doctor], $doctor, 'not_needed');
+    $send($doctor, $closed, 'create')->assertJsonPath('results.0.status', 'accepted');
+    $reopened = array_merge($closed, ['status' => 'open', 'closed_reason' => null, 'closed_by' => null, 'closed_at' => null]);
+    $send($desk, $reopened, 'update', 1)->assertJsonPath('results.0.reason', 'permission_denied');
+    $send($otherDoctor, array_merge($closed, ['due_date' => '2027-01-10']), 'update', 1)->assertJsonPath('results.0.reason', 'permission_denied');
+
+    $send($doctor, $reopened, 'update', 1)->assertJsonPath('results.0.status', 'accepted');
+    // A close must name the person who proves it.
+    $send($desk, closedFollowUp($reopened, $doctor, 'refused'), 'update', 2)->assertJsonPath('results.0.reason', 'actor_mismatch');
+    expect(storedFollowUp($row['id']))->toMatchArray(['status' => 'open', 'rev' => 2]);
+});

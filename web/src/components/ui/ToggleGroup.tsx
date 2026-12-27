@@ -16,6 +16,8 @@ export interface ToggleGroupProps<T extends string> {
   onChange: (value: T) => void;
   options: readonly ToggleGroupOption<T>[];
   className?: string;
+  /** Added to every chip, e.g. a 44px minimum height where the row is a touch target. */
+  chipClassName?: string;
 }
 
 // Prototype sources (docs/reference/clintra-prototype.html): `.svc-row`,
@@ -44,6 +46,7 @@ export default function ToggleGroup<T extends string>({
   onChange,
   options,
   className,
+  chipClassName,
 }: ToggleGroupProps<T>) {
   const classes = [GROUP_LAYOUT[variant], className ?? ""].filter(Boolean).join(" ");
 
@@ -55,6 +58,7 @@ export default function ToggleGroup<T extends string>({
           variant={variant}
           pressed={option.value === value}
           counter={option.counter}
+          className={chipClassName}
           onClick={() => onChange(option.value)}
         >
           {option.label}

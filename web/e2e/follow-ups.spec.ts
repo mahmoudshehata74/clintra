@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { followUpsStrings as FU } from "../src/screens/followUps/strings";
-import { addDaysToClinicDay, todayInCairo } from "../src/domain/time";
+import { addDaysToClinicDay, formatCairoDisplayDate, todayInCairo } from "../src/domain/time";
 import { formatSlashDayMonth } from "../src/domain/slashDate";
+import { withDoctorPrefix } from "../src/screens/day/doctorName";
 import {
   ASSISTANT_NAME,
   closeSheet,
@@ -117,7 +118,7 @@ test("the follow-ups page lists each group with its count and the doctor and rem
   // Overdue, oldest first: سلوى (20 days) then محمود (16 days, no phone).
   await expect(list(page).getByRole("listitem")).toHaveCount(2);
   await expect(list(page).getByRole("listitem").first()).toContainText(DEMO.overdue[0]);
-  await expect(row(page, DEMO.overdue[0])).toContainText(`${FU.dueWas} من 20 يوم · ${FU.doctorPrefix} أحمد المصري`);
+  await expect(row(page, DEMO.overdue[0])).toContainText(`${FU.dueWas} من 20 يوم · ${withDoctorPrefix("أحمد المصري")}`);
   await expect(row(page, DEMO.overdue[1])).toContainText(FU.noPhone);
   await expect(row(page, DEMO.overdue[1]).getByRole("button", { name: FU.sendReminder })).toHaveCount(0);
 
@@ -145,9 +146,7 @@ test("the owner sees the stalled plans' value; a reminder opens WhatsApp with th
   await row(page, DEMO.overdue[0]).getByRole("button", { name: FU.sendReminder, exact: true }).click();
   const sheet = sendSheet(page);
   const due = addDaysToClinicDay(todayInCairo(), -20);
-  const [day, month] = due.split("-").slice(1).reverse().map(Number);
-  await expect(sheet.getByLabel(MSG.sendBodyLabel, { exact: true })).toHaveValue(new RegExp(`كان .*${day}`));
-  expect(month).toBeGreaterThan(0);
+  expect(await sheet.getByLabel(MSG.sendBodyLabel, { exact: true }).inputValue()).toContain(`كان ${formatCairoDisplayDate(due)}`);
   await sheet.getByRole("button", { name: MSG.openWhatsApp, exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(row(page, DEMO.overdue[0])).toContainText(`${FU.remindedHer} النهارده`);
@@ -186,6 +185,33 @@ test("closing asks why and the row leaves; booking from a row takes it off the l
   await openFollowUps(page);
   await expect(tab(page, FU.tabOverdue)).toHaveText(`${FU.tabOverdue}0`);
   const closed = (await readStore<StoredFollowUp>(page, "follow_ups")).find((followUp) => followUp.closed_reason === "unreachable");
+  expect(closed?.status).toBe("closed");
+});
+
+test("a row closed offline leaves the list at once, and its close is pushed once", async ({ page }) => {
+  await gotoRealDay(page);
+  await syncSettled(page);
+  await openFollowUps(page);
+  const followUpOps = async () =>
+    (await readStore<{ entity: string; synced_at: string | null }>(page, "sync_ops")).filter((op) => op.entity === "follow_ups");
+  const before = (await followUpOps()).length;
+  await page.context().setOffline(true);
+  await row(page, DEMO.overdue[0]).getByRole("button", { name: FU.close, exact: true }).click();
+  await page.getByRole("group", { name: FU.closeQuestion, exact: true }).getByRole("button", { name: FU.closeRefused, exact: true }).click();
+  await expect(row(page, DEMO.overdue[0])).toHaveCount(0);
+  await expect(tab(page, FU.tabOverdue)).toHaveText(`${FU.tabOverdue}1`);
+
+  // The demo's transport is in the page, so the close is queued once and pushed once.
+  await page.context().setOffline(false);
+  await syncSettled(page);
+  const pushed = await followUpOps();
+  expect(pushed).toHaveLength(before + 1);
+  expect(pushed.every((op) => op.synced_at !== null)).toBe(true);
+  await reloadAs(page, DESK);
+  await openFollowUps(page);
+  await expect(tab(page, FU.tabOverdue)).toHaveText(`${FU.tabOverdue}1`);
+  await expect(row(page, DEMO.overdue[0])).toHaveCount(0);
+  const closed = (await readStore<StoredFollowUp>(page, "follow_ups")).find((followUp) => followUp.closed_reason === "refused");
   expect(closed?.status).toBe("closed");
 });
 

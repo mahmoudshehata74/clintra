@@ -65,8 +65,9 @@ class SyncBootstrapPuller
      * visit_form_revisions are windowed through their visit's date, like
      * prescriptions, so a fresh device shows "تم التعديل" and the history of
      * a corrected visit in the window. follow_ups come when their visit is in
-     * the window or they are still open, so an overdue follow-up of an older
-     * visit reaches a fresh device too, as an active care plan does. Each
+     * the window or they are still open and due within the last 180 days, so
+     * an overdue follow-up of an older visit reaches a fresh device too, as an
+     * active care plan does. Each
      * stage was appended after the existing ones, so a cursor minted before it
      * existed keeps its meaning.
      */
@@ -95,6 +96,9 @@ class SyncBootstrapPuller
     private const STAGE_VISIT_FORM_REVISIONS = 11;
 
     private const STAGE_FOLLOW_UPS = 12;
+
+    /** Open follow-ups due at most this many days ago come with the bootstrap. */
+    private const OPEN_FOLLOW_UP_DAYS = 180;
 
     private const STAGE_DONE = 13;
 
@@ -234,10 +238,14 @@ class SyncBootstrapPuller
                 ->orderBy('id')
                 ->limit(self::PAGE_SIZE + 1)
                 ->get(),
-            // A visit's follow-up: windowed through its visit's date, and every open one.
+            // A visit's follow-up: windowed through its visit's date, and every
+            // open one due from 180 days ago on, so a long-overdue follow-up of an
+            // older visit reaches a fresh device too (its visit and patient arrive
+            // with the backfill).
             self::STAGE_FOLLOW_UPS => DB::table('follow_ups')
                 ->where(function ($q) use ($from, $to) {
-                    $q->where('status', 'open')
+                    $q->where(fn ($open) => $open->where('status', 'open')
+                        ->where('due_date', '>=', now()->subDays(self::OPEN_FOLLOW_UP_DAYS)->toDateString()))
                         ->orWhereIn('visit_id', function ($visits) use ($from, $to) {
                             $visits->select('id')->from('visits')->whereBetween('visit_date', [$from, $to]);
                         });

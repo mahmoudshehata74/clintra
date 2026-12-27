@@ -3,6 +3,7 @@ import { FollowUpStatus, InvoiceStatus } from "../../db/types";
 import {
   dueDayPhrase,
   followUpProgress,
+  followUpStands,
   isInReminderWindow,
   isRemindedForDue,
 } from "../../domain/followUps";
@@ -195,6 +196,7 @@ export function suggestedMessages(sources: SuggestionSources): SuggestedMessage[
     if (
       followUp.status !== FollowUpStatus.Open ||
       origin === undefined ||
+      !followUpStands(followUp, origin) ||
       !visible(origin) ||
       !isInReminderWindow(followUp.due_date, today) ||
       isRemindedForDue(sources.messages, followUp.visit_id, followUp.due_date) ||

@@ -6,6 +6,7 @@ import {
   FollowUpChoice,
   followUpChoiceOf,
   followUpProgress,
+  followUpStands,
   isClinicDay,
   isInReminderWindow,
   isRemindedForDue,
@@ -88,13 +89,13 @@ describe("followUpChoiceOf", () => {
     expect(followUpChoiceOf(open("2027-01-05"), "2026-12-27")).toBe(FollowUpChoice.Date);
   });
 
-  it("presses من غير متابعة only for one closed as not needed; the front desk's close keeps its date chip", () => {
+  it("presses من غير متابعة for one closed as not needed, and nothing for one the front desk closed", () => {
     expect(
       followUpChoiceOf({ status: FollowUpStatus.Closed, closed_reason: FollowUpCloseReason.NotNeeded, due_date: "2027-01-03" }, "2026-12-27"),
     ).toBe(FollowUpChoice.None);
     expect(
       followUpChoiceOf({ status: FollowUpStatus.Closed, closed_reason: FollowUpCloseReason.Refused, due_date: "2027-01-03" }, "2026-12-27"),
-    ).toBe(FollowUpChoice.Week);
+    ).toBeNull();
   });
 });
 
@@ -127,6 +128,19 @@ describe("followUpProgress", () => {
         visit("before", "2026-11-20", VisitStatus.Completed),
       ]).kind,
     ).toBe("waiting");
+  });
+});
+
+describe("followUpStands", () => {
+  const followUp = { patient_id: "patient-1" };
+
+  it("stands while its visit is still that patient's and holds its slot", () => {
+    expect(followUpStands(followUp, visit("v", "2026-12-01", VisitStatus.Completed))).toBe(true);
+    expect(followUpStands(followUp, visit("v", "2026-12-01", VisitStatus.InRoom))).toBe(true);
+    for (const status of [VisitStatus.Cancelled, VisitStatus.NoShow, VisitStatus.Rescheduled]) {
+      expect(followUpStands(followUp, visit("v", "2026-12-01", status))).toBe(false);
+    }
+    expect(followUpStands(followUp, visit("v", "2026-12-01", VisitStatus.Booked, { patient_id: "patient-2" }))).toBe(false);
   });
 });
 

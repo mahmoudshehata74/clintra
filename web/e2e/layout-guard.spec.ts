@@ -12,12 +12,14 @@ import {
   fillNewPlan,
   gotoRealDay,
   gotoSeededDay,
+  karimInRoom,
   karimWorkspaceOnPlanDay,
   lockOverlay,
   login,
   MSG,
   openAuditLog,
   openMessagesPage,
+  openVisitSheet,
   OWNER_NAME,
   OWNER_PIN,
   PATIENTS,
@@ -38,6 +40,7 @@ import {
   sidebar,
   SIDEBAR,
   syncSettled,
+  VISIT,
   ASSISTANT_NAME,
 } from "./support";
 
@@ -264,6 +267,23 @@ test("follow-ups page: every tab", async ({ page }) => {
     .getByRole("button", { name: FU.close, exact: true }).click();
   await expect(page.getByRole("group", { name: FU.closeQuestion, exact: true })).toBeVisible();
   await guard(page, "follow-ups page, closing a row");
+  await page.getByRole("group", { name: FU.closeQuestion, exact: true }).getByRole("button", { name: FU.closeBack, exact: true }).click();
+
+  // The booking sheet a row opens, with the patient chosen.
+  await page.getByRole("list", { name: FU.tabOverdue, exact: true }).getByRole("listitem").first()
+    .getByRole("button", { name: FU.book, exact: true }).click();
+  const booking = page.getByRole("dialog").last();
+  await expect(booking).toBeVisible();
+  await guard(page, "follow-ups page, booking a patient");
+});
+
+test("visit sheet: the follow-up's other-date form", async ({ page }) => {
+  await karimInRoom(page);
+  const workspace = await openVisitSheet(page);
+  const section = workspace.getByRole("region", { name: VISIT.followUpHeading, exact: true });
+  await section.getByRole("button", { name: VISIT.followUpOtherDate, exact: true }).click();
+  await expect(section.getByLabel(VISIT.followUpDateLabel, { exact: true })).toBeVisible();
+  await guard(page, "visit sheet, follow-up date form");
 });
 
 test("care plan sheet", async ({ page }) => {

@@ -22,7 +22,6 @@ export const followUpsStrings = {
   // "المتابعة كانت <b>من 12 يوم</b>" / "المتابعة <b>بكرة</b>".
   dueWas: "المتابعة كانت",
   dueIs: "المتابعة",
-  doctorPrefix: "د.",
   noPhone: "مفيش رقم",
   // "اتبعتله تذكير من يومين" / "اتبعتلها تذكير النهارده".
   remindedHim: "اتبعتله تذكير",
@@ -51,5 +50,4 @@ export const followUpsStrings = {
   closeBack: "رجوع",
   closeFailed: "المتابعة ماتقفلتش، جرّب تاني",
   showMore: "اعرض أكتر",
-  bookNoSchedule: "الدكتور ده مالوش مواعيد شغل في الفرع ده",
 } as const;

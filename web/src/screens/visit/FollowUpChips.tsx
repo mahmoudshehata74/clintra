@@ -35,7 +35,10 @@ const PRESET_LABELS: Record<(typeof PRESETS)[number], string> = {
 
 function errorLine(error: unknown): string {
   const code = error instanceof Error ? error.message : "";
-  return code === FollowUpError.InvalidDate ? T.followUpInvalidDate : T.followUpFailed;
+  if (code === FollowUpError.InvalidDate) {
+    return T.followUpInvalidDate;
+  }
+  return code === FollowUpError.OtherPatient ? T.followUpTakenByEarlier : T.followUpFailed;
 }
 
 /**
@@ -48,7 +51,10 @@ function errorLine(error: unknown): string {
  * choice is one write through mutate().
  */
 export default function FollowUpChips({ visit, actingPractitionerId }: FollowUpChipsProps) {
-  const followUp = useLiveQuery(() => db.follow_ups.where("visit_id").equals(visit.id).first(), [visit.id]);
+  const stored = useLiveQuery(() => db.follow_ups.where("visit_id").equals(visit.id).first(), [visit.id]);
+  // A freed visit row reused for another patient keeps the earlier patient's follow-up: not this visit's.
+  const followUp = stored && stored.patient_id === visit.patient_id ? stored : undefined;
+  const takenByEarlier = stored !== undefined && followUp === undefined;
   const [otherDate, setOtherDate] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -58,6 +64,11 @@ export default function FollowUpChips({ visit, actingPractitionerId }: FollowUpC
     (visit.status === VisitStatus.InRoom || visit.status === VisitStatus.Completed);
   const chosen = followUpChoiceOf(followUp, visit.visit_date);
 
+  const closedLine =
+    followUp?.status === FollowUpStatus.Closed && followUp.closed_reason !== FollowUpCloseReason.NotNeeded
+      ? `${T.followUpClosedPrefix} ${followUp.closed_reason === FollowUpCloseReason.Refused ? T.followUpClosedRefused : T.followUpClosedUnreachable}`
+      : null;
+
   if (!canSet) {
     if (!followUp) {
       return null;
@@ -65,11 +76,19 @@ export default function FollowUpChips({ visit, actingPractitionerId }: FollowUpC
     return (
       <p className="border-t border-dashed border-rule pt-3.5 text-[12.5px] text-muted">
         {T.followUpHeading}:{" "}
-        {followUp.status === FollowUpStatus.Closed && followUp.closed_reason === FollowUpCloseReason.NotNeeded ? (
+        {closedLine ?? (followUp.status === FollowUpStatus.Closed ? (
           T.followUpNone
         ) : (
           <SlashDate className="font-semibold text-text">{formatSlashDayMonth(followUp.due_date)}</SlashDate>
-        )}
+        ))}
+      </p>
+    );
+  }
+
+  if (takenByEarlier) {
+    return (
+      <p className="border-t border-dashed border-rule pt-3.5 text-[12.5px] text-muted">
+        {T.followUpHeading}: {T.followUpTakenByEarlier}
       </p>
     );
   }
@@ -124,6 +143,7 @@ export default function FollowUpChips({ visit, actingPractitionerId }: FollowUpC
         onChange={choose}
         options={[...PRESETS, FollowUpChoice.Date, FollowUpChoice.None].map((choice) => ({ value: choice, label: label(choice) }))}
       />
+      {closedLine && <p className="text-[12.5px] font-semibold text-muted">{closedLine}</p>}
       {otherDate !== null && (
         <form
           className="mt-1.5 flex flex-wrap items-end gap-2"
@@ -141,7 +161,7 @@ export default function FollowUpChips({ visit, actingPractitionerId }: FollowUpC
             <TextInput
               variant="mono"
               dir="ltr"
-              inputMode="numeric"
+              inputMode="text"
               placeholder={T.followUpDatePlaceholder}
               value={otherDate}
               onChange={(event) => setOtherDate(event.target.value)}

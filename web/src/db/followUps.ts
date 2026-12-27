@@ -16,6 +16,8 @@ export const FollowUpError = {
   /** The due date is not after the visit's day, more than 730 days after it, or not a date. */
   InvalidDate: "follow_up_invalid_date",
   NotFound: "follow_up_not_found",
+  /** The visit's row was freed and reused for another patient's booking after a follow-up was set on it. */
+  OtherPatient: "follow_up_other_patient",
   AlreadyClosed: "follow_up_already_closed",
 } as const;
 
@@ -53,6 +55,9 @@ export async function setVisitFollowUp(db: ClintraDatabase, visitId: string, tar
     }
 
     const before = await db.follow_ups.where("visit_id").equals(visitId).first();
+    if (before && before.patient_id !== visit.patient_id) {
+      throw new Error(FollowUpError.OtherPatient);
+    }
     const now = new Date().toISOString();
     const state: Pick<FollowUp, "due_date" | "status" | "closed_reason" | "closed_by" | "closed_at"> =
       target.kind === "due"

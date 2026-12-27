@@ -83,6 +83,11 @@ export const visitWorkspaceStrings = {
   followUpCancel: "إلغاء",
   followUpInvalidDate: "التاريخ لازم يكون بعد يوم الزيارة، وفي خلال سنتين",
   followUpFailed: "المتابعة ما اتحفظتش، جرّب تاني",
+  // A follow-up the front desk closed: "اتقفلت: المريض رفض".
+  followUpClosedPrefix: "اتقفلت:",
+  followUpClosedRefused: "المريض رفض",
+  followUpClosedUnreachable: "مش عارفين نوصله",
+  followUpTakenByEarlier: "الزيارة دي اتسجّل عليها متابعة لمريض تاني قبل ما الميعاد يتحجز من جديد",
 } as const;
 
 // Corrections after completion (docs/design-clinical-corrections.md): the

@@ -18,7 +18,7 @@ import {
   nextSuggestedSession,
   type CarePlanSession,
 } from "../../domain/carePlan";
-import { daysSince, followUpProgress, lastFollowUpReminder } from "../../domain/followUps";
+import { daysSince, followUpProgress, followUpStands, lastFollowUpReminder } from "../../domain/followUps";
 import type { Piastres } from "../../domain/money";
 import { normalizeEgyptianPhone } from "../../domain/phone";
 import { LocationScope, PractitionerScope } from "../../domain/scope";
@@ -151,7 +151,8 @@ function isArchived(patient: Patient): boolean {
  * - week: the same, due today or in the next six days; the soonest first;
  * - stalled: active plans carePlanStalledDays calls stalled; the longest stalled first;
  * - lapsed: patients not archived whose last completed visit is more than 180
- *   days ago, with nothing booked, no open follow-up and no plan under way;
+ *   days ago, with nothing booked, no follow-up still waiting (one they came
+ *   back for does not count) and no plan under way;
  *   the most recent last visit first.
  * Only rows the membership may see count (its organization, branches and
  * doctors); a patient's lapse is judged from the visits it may see.
@@ -166,7 +167,9 @@ export function buildFollowUpsModel(sources: FollowUpsSources): FollowUpsModel {
   for (const visit of visible) {
     visitsByPatient.set(visit.patient_id, [...(visitsByPatient.get(visit.patient_id) ?? []), visit]);
   }
-  const doctorName = (practitionerId: string) => sources.practitionerNames.get(practitionerId) ?? "";
+  // The doctor is named only when the clinic has more than one (screen 20 names one row's doctor, not every row's).
+  const doctorName = (practitionerId: string) =>
+    sources.practitionerNames.size > 1 ? (sources.practitionerNames.get(practitionerId) ?? "") : "";
 
   const overdue: FollowUpRow[] = [];
   const week: FollowUpRow[] = [];
@@ -175,9 +178,15 @@ export function buildFollowUpsModel(sources: FollowUpsSources): FollowUpsModel {
     if (followUp.status !== FollowUpStatus.Open || !inScope(followUp, sources.access)) {
       continue;
     }
-    openFollowUpPatients.add(followUp.patient_id);
     const patient = patientsById.get(followUp.patient_id);
     const origin = visitsById.get(followUp.visit_id);
+    if (origin && !followUpStands(followUp, origin)) {
+      continue;
+    }
+    // Waiting (or its visit not on this device yet): the patient has a follow-up to come to.
+    if (!origin || followUpProgress(followUp, origin.visit_date, visitsByPatient.get(followUp.patient_id) ?? []).kind === "waiting") {
+      openFollowUpPatients.add(followUp.patient_id);
+    }
     if (!patient || !origin) {
       continue;
     }

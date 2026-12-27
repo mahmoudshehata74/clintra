@@ -424,7 +424,7 @@ export default function App() {
         )}
         {isMessagesViewShown && <MessagesScreen membership={viewingMembership} />}
         {isPatientsViewShown && <PatientsScreen />}
-        {isFollowUpsViewShown && <FollowUpsScreen membership={viewingMembership} />}
+        {isFollowUpsViewShown && <FollowUpsScreen membership={viewingMembership} today={dayScreenToday} />}
         {isReportsViewShown && <ReportsScreen membership={viewingMembership} />}
         {isDashboardViewShown && <DashboardScreen orgId={viewingMembership.org_id} today={dayScreenToday} />}
       </AppShell>

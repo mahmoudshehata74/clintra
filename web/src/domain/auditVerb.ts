@@ -362,6 +362,10 @@ export function describeAuditVerb(row: AuditVerbRow): string {
   if (row.entity === "follow_ups" && statusChanged) {
     return afterStatus === FollowUpStatus.Closed ? FOLLOW_UP_CLOSE_VERB : FOLLOW_UP_REOPEN_VERB;
   }
+  // A closed follow-up closed again for another reason ("من غير متابعة" over the front desk's close).
+  if (row.entity === "follow_ups" && afterStatus === FollowUpStatus.Closed && fieldOf(row.before, "closed_reason") !== fieldOf(row.after, "closed_reason")) {
+    return FOLLOW_UP_CLOSE_VERB;
+  }
 
   if (row.entity === "care_plans" && statusChanged) {
     const planVerb = CARE_PLAN_STATUS_VERBS[`${beforeStatus}->${afterStatus}`];

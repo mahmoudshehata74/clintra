@@ -73,15 +73,16 @@ export function presetDueDate(visitDate: ClinicDay, choice: "week" | "two_weeks"
 /**
  * Which chip a stored follow-up shows pressed: none without a row; "من غير
  * متابعة" for one closed as not needed; a preset when its due date is
- * exactly that preset from the visit; otherwise "تاريخ تاني". A follow-up the
- * front desk closed (refused, unreachable) shows its date chip as it was.
+ * exactly that preset from the visit; otherwise "تاريخ تاني". One the front
+ * desk closed (refused, unreachable) shows none: it is closed, and the
+ * visit says why in words.
  */
 export function followUpChoiceOf(followUp: Pick<FollowUp, "status" | "closed_reason" | "due_date"> | undefined, visitDate: ClinicDay): FollowUpChoice | null {
   if (!followUp) {
     return null;
   }
-  if (followUp.status === FollowUpStatus.Closed && followUp.closed_reason === FollowUpCloseReason.NotNeeded) {
-    return FollowUpChoice.None;
+  if (followUp.status === FollowUpStatus.Closed) {
+    return followUp.closed_reason === FollowUpCloseReason.NotNeeded ? FollowUpChoice.None : null;
   }
   for (const preset of [FollowUpChoice.Week, FollowUpChoice.TwoWeeks, FollowUpChoice.Month] as const) {
     if (presetDueDate(visitDate, preset) === followUp.due_date) {
@@ -89,6 +90,16 @@ export function followUpChoiceOf(followUp: Pick<FollowUp, "status" | "closed_rea
     }
   }
   return FollowUpChoice.Date;
+}
+
+/**
+ * Whether a follow-up still belongs to its visit: the visit holds its slot
+ * (not cancelled, missed or moved away) and is still the same patient's. A
+ * freed visit row is reused for the next booking in its slot (db/visitBooking.ts),
+ * so a follow-up of a cancelled visit can end up linked to another patient's.
+ */
+export function followUpStands(followUp: Pick<FollowUp, "patient_id">, origin: Pick<Visit, "patient_id" | "status">): boolean {
+  return origin.patient_id === followUp.patient_id && occupiesSlot(origin.status);
 }
 
 /** Where a follow-up stands against the patient's later visits: never stored. */

@@ -15,6 +15,7 @@ import { daysAgoPhrase, dueDayPhrase, FOLLOW_UP_TEMPLATE_KEY } from "../../domai
 import { formatEgyptianPhoneForDisplay } from "../../domain/phone";
 import { todayInCairo, type ClinicDay } from "../../domain/time";
 import DayTiles from "../day/DayTiles";
+import { withDoctorPrefix } from "../day/doctorName";
 import CarePlanBookingSheet from "../carePlan/CarePlanBookingSheet";
 import CarePlanSheet from "../carePlan/CarePlanSheet";
 import { formatRelativeVisitTime } from "../doctor/doctorDay";
@@ -35,6 +36,8 @@ import { followUpsStrings as T } from "./strings";
 
 interface FollowUpsScreenProps {
   membership: Membership;
+  /** The Cairo day, from the app's ticking day: the lists move at midnight when it changes. */
+  today: ClinicDay;
 }
 
 /** What a row's action opened: one sheet at a time. */
@@ -64,7 +67,7 @@ function patientsBadge(count: number): string {
  * plan's row books its next session or opens the plan. Everything is read
  * from the device (screens/followUps/followUpsModel.ts) and works offline.
  */
-export default function FollowUpsScreen({ membership }: FollowUpsScreenProps) {
+export default function FollowUpsScreen({ membership, today: currentDay }: FollowUpsScreenProps) {
   const access = useIdentityAccess();
   const [tab, setTab] = useState<FollowUpsTab>("overdue");
   const [lapsedPages, setLapsedPages] = useState(1);
@@ -104,12 +107,13 @@ export default function FollowUpsScreen({ membership }: FollowUpsScreenProps) {
       },
       now: new Date(),
     });
-  }, [membership.id, membership.org_id, membership.location_scope, membership.practitioner_scope, membership.practitioner_id]);
+  }, [membership.id, membership.org_id, membership.location_scope, membership.practitioner_scope, membership.practitioner_id, currentDay]);
 
   const today = todayInCairo();
-  const counts: Record<FollowUpsTab, number> = model
+  // No counters until the lists are read: a "0" while loading would be wrong.
+  const counts: Record<FollowUpsTab, number | undefined> = model
     ? { overdue: model.overdue.length, week: model.week.length, stalled: model.stalled.length, lapsed: model.lapsed.length }
-    : { overdue: 0, week: 0, stalled: 0, lapsed: 0 };
+    : { overdue: undefined, week: undefined, stalled: undefined, lapsed: undefined };
   const shown = TABS.find((option) => option.tab === tab)!;
 
   return (
@@ -123,6 +127,7 @@ export default function FollowUpsScreen({ membership }: FollowUpsScreenProps) {
         <div className="border-b border-rule bg-field px-[18px] py-2">
           <ToggleGroup
             variant="patientTab"
+            chipClassName="min-h-11"
             label={T.tabsLabel}
             value={tab}
             onChange={setTab}
@@ -212,17 +217,17 @@ function RowList({ label, rows, empty }: { label: string; rows: ReactNode[]; emp
   return <ul aria-label={label}>{rows}</ul>;
 }
 
-// `.fu-row`: name and `.why` beside `.acts`; one column below 600px.
-const ROW = "grid grid-cols-1 items-center gap-3 border-b border-hair px-3.5 py-3 last:border-b-0 min-[600px]:grid-cols-[1fr_auto] min-[600px]:px-[18px]";
-const ACTS = "flex flex-wrap gap-1.5 min-[600px]:justify-end";
+// `.fu-row`: name and `.why` beside `.acts`; one column up to 600px (the design's max-width:600px).
+const ROW = "grid grid-cols-1 items-center gap-3 border-b border-hair px-3.5 py-3 last:border-b-0 min-[601px]:grid-cols-[1fr_auto] min-[601px]:px-[18px]";
+const ACTS = "flex flex-wrap gap-1.5 min-[601px]:justify-end";
 // Buttons in a row are 44px touch targets (docs/design-phase-2-4.md's shared rules).
 const ACT = "min-h-11";
 
-/** `.why`'s parts joined by " · ", each a plain inline run (one line of meta text, layout-guard's rule). */
+/** `.why`'s parts joined by " · ", each a plain inline run (one line of meta text, layout-guard's rule); null parts are left out. */
 function Why({ parts }: { parts: ReactNode[] }) {
   return (
     <div className="mt-0.5 text-[11.5px] text-muted [&_b]:font-bold [&_b]:text-warning">
-      {parts.flatMap((part, index) => (index === 0 ? [part] : [" · ", part]))}
+      {parts.filter((part) => part !== null).flatMap((part, index) => (index === 0 ? [part] : [" · ", part]))}
     </div>
   );
 }
@@ -255,7 +260,7 @@ function FollowUpRowView({
     </span>,
   ];
   if (row.doctorName) {
-    parts.push(<span key="doctor">{`${T.doctorPrefix} ${row.doctorName}`}</span>);
+    parts.push(<span key="doctor">{withDoctorPrefix(row.doctorName)}</span>);
   }
   if (row.lastReminderAt !== null) {
     parts.push(
@@ -287,8 +292,8 @@ function FollowUpRowView({
         )}
       </div>
       {closing ? (
-        <div role="group" aria-label={T.closeQuestion} className={ACTS}>
-          <span className="basis-full text-[11.5px] font-semibold text-muted min-[600px]:text-end">{T.closeQuestion}</span>
+        <div role="group" aria-label={T.closeQuestion} className={ACTS} data-support-write>
+          <span className="basis-full text-[11.5px] font-semibold text-muted min-[601px]:text-end">{T.closeQuestion}</span>
           <Button variant="plain" size="sm" className={ACT} onClick={() => void close(FollowUpCloseReason.NotNeeded)}>
             {T.closeNotNeeded}
           </Button>
@@ -303,7 +308,7 @@ function FollowUpRowView({
           </Button>
         </div>
       ) : (
-        <div className={ACTS}>
+        <div className={ACTS} data-support-write>
           {canSend && row.hasPhone && (
             <Button
               variant="secondary"
@@ -348,13 +353,15 @@ function FollowUpRowView({
 
 function StalledRowView({ row, canSend, onOpen }: { row: StalledRow; canSend: boolean; onOpen: (sheet: OpenSheet) => void }) {
   const lastVisitId = row.lastVisitId;
+  const nextDate = row.next.date;
   return (
     <li className={ROW}>
       <div className="min-w-0">
         <div className="text-sm font-semibold text-text">{row.name}</div>
         <Why
           parts={[
-            <span key="goal">{row.plan.goal}</span>,
+            // A support device reads the goal redacted to null.
+            row.plan.goal ? <span key="goal">{row.plan.goal}</span> : null,
             <span key="done">{`${row.female ? T.stalledDoneHer : T.stalledDoneHim} ${row.done} ${T.stalledOf} ${row.total}`}</span>,
             <span key="stalled">
               {row.female ? T.stalledHer : T.stalledHim} <b>{daysAgoPhrase(row.stalledDays)}</b>
@@ -362,8 +369,9 @@ function StalledRowView({ row, canSend, onOpen }: { row: StalledRow; canSend: bo
           ]}
         />
       </div>
-      <div className={ACTS}>
-        {canSend && row.hasPhone && lastVisitId !== null && (
+      <div className={ACTS} data-support-write>
+        {/* Only with a next session's day: the reminder's body names it. */}
+        {canSend && row.hasPhone && lastVisitId !== null && nextDate !== null && (
           <Button
             variant="secondary"
             size="sm"
@@ -372,7 +380,7 @@ function StalledRowView({ row, canSend, onOpen }: { row: StalledRow; canSend: bo
               onOpen({
                 kind: "send",
                 visitId: lastVisitId,
-                start: { templateKey: FOLLOW_UP_TEMPLATE_KEY, values: row.next.date === null ? {} : { date: row.next.date } },
+                start: { templateKey: FOLLOW_UP_TEMPLATE_KEY, values: { date: nextDate } },
               })
             }
           >
@@ -403,7 +411,7 @@ function LapsedRowView({
 }) {
   const parts: ReactNode[] = [<span key="last">{`${T.lastVisit} ${formatRelativeVisitTime(row.lastVisit.visit_date, today)}`}</span>];
   if (row.doctorName) {
-    parts.push(<span key="doctor">{`${T.doctorPrefix} ${row.doctorName}`}</span>);
+    parts.push(<span key="doctor">{withDoctorPrefix(row.doctorName)}</span>);
   }
   parts.push(<PhonePart key="phone" phone={row.phone} />);
   return (
@@ -412,7 +420,7 @@ function LapsedRowView({
         <div className="text-sm font-semibold text-text">{row.name}</div>
         <Why parts={parts} />
       </div>
-      <div className={ACTS}>
+      <div className={ACTS} data-support-write>
         {canSend && row.hasPhone && (
           <Button
             variant="secondary"

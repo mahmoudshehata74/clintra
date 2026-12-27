@@ -97,6 +97,34 @@ describe("buildFollowUpsModel: follow-ups", () => {
     expect(model.overdue.map((row) => row.followUp.id)).toEqual(["f-d"]);
   });
 
+  it("leaves out one whose visit never finished, and one on a visit row now booked for another patient", () => {
+    const cancelled = visit("v-cancelled", "p-a", ago(30), VisitStatus.Cancelled);
+    const missed = visit("v-missed", "p-c", ago(30), VisitStatus.NoShow);
+    // The row of p-d's visit was freed and reused for p-a: the follow-up still names p-d.
+    const reused = visit("v-reused", "p-a", ago(30), VisitStatus.Completed);
+    const model = buildFollowUpsModel(sources({
+      patients: people,
+      visits: [cancelled, missed, reused],
+      followUps: [
+        followUp("f-cancelled", cancelled, ago(5)),
+        followUp("f-missed", missed, ago(5)),
+        followUp("f-reused", reused, ago(5), { patient_id: "p-d" }),
+      ],
+    }));
+    expect(model.overdue).toEqual([]);
+    expect(model.patientCount).toBe(0);
+  });
+
+  it("names the doctor only when the clinic has more than one", () => {
+    const one = buildFollowUpsModel(sources({
+      patients: people,
+      visits: origins,
+      followUps: [followUp("f-a", origins[0], ago(1))],
+      practitionerNames: new Map([["doctor-1", "أحمد المصري"]]),
+    }));
+    expect(one.overdue[0].doctorName).toBe("");
+  });
+
   it("says when a reminder was last opened", () => {
     const model = buildFollowUpsModel(sources({
       patients: people,
@@ -178,6 +206,19 @@ describe("buildFollowUpsModel: lapsed patients", () => {
     // The overdue follow-up is listed there instead.
     expect(model.overdue.map((row) => row.patientId)).toEqual(["p-open"]);
     expect(model.patientCount).toBe(3);
+  });
+
+  it("lists a patient whose follow-up was fulfilled and who has not been seen for more than 180 days since", () => {
+    const origin = visit("v-origin", "p-came", ago(400), VisitStatus.Completed);
+    const came = visit("v-came", "p-came", ago(370), VisitStatus.Completed);
+    const model = buildFollowUpsModel(sources({
+      patients: [patient("p-came", "رجع")],
+      visits: [origin, came],
+      // Still open: "done" is never stored.
+      followUps: [followUp("f-came", origin, ago(372))],
+    }));
+    expect(model.overdue).toEqual([]);
+    expect(model.lapsed.map((row) => row.patientId)).toEqual(["p-came"]);
   });
 
   it("is empty with no data", () => {
