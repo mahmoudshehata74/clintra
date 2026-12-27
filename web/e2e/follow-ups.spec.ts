@@ -44,7 +44,9 @@ async function openFollowUps(page: Page): Promise<void> {
 
 const tabs = (page: Page) => page.getByRole("group", { name: FU.tabsLabel, exact: true });
 const tab = (page: Page, label: string) => tabs(page).getByRole("button", { name: new RegExp(`^${label}`) });
-const row = (page: Page, name: string) => page.locator("main li").filter({ hasText: name });
+/** The follow-ups page's list under the chosen tab (the day screen stays mounted, hidden, beside it). */
+const list = (page: Page) => page.getByRole("list", { name: new RegExp(`^(${FU.tabOverdue}|${FU.tabWeek}|${FU.tabStalled}|${FU.tabLapsed})$`) });
+const row = (page: Page, name: string) => list(page).getByRole("listitem").filter({ hasText: name });
 const followUpSection = (scope: Locator) => scope.getByRole("region", { name: VISIT.followUpHeading, exact: true });
 
 test("the doctor sets a follow-up in the visit, offline, and it is still there after a reload", async ({ page }) => {
@@ -105,7 +107,7 @@ test("the front desk sees only what the doctor set, and cannot set it", async ({
 test("the follow-ups page lists each group with its count and the doctor and reminder on a row", async ({ page }) => {
   await gotoRealDay(page);
   await openFollowUps(page);
-  await expect(page.getByRole("heading", { name: FU.cardTitle, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: FU.cardTitle, exact: true, level: 3 })).toBeVisible();
   await expect(tab(page, FU.tabOverdue)).toHaveText(`${FU.tabOverdue}2`);
   await expect(tab(page, FU.tabWeek)).toHaveText(`${FU.tabWeek}1`);
   await expect(tab(page, FU.tabStalled)).toHaveText(`${FU.tabStalled}1`);
@@ -113,8 +115,8 @@ test("the follow-ups page lists each group with its count and the doctor and rem
   await expect(page.getByText("6 مرضى", { exact: true })).toBeVisible();
 
   // Overdue, oldest first: سلوى (20 days) then محمود (16 days, no phone).
-  await expect(page.locator("main li")).toHaveCount(2);
-  await expect(page.locator("main li").first()).toContainText(DEMO.overdue[0]);
+  await expect(list(page).getByRole("listitem")).toHaveCount(2);
+  await expect(list(page).getByRole("listitem").first()).toContainText(DEMO.overdue[0]);
   await expect(row(page, DEMO.overdue[0])).toContainText(`${FU.dueWas} من 20 يوم · ${FU.doctorPrefix} أحمد المصري`);
   await expect(row(page, DEMO.overdue[1])).toContainText(FU.noPhone);
   await expect(row(page, DEMO.overdue[1]).getByRole("button", { name: FU.sendReminder })).toHaveCount(0);
@@ -127,8 +129,8 @@ test("the follow-ups page lists each group with its count and the doctor and rem
   await expect(page.getByText(FU.tileValueLeft, { exact: true })).toHaveCount(0);
 
   await tab(page, FU.tabLapsed).click();
-  await expect(page.locator("main li").first()).toContainText(DEMO.lapsed[0]);
-  await expect(page.locator("main li").nth(1)).toContainText(DEMO.lapsed[1]);
+  await expect(list(page).getByRole("listitem").first()).toContainText(DEMO.lapsed[0]);
+  await expect(list(page).getByRole("listitem").nth(1)).toContainText(DEMO.lapsed[1]);
 });
 
 test("the owner sees the stalled plans' value; a reminder opens WhatsApp with the due date and is said on the row", async ({ page }) => {

@@ -10,6 +10,7 @@ import {
   AUTH,
   closeSheet,
   fillNewPlan,
+  gotoRealDay,
   gotoSeededDay,
   karimWorkspaceOnPlanDay,
   lockOverlay,
@@ -246,18 +247,21 @@ test("other screens: patients, messages, reports, dashboard, doctor's day", asyn
 });
 
 test("follow-ups page: every tab", async ({ page }) => {
-  await seededDayWithLongNames(page);
+  // The demo's follow-ups are written on the real day (?demo=1), not the pinned seed day.
+  await gotoRealDay(page, OWNER);
+  await lengthenNames(page);
   await sidebar(page).getByRole("button", { name: SIDEBAR.navFollowUps, exact: true }).click();
   const tabs = page.getByRole("group", { name: FU.tabsLabel, exact: true });
   for (const tab of [FU.tabOverdue, FU.tabWeek, FU.tabStalled, FU.tabLapsed]) {
     await tabs.getByRole("button", { name: new RegExp(`^${tab}`) }).click();
     await expect(tabs.getByRole("button", { name: new RegExp(`^${tab}`) })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator("main li").first()).toBeVisible();
+    await expect(page.getByRole("list", { name: tab, exact: true }).getByRole("listitem").first()).toBeVisible();
     await guard(page, `follow-ups page, ${tab}`);
   }
   // A row asking which reason closes it.
   await tabs.getByRole("button", { name: new RegExp(`^${FU.tabOverdue}`) }).click();
-  await page.locator("main li").first().getByRole("button", { name: FU.close, exact: true }).click();
+  await page.getByRole("list", { name: FU.tabOverdue, exact: true }).getByRole("listitem").first()
+    .getByRole("button", { name: FU.close, exact: true }).click();
   await expect(page.getByRole("group", { name: FU.closeQuestion, exact: true })).toBeVisible();
   await guard(page, "follow-ups page, closing a row");
 });

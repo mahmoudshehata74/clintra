@@ -90,6 +90,28 @@ with a reason. "مقترح النهارده" suggests the reminder for follow-up
 within 2 days or up to 14 days late, not booked and not already reminded
 for that due date.
 
+Decisions taken while building it:
+- A due date is after the visit's day and at most 730 days after it; the
+  server holds the same bounds. "من غير متابعة" made first stores the visit's
+  day plus a week as its due date (the column is never empty).
+- "Not already reminded for that due date": a `followup_due` message for the
+  visit opened on or after the day that date's reminder window opened (two
+  days before it). A reminder for a date the doctor has since moved does not
+  count.
+- "Later visit" means a later day than the visit that asked for the
+  follow-up, with the same practitioner.
+- The page's "احجز" opens the day screen's booking sheet with the patient
+  chosen and the service chosen as usual (`BookingPrefill` without a session);
+  a stalled plan's "احجز الجلسة" books its next session as the plan sheet does.
+- A stalled plan's "ابعت تذكير" sends `followup_due` on the plan's last booked
+  visit, its date the next session's; a lapsed patient's row offers
+  "ابعت رسالة" (a custom message on the last visit) and "احجز", since there is
+  no follow-up to close.
+- Row buttons and the visit's chips are 44 px tall (`.sm.plain` is the new
+  `plain` button variant, `.chip` the new `chip` toggle variant). The demo's
+  follow-up dates sit outside "مقترح النهارده"'s window, so the demo day's
+  suggestions read as before.
+
 ## P2 Weekly report and morning summary (screens 21, 22)
 
 The weekly report is the first tab of "التقارير". A week runs Saturday to

@@ -246,8 +246,12 @@ test('another clinic can neither write a follow-up for this clinic\'s visit nor 
     pushOps($other['token'], [followUpOp($borrowed)])->assertOk()->assertJsonPath('results.0.reason', 'follow_up_invalid');
     expect(storedFollowUp($named['id']))->toBeNull()->and(storedFollowUp($borrowed['id']))->toBeNull();
 
+    // Closing this clinic's row: naming its organization is refused outright;
+    // naming its own finds no row it may see.
     pushOps($other['token'], [followUpOp(closedFollowUp($row, $other['membershipId']), 'update', 1)])->assertOk()
-        ->assertJsonPath('results.0.status', 'rejected');
+        ->assertJson(['results' => [['status' => 'failed', 'reason' => 'org_mismatch']]]);
+    pushOps($other['token'], [followUpOp(closedFollowUp(array_merge($row, ['org_id' => $other['orgId']]), $other['membershipId']), 'update', 1)])
+        ->assertOk()->assertJson(['results' => [['status' => 'rejected', 'reason' => 'conflict_stale_rev']]]);
     expect(storedFollowUp($row['id'])['status'])->toBe('open');
 
     $pulled = collect($this->withToken($other['token'])->getJson('/api/sync/pull?cursor=0')->assertOk()->json('rows'));
@@ -266,10 +270,13 @@ test('a member of another branch neither reads nor writes this branch\'s follow-
     $token = (new App\Models\Device(['id' => $device]))->createToken('branch', ['membership:'.$scoped])->plainTextToken;
 
     pushOps($token, [followUpOp(closedFollowUp($row, $scoped), 'update', 1)])->assertOk()
-        ->assertJsonPath('results.0.status', 'rejected');
+        ->assertJson(['results' => [['status' => 'rejected', 'reason' => 'conflict_stale_rev']]]);
     expect(storedFollowUp($row['id'])['status'])->toBe('open');
-    $pulled = collect($this->withToken($token)->getJson('/api/sync/pull?cursor=0')->assertOk()->json('rows'));
-    expect($pulled->where('entity', 'follow_ups')->all())->toBe([]);
+    // The organization's ledger says the row changed; the row itself never reaches this branch.
+    $pulled = collect($this->withToken($token)->getJson('/api/sync/pull?cursor=0')->assertOk()->json('rows'))
+        ->where('entity', 'follow_ups');
+    expect($pulled)->not->toBeEmpty();
+    expect($pulled->pluck('payload')->filter()->all())->toBe([]);
 });
 
 // --- Who: enforced and unenforced clinics --------------------------------------
@@ -283,13 +290,14 @@ test('in an enforced clinic only the visit\'s doctor sets a follow-up; the front
         ['status' => 'in_room', 'visit_date' => '2026-12-20']);
     $doctor = IdentityHarness::member($org, 'practitioner', [], overrides: ['practitioner_id' => $practitioner]);
     $desk = IdentityHarness::member($org, $role, []);
-    $send = function (string $membership, array $row, string $action, ?int $rev = null) use ($org) {
+    $credentials = [$doctor => IdentityHarness::credential($org, $doctor), $desk => IdentityHarness::credential($org, $desk)];
+    $send = function (string $membership, array $row, string $action, ?int $rev = null) use ($org, $credentials) {
         $op = ['op_id' => (string) Str::uuid(), 'entity' => 'follow_ups', 'entity_id' => $row['id'], 'action' => $action,
             'payload' => $row, 'created_at' => now()->toIso8601String()];
         if ($rev !== null) {
             $op['base_rev'] = $rev;
         }
-        $credential = IdentityHarness::credential($org, $membership);
+        $credential = $credentials[$membership];
 
         return IdentityHarness::send($org, 'POST', '/api/sync/push',
             ['ops' => [IdentityHarness::signOp($org, $op, $credential)]])->assertOk();

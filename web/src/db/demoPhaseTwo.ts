@@ -5,7 +5,6 @@ import { addDaysToClinicDay, cairoInstant, todayInCairo, type ClinicDay } from "
 import { VisitSource } from "../domain/visitSource";
 import { VisitStatus } from "../domain/visitStatus";
 import type { ClintraDatabase } from "./database";
-import { findSeededSlotsPractitioner } from "./seed";
 import {
   CarePlanItemStatus,
   CarePlanStatus,
@@ -38,12 +37,13 @@ export async function seedPhaseTwoDemo(db: ClintraDatabase, now: Date = new Date
       }
       const [organization] = await db.organizations.toArray();
       const [location] = await db.locations.toArray();
-      const owner = (await db.memberships.toArray()).find((membership) => membership.practitioner_id !== null);
+      // The seed's owner is the slots doctor's login (db/seed.ts).
+      const owner = (await db.memberships.toArray()).find((membership) => membership.practitioner_id != null);
       const services = await db.services.toArray();
-      if (!organization || !location || !owner || services.length < 2) {
+      const practitioner = owner?.practitioner_id ? await db.practitioners.get(owner.practitioner_id) : undefined;
+      if (!organization || !location || !owner || !practitioner || services.length < 2) {
         return;
       }
-      const practitioner = await findSeededSlotsPractitioner(db);
       const createdAt = now.toISOString();
 
       const patient = (fullName: string, gender: "male" | "female", phone: string | null, birthYear: number): Patient => ({

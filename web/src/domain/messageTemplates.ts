@@ -74,15 +74,6 @@ export const MESSAGE_TEMPLATES: readonly MessageTemplateDefinition[] = [
     editable: true,
   },
   {
-    key: MessageTemplateKey.FollowupDue,
-    name: "متابعة متأخرة",
-    description: "لما ميعاد المتابعة يعدّي",
-    kind: MessageTemplateKind.Suggested,
-    defaultBody:
-      "مرحباً {{patient_name}}،\nميعاد متابعتك مع {{doctor_name}} في {{clinic_name}} كان {{date}}.\nعشان تحجز ميعاد، كلّمنا: {{clinic_phone}}",
-    editable: true,
-  },
-  {
     key: MessageTemplateKey.CarePlanSessionReminder,
     name: "تذكير جلسة خطة",
     description: "للمرضى في خطط رعاية",
@@ -98,6 +89,15 @@ export const MESSAGE_TEMPLATES: readonly MessageTemplateDefinition[] = [
     kind: MessageTemplateKind.Optional,
     defaultBody:
       "مرحباً {{patient_name}}،\nفيه مبلغ متبقي {{balance}} على زيارتك في {{clinic_name}}.\nلأي استفسار: {{clinic_phone}}",
+    editable: true,
+  },
+  {
+    key: MessageTemplateKey.FollowupDue,
+    name: "متابعة متأخرة",
+    description: "لما ميعاد المتابعة يعدّي",
+    kind: MessageTemplateKind.Suggested,
+    defaultBody:
+      "مرحباً {{patient_name}}،\nميعاد متابعتك مع {{doctor_name}} في {{clinic_name}} كان {{date}}.\nعشان تحجز ميعاد، كلّمنا: {{clinic_phone}}",
     editable: true,
   },
   {

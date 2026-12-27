@@ -299,8 +299,10 @@ export default function DayScreen({
     async function load() {
       if (!isSupportMode()) {
         const seeded = await seedDatabase(db, { includeQueueDemo: true, realPinHash: true });
-        // The demo clinic's phase 2 and 4 rows, only on the demo that was just seeded.
-        if (seeded && isDemoModeRequested()) await seedPhaseTwoDemo(db);
+        // The demo clinic's phase 2 and 4 rows, only on a ?demo=1 demo that was
+        // just seeded: ?seedDay=1 reads its pinned day from a stored visit,
+        // which must stay one of the seed's own.
+        if (seeded && isDemoModeRequested() && !isSeedDayPinned) await seedPhaseTwoDemo(db);
       }
       // Registration is transparent (Layer 1): right after the seed, this
       // writes the device row (migrating any pre-v8 localStorage id) and primes

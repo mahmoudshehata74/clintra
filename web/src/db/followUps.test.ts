@@ -94,7 +94,9 @@ describe("setVisitFollowUp", () => {
       [AuditAction.Update, "غيّر ميعاد المتابعة"],
       [AuditAction.Update, "قفل المتابعة"],
     ]);
-    const ops = (await db.sync_ops.toArray()).filter((op) => op.entity === "follow_ups");
+    const ops = (await db.sync_ops.toArray())
+      .filter((op) => op.entity === "follow_ups")
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
     expect(ops.map((op) => op.action)).toEqual([AuditAction.Create, AuditAction.Update, AuditAction.Update]);
   });
 

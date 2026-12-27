@@ -87,8 +87,8 @@ export default function FollowUpChips({ visit, actingPractitionerId }: FollowUpC
     }
   }
 
-  function choose(choice: FollowUpChoice) {
-    if (isSaving) {
+  function choose(choice: FollowUpChoice | "") {
+    if (isSaving || choice === "") {
       return;
     }
     if (choice === FollowUpChoice.Date) {
@@ -117,7 +117,7 @@ export default function FollowUpChips({ visit, actingPractitionerId }: FollowUpC
     // `.fup`
     <section aria-label={T.followUpHeading} data-support-write className="flex flex-col gap-1.5 border-t border-dashed border-rule pt-3.5">
       <span className="text-[11px] font-bold tracking-[0.05em] text-muted">{T.followUpHeading}</span>
-      <ToggleGroup
+      <ToggleGroup<FollowUpChoice | "">
         variant="chip"
         label={T.followUpHeading}
         value={otherDate !== null ? FollowUpChoice.Date : (chosen ?? "")}

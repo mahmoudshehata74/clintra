@@ -110,7 +110,7 @@ export default function FollowUpsScreen({ membership }: FollowUpsScreenProps) {
   const counts: Record<FollowUpsTab, number> = model
     ? { overdue: model.overdue.length, week: model.week.length, stalled: model.stalled.length, lapsed: model.lapsed.length }
     : { overdue: 0, week: 0, stalled: 0, lapsed: 0 };
-  const empty = TABS.find((option) => option.tab === tab)!.empty;
+  const shown = TABS.find((option) => option.tab === tab)!;
 
   return (
     <PageMain className="flex flex-col gap-3.5 pt-6 pb-16 print:hidden">
@@ -164,7 +164,8 @@ export default function FollowUpsScreen({ membership }: FollowUpsScreenProps) {
                           .slice(0, lapsedPages * LAPSED_PAGE_SIZE)
                           .map((row) => <LapsedRowView key={row.patientId} row={row} today={today} canSend={canSend} onOpen={setSheet} />)
               }
-              empty={empty}
+              label={shown.label}
+              empty={shown.empty}
             />
             {tab === "lapsed" && model.lapsed.length > lapsedPages * LAPSED_PAGE_SIZE && (
               <div className="flex justify-center border-t border-hair px-[18px] py-3">
@@ -204,11 +205,11 @@ export default function FollowUpsScreen({ membership }: FollowUpsScreenProps) {
   );
 }
 
-function RowList({ rows, empty }: { rows: ReactNode[]; empty: string }) {
+function RowList({ label, rows, empty }: { label: string; rows: ReactNode[]; empty: string }) {
   if (rows.length === 0) {
     return <p className="px-[18px] py-4 text-[12.5px] text-muted">{empty}</p>;
   }
-  return <ul>{rows}</ul>;
+  return <ul aria-label={label}>{rows}</ul>;
 }
 
 // `.fu-row`: name and `.why` beside `.acts`; one column below 600px.
