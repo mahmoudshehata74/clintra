@@ -3,8 +3,11 @@ import { id } from "../domain/id";
 import type { Piastres } from "../domain/money";
 import { addDaysToClinicDay, cairoInstant, todayInCairo, type ClinicDay } from "../domain/time";
 import { VisitSource } from "../domain/visitSource";
+import { ScheduleMode } from "../domain/scheduleMode";
 import { VisitStatus } from "../domain/visitStatus";
 import type { ClintraDatabase } from "./database";
+import { buildWeeklyHistory } from "./demoWeeklyHistory";
+import { findGeneralFormDefinition } from "./visitForm";
 import {
   CarePlanItemStatus,
   CarePlanStatus,
@@ -20,9 +23,11 @@ import {
  * The demo clinic's rows for phases 2 and 4 (`?demo=1`,
  * docs/design-phase-2-4.md's "Demo data"): invented patients, visits and
  * follow-ups placed relative to the day the demo is opened, so every new
- * screen shows something believable that day. Every date is at least 35 days
- * back or later than two days ahead, outside this month's reports and outside
- * "مقترح النهارده"'s follow-up window, so the existing demo day reads as it did.
+ * screen shows something believable that day. Every follow-up, plan and
+ * lapsed visit is at least 35 days back or later than two days ahead, outside
+ * "مقترح النهارده"'s follow-up window. The last two finished weeks hold both
+ * doctors' visits, paid, for the weekly report and the morning summary
+ * (db/demoWeeklyHistory.ts).
  * Written once, straight into the local store like the seed (db/seed.ts):
  * nothing here is pushed.
  */
@@ -30,7 +35,11 @@ export async function seedPhaseTwoDemo(db: ClintraDatabase, now: Date = new Date
   const today = todayInCairo(now);
   await db.transaction(
     "rw",
-    [db.organizations, db.locations, db.practitioners, db.memberships, db.services, db.patients, db.visits, db.follow_ups, db.care_plans, db.care_plan_items],
+    [
+      db.organizations, db.locations, db.practitioners, db.memberships, db.services, db.patients, db.visits, db.follow_ups,
+      db.care_plans, db.care_plan_items, db.schedules, db.invoices, db.invoice_items, db.payments, db.visit_form_data,
+      db.form_definitions, db.specialty_templates,
+    ],
     async () => {
       if ((await db.follow_ups.count()) > 0) {
         return;
@@ -161,6 +170,26 @@ export async function seedPhaseTwoDemo(db: ClintraDatabase, now: Date = new Date
       ]);
       await db.care_plans.add(plan);
       await db.care_plan_items.bulkAdd(items);
+
+      const queueDoctorId = (await db.schedules.toArray()).find((schedule) => schedule.mode === ScheduleMode.Queue)?.practitioner_id ?? null;
+      const history = buildWeeklyHistory({
+        orgId: organization.id,
+        locationId: location.id,
+        slotsDoctorId: practitioner.id,
+        queueDoctorId: queueDoctorId === practitioner.id ? null : queueDoctorId,
+        owner,
+        services,
+        formDefinitionId: (await findGeneralFormDefinition(db)).id,
+        today,
+        createdAt,
+        busy: new Set((await db.visits.toArray()).map((visit) => `${visit.practitioner_id}|${visit.visit_date}`)),
+      });
+      await db.patients.bulkAdd(history.patients);
+      await db.visits.bulkAdd(history.visits);
+      await db.invoices.bulkAdd(history.invoices);
+      await db.invoice_items.bulkAdd(history.invoiceItems);
+      await db.payments.bulkAdd(history.payments);
+      await db.visit_form_data.bulkAdd(history.forms);
     },
   );
 }

@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registrationStrings as activation } from "../src/auth/registrationStrings";
 import { followUpsStrings as FU } from "../src/screens/followUps/strings";
-import { reportsStrings as R } from "../src/screens/reports/strings";
+import { reportsStrings as R, weeklyStrings as W } from "../src/screens/reports/strings";
+import { morningStrings as MORNING } from "../src/screens/doctor/strings";
 import { prepareAudit } from "./auditSupport";
 import { layoutFindings } from "./layoutGuard";
 import {
@@ -19,6 +20,7 @@ import {
   MSG,
   openAuditLog,
   openMessagesPage,
+  openRangeReports,
   openVisitSheet,
   OWNER_NAME,
   OWNER_PIN,
@@ -233,7 +235,7 @@ test("other screens: patients, messages, reports, dashboard, doctor's day", asyn
   await expect(page.getByRole("navigation", { name: MSG.templatesHeading })).toBeVisible();
   await guard(page, "messages page");
 
-  await sidebar(page).getByRole("button", { name: SIDEBAR.navReports, exact: true }).click();
+  await openRangeReports(page);
   await page.getByLabel(R.fromLabel, { exact: true }).fill(SEEDED_DAY);
   await page.getByLabel(R.toLabel, { exact: true }).fill(SEEDED_DAY);
   await page.getByRole("group", { name: R.reportsNavLabel, exact: true }).getByRole("button", { name: R.titleVisits, exact: true }).click();
@@ -284,6 +286,22 @@ test("visit sheet: the follow-up's other-date form", async ({ page }) => {
   await section.getByRole("button", { name: VISIT.followUpOtherDate, exact: true }).click();
   await expect(section.getByLabel(VISIT.followUpDateLabel, { exact: true })).toBeVisible();
   await guard(page, "visit sheet, follow-up date form");
+});
+
+test("weekly report and morning summary", async ({ page }) => {
+  // The demo's history and follow-ups are written on the real day (?demo=1), not the pinned seed day.
+  await gotoRealDay(page, OWNER);
+  await lengthenNames(page);
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navReports, exact: true }).click();
+  const weekly = page.getByRole("region", { name: W.title, exact: true });
+  await expect(weekly.getByText(W.countNote, { exact: true })).toBeVisible();
+  await guard(page, "weekly report");
+  await weekly.getByRole("group", { name: W.doctorLabel, exact: true }).getByRole("button").last().click();
+  await guard(page, "weekly report, one doctor");
+
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navDoctor, exact: true }).click();
+  await expect(page.getByRole("region", { name: MORNING.cardLabel, exact: true })).toBeVisible();
+  await guard(page, "doctor's day, morning summary");
 });
 
 test("care plan sheet", async ({ page }) => {
@@ -379,6 +397,7 @@ test("the bottom bar and the reports table fade at an edge with more past it, an
   await expect(fade("end")).toHaveCount(0);
 
   await bar.getByRole("button", { name: SIDEBAR.navReports, exact: true }).click();
+  await page.getByRole("group", { name: W.pageTabsLabel, exact: true }).getByRole("button", { name: W.tabReports, exact: true }).click();
   // The visits report's table is wider than the phone: its end fades.
   await page.getByLabel(R.fromLabel, { exact: true }).fill(SEEDED_DAY);
   await page.getByLabel(R.toLabel, { exact: true }).fill(SEEDED_DAY);

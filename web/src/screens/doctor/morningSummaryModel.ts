@@ -8,6 +8,8 @@ import { occupiesSlot, VisitStatus } from "../../domain/visitStatus";
 import { formatMoneyAmount } from "../money";
 import type { FollowUpsModel } from "../followUps/followUpsModel";
 import type { DashboardData } from "../reports/dashboardModel";
+import { MAX_RANGE_DAYS } from "../reports/reportsModel";
+import { withDoctorPrefix } from "../day/doctorName";
 import { buildWeeklyReport, lastFinishedWeek, noShowPercent, weekFigures, weekOf } from "../reports/weeklyReportModel";
 import { morningStrings as M } from "./strings";
 
@@ -73,6 +75,16 @@ export const MISSING_DIAGNOSIS_DAYS = 7;
 /** An invoice still owed is listed once it is more than this many days old. */
 export const OWED_AFTER_DAYS = 7;
 
+/**
+ * The days an owed invoice is counted from, and the range "شوفهم" opens the
+ * unpaid-invoices report on: issued more than a week ago, within the longest
+ * range a report takes, so the line and the report list the same invoices.
+ */
+export function owedReportRange(today: ClinicDay): { from: ClinicDay; to: ClinicDay } {
+  const to = addDaysToClinicDay(today, -(OWED_AFTER_DAYS + 1));
+  return { from: addDaysToClinicDay(to, -(MAX_RANGE_DAYS - 1)), to };
+}
+
 const VISIT_FORMS: ArabicCountForms = { one: M.visitOne, two: M.visitTwo, few: M.visitFew, many: M.visitMany };
 const SESSION_FORMS: ArabicCountForms = { one: M.sessionOne, two: M.sessionTwo, few: M.sessionFew, many: M.sessionMany };
 
@@ -104,7 +116,7 @@ export function buildMorningSummary(sources: MorningSources): MorningSummary {
     .filter((at): at is Instant => at !== null)
     .sort()[0];
   const firstName = sources.greetName.trim().split(/\s+/)[0] ?? "";
-  const greeting = `${M.greeting} ${sources.isDoctor ? `${M.doctorPrefix} ${firstName}` : firstName}`.trim();
+  const greeting = `${M.greeting} ${sources.isDoctor ? withDoctorPrefix(firstName) : firstName}`.trim();
   const dateLine = [formatWeekdayDayMonth(today), first ? `${M.firstAppointment} ${shortClock(first)}` : null]
     .filter(Boolean)
     .join(" · ");
@@ -154,14 +166,17 @@ export function buildMorningSummary(sources: MorningSources): MorningSummary {
     });
   }
   if (access.money) {
-    const owedBefore = addDaysToClinicDay(today, -OWED_AFTER_DAYS);
-    const owed = data.invoices.filter(
-      (invoice: Invoice) =>
+    const range = owedReportRange(today);
+    const owed = data.invoices.filter((invoice: Invoice) => {
+      const issued = todayInCairo(new Date(invoice.issued_at));
+      return (
         mine(invoice) &&
         invoice.status !== InvoiceStatus.Void &&
         invoice.total - invoice.paid > 0 &&
-        todayInCairo(new Date(invoice.issued_at)) < owedBefore,
-    );
+        issued >= range.from &&
+        issued <= range.to
+      );
+    });
     if (owed.length > 0) {
       const total = owed.reduce((sum, invoice) => sum + (invoice.total - invoice.paid), 0) as Piastres;
       lines.push({

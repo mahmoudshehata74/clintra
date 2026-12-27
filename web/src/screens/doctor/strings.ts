@@ -123,7 +123,6 @@ export const doctorDayStrings = {
 export const morningStrings = {
   cardLabel: "ملخص الصبح",
   greeting: "صباح الخير يا",
-  doctorPrefix: "د.",
   firstAppointment: "أول ميعاد",
   tileToday: "مواعيد النهارده",
   tileWeekCollected: "تحصيل الأسبوع",

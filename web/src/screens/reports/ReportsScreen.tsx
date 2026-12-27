@@ -34,6 +34,14 @@ import WeeklyReport from "./WeeklyReport";
 interface ReportsScreenProps {
   /** The member reading: the owner picks a doctor (or all); a doctor's own membership reads only that doctor's rows. */
   membership: Membership;
+  /** Opens the range reports on this report and range (the morning summary's owed invoices) instead of the weekly report. */
+  start?: ReportsStart;
+}
+
+export interface ReportsStart {
+  report: ReportKey;
+  from: ClinicDay;
+  to: ClinicDay;
 }
 
 const RANGE_PROBLEM_TEXT = {
@@ -51,8 +59,8 @@ const RANGE_PROBLEM_TEXT = {
  * from what it holds (reportsModel.ts, weeklyReportModel.ts). Below 768px the
  * figures wrap two to a row and the table scrolls sideways inside its card.
  */
-export default function ReportsScreen({ membership }: ReportsScreenProps) {
-  const [page, setPage] = useState<"weekly" | "reports">("weekly");
+export default function ReportsScreen({ membership, start }: ReportsScreenProps) {
+  const [page, setPage] = useState<"weekly" | "reports">(start ? "reports" : "weekly");
 
   return (
     <PageMain className="flex flex-col gap-3.5 pt-6 pb-16 print:hidden">
@@ -67,18 +75,18 @@ export default function ReportsScreen({ membership }: ReportsScreenProps) {
           { value: "reports", label: W.tabReports },
         ]}
       />
-      {page === "weekly" ? <WeeklyReport membership={membership} /> : <RangeReports membership={membership} />}
+      {page === "weekly" ? <WeeklyReport membership={membership} /> : <RangeReports membership={membership} start={start} />}
     </PageMain>
   );
 }
 
 /** The ten reports over a typed range (the page as it was before the weekly report). */
-function RangeReports({ membership }: ReportsScreenProps) {
-  const [initial] = useState(() => defaultRange(todayInCairo()));
+function RangeReports({ membership, start }: ReportsScreenProps) {
+  const [initial] = useState(() => start ?? defaultRange(todayInCairo()));
   const [from, setFrom] = useState<string>(initial.from);
   const [to, setTo] = useState<string>(initial.to);
   const [chosenDoctorId, setChosenDoctorId] = useState<string>("");
-  const [selected, setSelected] = useState<ReportKey>("visits");
+  const [selected, setSelected] = useState<ReportKey>(start?.report ?? "visits");
   const fixedDoctorId = fixedPractitionerId(membership);
   const practitionerId = fixedDoctorId ?? (chosenDoctorId === "" ? null : chosenDoctorId);
   const problem = rangeProblem(from, to);

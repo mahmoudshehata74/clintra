@@ -11,6 +11,7 @@ import { useLiveQuery } from "../../db/useLiveQuery";
 import { formatSlashDayMonth } from "../../domain/slashDate";
 import { todayInCairo } from "../../domain/time";
 import { PrintClinicBlock, PrintDayLine, PrintFoot, PrintPage, PrintTable, PrintTd, PrintTh } from "../day/PrintPage";
+import { withDoctorPrefix } from "../day/doctorName";
 import { formatPrintedAt } from "../day/printedAt";
 import { usePrintClinic } from "../day/usePrintClinic";
 import type { DashboardData } from "./dashboardModel";
@@ -100,7 +101,7 @@ export default function WeeklyReport({ membership }: WeeklyReportProps) {
       return;
     }
     try {
-      await navigator.clipboard.writeText(weeklySummaryText(report, { clinic: source.clinicName, doctor: doctorName }));
+      await navigator.clipboard.writeText(weeklySummaryText(report, { clinic: source.clinicName, doctor: doctorName ? withDoctorPrefix(doctorName) : null }));
       setCopyState("copied");
     } catch {
       setCopyState("failed");
@@ -138,7 +139,7 @@ export default function WeeklyReport({ membership }: WeeklyReportProps) {
                   label={W.doctorLabel}
                   value={chosenDoctorId}
                   onChange={setChosenDoctorId}
-                  options={[{ value: "", label: W.allDoctors }, ...doctors.map((doctor) => ({ value: doctor.id, label: `د. ${doctor.full_name}` }))]}
+                  options={[{ value: "", label: W.allDoctors }, ...doctors.map((doctor) => ({ value: doctor.id, label: withDoctorPrefix(doctor.full_name) }))]}
                 />
               </div>
             )}
@@ -247,9 +248,10 @@ function WeeklyBars({ report }: { report: Report }) {
   const highest = Math.max(1, ...report.bars.flatMap((bar) => [bar.current, bar.previous]));
   const percent = (count: number) => `${Math.round((count * 100) / highest)}%`;
   return (
-    <div className="px-[18px] py-4">
+    // Narrower padding and gaps on a phone, so seven weekday names fit under their bars.
+    <div className="px-3.5 py-4 min-[601px]:px-[18px]">
       <p className="mb-2 text-[11px] font-bold tracking-[0.05em] text-muted">{W.barsCaption}</p>
-      <ul className="grid h-[120px] grid-cols-7 items-end gap-2.5 px-1" aria-label={W.barsCaption}>
+      <ul className="grid h-[120px] grid-cols-7 items-end gap-1 px-0.5 min-[420px]:gap-2.5 min-[420px]:px-1" aria-label={W.barsCaption}>
         {report.bars.map((bar) => (
           <li key={bar.day} className="flex h-full flex-col justify-end" title={bar.label}>
             <span className="sr-only">{bar.label}</span>
@@ -260,7 +262,7 @@ function WeeklyBars({ report }: { report: Report }) {
           </li>
         ))}
       </ul>
-      <div aria-hidden="true" className="grid grid-cols-7 gap-2.5 px-1 pt-1.5 text-center text-[11px] text-muted">
+      <div aria-hidden="true" className="grid grid-cols-7 gap-1 px-0.5 pt-1.5 text-center text-[10px] text-muted min-[420px]:gap-2.5 min-[420px]:px-1 min-[420px]:text-[11px]">
         {report.bars.map((bar) => (
           <span key={bar.day} className="truncate">
             {bar.day}
@@ -304,7 +306,7 @@ function WeeklyReportPrint({
         <PrintDayLine>
           {`${W.title} · `}
           <WeekDates week={report.week} />
-          {doctorName ? ` · د. ${doctorName}` : ""}
+          {doctorName ? ` · ${withDoctorPrefix(doctorName)}` : ""}
         </PrintDayLine>
         <PrintTable>
           <thead>

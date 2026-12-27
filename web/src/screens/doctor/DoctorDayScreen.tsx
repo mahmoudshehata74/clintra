@@ -255,7 +255,8 @@ export default function DoctorDayScreen({
         <MorningSummary
           membership={morningMember}
           practitionerId={practitionerId}
-          onOpenVisitForm={setVisitFormVisitId}
+          today={today}
+          onOpenVisitForm={clinical ? setVisitFormVisitId : undefined}
           onOpenFollowUps={onOpenFollowUps}
           onOpenOwedInvoices={onOpenOwedInvoices}
         />

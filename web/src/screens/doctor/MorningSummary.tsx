@@ -7,7 +7,7 @@ import { useLiveQuery } from "../../db/useLiveQuery";
 import { findGeneralFormDefinition, readVisitFormValues } from "../../db/visitForm";
 import { readsClinicalText } from "../../domain/clinicalAccess";
 import { staffName } from "../../domain/staffName";
-import { addDaysToClinicDay, todayInCairo } from "../../domain/time";
+import { addDaysToClinicDay, type ClinicDay } from "../../domain/time";
 import { VisitStatus } from "../../domain/visitStatus";
 import DayTiles from "../day/DayTiles";
 import { OPEN_SYNC_REVIEW_EVENT } from "../day/SyncStatusChip";
@@ -20,7 +20,10 @@ export interface MorningSummaryProps {
   membership: Membership;
   /** The doctor whose day it is; null for an owner with no practitioner (every doctor's rows). */
   practitionerId: string | null;
-  onOpenVisitForm: (visitId: string) => void;
+  /** The clinic day on screen (App.tsx's ticking day): the card comes back, and recounts, when it changes. */
+  today: ClinicDay;
+  /** Opens a visit's form; without it (the owner's dashboard) the missing-diagnosis line is left out. */
+  onOpenVisitForm?: (visitId: string) => void;
   onOpenFollowUps: (tab: FollowUpsTab) => void;
   onOpenOwedInvoices: () => void;
 }
@@ -33,11 +36,10 @@ export interface MorningSummaryProps {
  * next day (a device preference, never synced). Money needs reports.view;
  * the missing-diagnosis line needs a clinical reader. Works offline.
  */
-export default function MorningSummary({ membership, practitionerId, onOpenVisitForm, onOpenFollowUps, onOpenOwedInvoices }: MorningSummaryProps) {
+export default function MorningSummary({ membership, practitionerId, today, onOpenVisitForm, onOpenFollowUps, onOpenOwedInvoices }: MorningSummaryProps) {
   const access = useIdentityAccess();
-  const today = todayInCairo();
   const money = access.allows("reports.view", canSeeReports(membership));
-  const clinical = access.allows("clinical.view", readsClinicalText(membership));
+  const clinical = onOpenVisitForm !== undefined && access.allows("clinical.view", readsClinicalText(membership));
 
   const closedOn = useLiveQuery(async () => (await db.preferences.get(morningClosedKey(membership.id)))?.value ?? "", [membership.id]);
   const summary = useLiveQuery<Summary>(async () => {
@@ -48,7 +50,7 @@ export default function MorningSummary({ membership, practitionerId, onOpenVisit
       db.messages.toArray(), db.sync_review.toArray(), db.membership_locations.toArray(), db.membership_practitioners.toArray(),
       db.users.get(membership.user_id), findGeneralFormDefinition(db),
     ]);
-    const since = addDaysToClinicDay(todayInCairo(), -(MISSING_DIAGNOSIS_DAYS - 1));
+    const since = addDaysToClinicDay(today, -(MISSING_DIAGNOSIS_DAYS - 1));
     const recentIds = visits
       .filter((visit) => visit.status === VisitStatus.Completed && visit.visit_date >= since)
       .map((visit) => visit.id);
@@ -81,7 +83,7 @@ export default function MorningSummary({ membership, practitionerId, onOpenVisit
       access: { practitionerId, money, clinical },
       now,
     });
-  }, [membership.id, membership.org_id, practitionerId, money, clinical]);
+  }, [membership.id, membership.org_id, practitionerId, money, clinical, today]);
 
   if (closedOn === undefined || closedOn === today || !summary) {
     return null;
@@ -90,7 +92,7 @@ export default function MorningSummary({ membership, practitionerId, onOpenVisit
   function open(line: MorningLine) {
     switch (line.kind) {
       case "missing_diagnosis":
-        if (line.visitId) onOpenVisitForm(line.visitId);
+        if (line.visitId) onOpenVisitForm?.(line.visitId);
         return;
       case "overdue_follow_ups":
         onOpenFollowUps("overdue");

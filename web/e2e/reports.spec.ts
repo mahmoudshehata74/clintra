@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { reportsStrings as R } from "../src/screens/reports/strings";
 import { REPORT_KEYS, REPORT_TITLES } from "../src/screens/reports/reportsModel";
-import { AUTH, enterPin, gotoSeededDay, SEEDED_DAY, lockOverlay, OWNER_NAME, OWNER_PIN, QUEUE_DR, S, sidebar, SIDEBAR, SLOTS_DR } from "./support";
+import { AUTH, enterPin, gotoSeededDay, SEEDED_DAY, lockOverlay, openRangeReports, OWNER_NAME, OWNER_PIN, QUEUE_DR, S, sidebar, SIDEBAR, SLOTS_DR } from "./support";
 
 // The reports page ("التقارير"): the owner reads every doctor's rows and all
 // ten reports; a login tied to one doctor reads that doctor's only; the front
@@ -14,7 +14,7 @@ const DOCTOR_LOGIN_PHONE = "01000000077";
 const DOCTOR_LOGIN_PIN = "4321";
 
 async function openReports(page: Page) {
-  await sidebar(page).getByRole("button", { name: SIDEBAR.navReports, exact: true }).click();
+  await openRangeReports(page);
   await expect(sidebar(page).getByRole("button", { name: SIDEBAR.navReports, exact: true })).toHaveAttribute("aria-current", "page");
 }
 

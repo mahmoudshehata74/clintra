@@ -6,7 +6,7 @@ import { VisitSource } from "../../domain/visitSource";
 import { VisitStatus } from "../../domain/visitStatus";
 import type { FollowUpRow, StalledRow } from "../followUps/followUpsModel";
 import type { DashboardData } from "../reports/dashboardModel";
-import { buildMorningSummary, morningClosedKey, type MorningSources } from "./morningSummaryModel";
+import { buildMorningSummary, morningClosedKey, owedReportRange, type MorningSources } from "./morningSummaryModel";
 
 // Sunday 2026-12-27 at 07:30 in Cairo.
 const TODAY: ClinicDay = "2026-12-27";
@@ -125,6 +125,14 @@ describe("buildMorningSummary", () => {
     const without = buildMorningSummary(sources({ data: owedData, access: { practitionerId: "doc-1", money: false, clinical: true } }));
     expect(without.lines).toEqual([]);
     expect(without.tiles.map((tile) => tile.label)).toEqual(["مواعيد النهارده", "الغياب الأسبوع اللي فات", "محتاج منك"]);
+  });
+
+  it("counts the same owed invoices the unpaid-invoices report it opens lists: issued in the year before last week", () => {
+    expect(owedReportRange(TODAY)).toEqual({ from: "2025-12-19", to: "2026-12-19" });
+    const owedData = data({
+      invoices: [invoice("edge", ago(8), 10000, 0), invoice("year", "2025-12-19", 10000, 0), invoice("older", "2025-12-18", 10000, 0)],
+    });
+    expect(buildMorningSummary(sources({ data: owedData })).lines[0]).toMatchObject({ kind: "owed_invoices", count: 2, detail: "200 ج.م" });
   });
 
   it("reads last week's no-show rate against the week before, as counts under five visits", () => {

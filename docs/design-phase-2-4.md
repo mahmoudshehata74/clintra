@@ -148,6 +148,28 @@ stalled plans, invoices owed for more than 7 days, and items waiting in the
 sync review. Money lines need `reports.view`. "اقفله لحد بكرة" is a device
 preference for that member and that day.
 
+Decisions taken while building it:
+- "مرضى جداد" reads "new of patients seen": patients whose first completed
+  visit ever falls in the week, out of the distinct patients with a
+  completed visit that week.
+- The owner's doctor chips, the week steps (not past the last finished
+  week), and every figure are computed on the device from what it holds, as
+  the dashboard is. Below 600px the table stacks into one entry per row, so
+  a phone never scrolls sideways; the bars keep all seven days.
+- The morning summary's lines open: overdue follow-ups and stalled plans,
+  the follow-ups page on that tab; a visit without a diagnosis, its visit
+  form (only where the doctor's screen can open it, so not above the owner's
+  dashboard); owed invoices, the unpaid-invoices report on the range of
+  invoices issued more than a week ago and within a year (the longest
+  report range), the same invoices the line counts; the sync review, its
+  sheet. The postponement line arrives with P9.
+- The card reappears on the next Cairo day, and recounts when the app's day
+  changes.
+- The demo (`?demo=1`) also holds both doctors' last two finished weeks
+  (`web/src/db/demoWeeklyHistory.ts`): paid invoices in another device's
+  number series, so this device's own numbers are untouched, and every
+  completed visit with a diagnosis but one.
+
 ## P3 Prescriptions (screen 24)
 
 A drug's duration gains a number of days (`duration_days`, 1 to 730) and an
