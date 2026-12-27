@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useGuardedActingMembership } from "../../auth/useActingMembership";
 import { attemptSave } from "../../components/ui/attemptSave";
@@ -90,9 +90,17 @@ function displacedPatientId(review: SyncReview): string | null {
  * A refused queue reorder (sync/syncGroups.ts) is already put back and the
  * other device's order already kept, so it offers only "تمام" too.
  */
+/** Asks the chip to open its review list from elsewhere (the morning summary's "راجعها"). */
+export const OPEN_SYNC_REVIEW_EVENT = "clintra:open-sync-review";
+
 export default function SyncStatusChip() {
   const connection = useConnectionStatus();
   const [isListOpen, setIsListOpen] = useState(false);
+  useEffect(() => {
+    const openList = () => setIsListOpen(true);
+    window.addEventListener(OPEN_SYNC_REVIEW_EVENT, openList);
+    return () => window.removeEventListener(OPEN_SYNC_REVIEW_EVENT, openList);
+  }, []);
   const [openVisitId, setOpenVisitId] = useState<string | null>(null);
   const access = useIdentityAccess();
   const clinical = access.allows("clinical.view", readsClinicalText(useGuardedActingMembership()));

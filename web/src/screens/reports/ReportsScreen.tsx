@@ -28,7 +28,8 @@ import {
   type ReportKey,
   type ReportValue,
 } from "./reportsModel";
-import { reportsStrings as T } from "./strings";
+import { reportsStrings as T, weeklyStrings as W } from "./strings";
+import WeeklyReport from "./WeeklyReport";
 
 interface ReportsScreenProps {
   /** The member reading: the owner picks a doctor (or all); a doctor's own membership reads only that doctor's rows. */
@@ -42,14 +43,37 @@ const RANGE_PROBLEM_TEXT = {
 } as const;
 
 /**
- * The reports page ("التقارير"): a date range (from/to, both included, at
- * most 366 days, this month by default), the owner's doctor filter, the ten
- * reports as chips, and the chosen one's summary figures, table and "تنزيل
- * CSV". Every figure is computed on the device from what it holds
- * (reportsModel.ts). Below 768px the figures wrap two to a row and the table
- * scrolls sideways inside its card.
+ * The reports page ("التقارير"): two tabs, the weekly report first (screen
+ * 21, WeeklyReport.tsx), then the range reports — a date range (from/to,
+ * both included, at most 366 days, this month by default), the owner's
+ * doctor filter, the ten reports as chips, and the chosen one's summary
+ * figures, table and "تنزيل CSV". Every figure is computed on the device
+ * from what it holds (reportsModel.ts, weeklyReportModel.ts). Below 768px the
+ * figures wrap two to a row and the table scrolls sideways inside its card.
  */
 export default function ReportsScreen({ membership }: ReportsScreenProps) {
+  const [page, setPage] = useState<"weekly" | "reports">("weekly");
+
+  return (
+    <PageMain className="flex flex-col gap-3.5 pt-6 pb-16 print:hidden">
+      <ToggleGroup
+        variant="patientTab"
+        label={W.pageTabsLabel}
+        value={page}
+        onChange={setPage}
+        className="self-start"
+        options={[
+          { value: "weekly", label: W.tabWeekly },
+          { value: "reports", label: W.tabReports },
+        ]}
+      />
+      {page === "weekly" ? <WeeklyReport membership={membership} /> : <RangeReports membership={membership} />}
+    </PageMain>
+  );
+}
+
+/** The ten reports over a typed range (the page as it was before the weekly report). */
+function RangeReports({ membership }: ReportsScreenProps) {
   const [initial] = useState(() => defaultRange(todayInCairo()));
   const [from, setFrom] = useState<string>(initial.from);
   const [to, setTo] = useState<string>(initial.to);
@@ -95,7 +119,7 @@ export default function ReportsScreen({ membership }: ReportsScreenProps) {
   }
 
   return (
-    <PageMain className="flex flex-col gap-3.5 pt-6 pb-16 print:hidden">
+    <>
       <Card>
         <div className="flex flex-wrap items-start gap-3 p-4">
           <div className="w-[150px]">
@@ -137,7 +161,7 @@ export default function ReportsScreen({ membership }: ReportsScreenProps) {
       ) : report ? (
         <ReportView report={report} onDownload={download} />
       ) : null}
-    </PageMain>
+    </>
   );
 }
 
