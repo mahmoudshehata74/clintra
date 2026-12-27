@@ -40,6 +40,8 @@ import { dayScreenStrings } from "./screens/day/strings";
 import MessagesScreen from "./screens/messages/MessagesScreen";
 import { messagesStrings } from "./screens/messages/strings";
 import PatientsScreen from "./screens/patient/PatientsScreen";
+import FollowUpsScreen from "./screens/followUps/FollowUpsScreen";
+import { followUpsStrings } from "./screens/followUps/strings";
 import ReportsScreen from "./screens/reports/ReportsScreen";
 import DashboardScreen from "./screens/reports/DashboardScreen";
 import { canSeeReports } from "./screens/reports/reportsModel";
@@ -222,7 +224,7 @@ export default function App() {
   // role, on the same guarded membership — an owner's half-edited template
   // survives an idle lock too. The patients page ("المرضى") — search and
   // the patient profile — does the same, for every role.
-  type ViewKey = "dashboard" | "day" | "patients" | "doctor" | "visit" | "messages" | "reports";
+  type ViewKey = "dashboard" | "day" | "patients" | "followups" | "doctor" | "visit" | "messages" | "reports";
   const [selectedView, setSelectedView] = useState<ViewKey>("day");
   const viewingMembership = useGuardedActingMembership();
   const currentView: ViewKey = selectedView;
@@ -266,6 +268,8 @@ export default function App() {
   const isVisitViewShown = currentView === "visit" && activeDoctorPractitionerId !== null && clinical;
   const isMessagesViewShown = currentView === "messages" && viewingMembership !== undefined && hasPermission(access, "messages.send", true);
   const isPatientsViewShown = currentView === "patients" && viewingMembership !== undefined;
+  // The follow-ups page ("المتابعات", screen 20): every role, like the patients page.
+  const isFollowUpsViewShown = currentView === "followups" && viewingMembership !== undefined;
   // The reports page ("التقارير"): the owner, or a membership tied to a doctor (canSeeReports).
   const isReportsViewShown = currentView === "reports" && viewingMembership !== undefined && hasPermission(access, "reports.view", canSeeReports(viewingMembership));
   const isDashboardViewShown = currentView === "dashboard" && viewingMembership?.role === Role.Owner && !isSupportMode();
@@ -347,6 +351,8 @@ export default function App() {
                 ? "messages"
                 : isPatientsViewShown
                   ? "patients"
+                  : isFollowUpsViewShown
+                    ? "followups"
                   : isReportsViewShown
                     ? "reports"
                     : (openSection ?? "day")
@@ -355,7 +361,10 @@ export default function App() {
           // The audit and settings sheets open over the day screen, so
           // picking either (or "اليوم") leaves the doctor's day, the visit,
           // the messages page and the patients page.
-          setSelectedView(key === "dashboard" || key === "doctor" || key === "visit" || key === "messages" || key === "patients" || key === "reports" ? key : "day");
+          setSelectedView(
+            key === "dashboard" || key === "doctor" || key === "visit" || key === "messages" || key === "patients"
+              || key === "followups" || key === "reports" ? key : "day",
+          );
           setOpenSection(key === "audit" || key === "settings" ? key : null);
         }}
         title={
@@ -369,6 +378,8 @@ export default function App() {
                 ? messagesStrings.appBarTitle
                 : isPatientsViewShown
                   ? patientProfileStrings.appBarTitle
+                  : isFollowUpsViewShown
+                    ? followUpsStrings.appBarTitle
                   : isReportsViewShown
                     ? reportsStrings.appBarTitle
                     : dayScreenTitle
@@ -387,7 +398,7 @@ export default function App() {
             the current visit: it owns the seed/boot load, the day actually
             on screen (onTodayChange, which both read) and any sheet left
             open, none of which should restart on switching views. */}
-        <div className={isDashboardViewShown || isDoctorViewShown || isVisitViewShown || isMessagesViewShown || isPatientsViewShown || isReportsViewShown ? "hidden" : undefined}>
+        <div className={isDashboardViewShown || isDoctorViewShown || isVisitViewShown || isMessagesViewShown || isPatientsViewShown || isFollowUpsViewShown || isReportsViewShown ? "hidden" : undefined}>
           <DayScreen
             isSettingsOpen={isSettingsOpen}
             onCloseSettings={() => setOpenSection(null)}
@@ -413,6 +424,7 @@ export default function App() {
         )}
         {isMessagesViewShown && <MessagesScreen membership={viewingMembership} />}
         {isPatientsViewShown && <PatientsScreen />}
+        {isFollowUpsViewShown && <FollowUpsScreen membership={viewingMembership} />}
         {isReportsViewShown && <ReportsScreen membership={viewingMembership} />}
         {isDashboardViewShown && <DashboardScreen orgId={viewingMembership.org_id} today={dayScreenToday} />}
       </AppShell>

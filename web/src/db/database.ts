@@ -11,6 +11,7 @@ import type {
   DevicePreference,
   DeviceRegistration,
   DeviceKey,
+  FollowUp,
   FormDefinition,
   Invoice,
   InvoiceItem,
@@ -74,6 +75,7 @@ export class ClintraDatabase extends Dexie {
   prescription_items!: EntityTable<PrescriptionItem, "id">;
   messages!: EntityTable<Message, "id">;
   message_templates!: EntityTable<MessageTemplate, "id">;
+  follow_ups!: EntityTable<FollowUp, "id">;
   sync_ops!: EntityTable<SyncOp, "op_id">;
   sync_review!: EntityTable<SyncReview, "id">;
   device!: EntityTable<DeviceRegistration, "id">;
@@ -659,6 +661,17 @@ export class ClintraDatabase extends Dexie {
     this.version(31).stores({
       visits:
         "id, [org_id+location_id+visit_date+status], [practitioner_id+visit_date], &[practitioner_id+visit_date+position], &[practitioner_id+visit_date+unique_scheduled_at], [patient_id+status]",
+    });
+
+    // Follow-ups (db/followUps.ts; the server's
+    // 2026_09_12_000091_create_follow_ups_table.php; docs/schema.md's v32
+    // additions). A new store, so nothing to backfill:
+    // - &visit_id: one follow-up per visit, enforced by the database itself,
+    //   and the lookup the visit workspace's "متابعة بعد" makes.
+    // - patient_id: a patient's follow-ups (the profile's timeline, P8).
+    // - due_date: the follow-ups page reads open ones by due date.
+    this.version(32).stores({
+      follow_ups: "id, &visit_id, patient_id, due_date",
     });
   }
 }

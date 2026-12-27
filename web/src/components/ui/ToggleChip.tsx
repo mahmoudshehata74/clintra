@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes } from "react";
 
-export type ToggleChipVariant = "service" | "filter" | "tab" | "patientTab" | "channel";
+export type ToggleChipVariant = "service" | "filter" | "tab" | "patientTab" | "channel" | "chip";
 
 export interface ToggleChipProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> {
   variant: ToggleChipVariant;
@@ -51,6 +51,14 @@ const VARIANT_LOOK: Record<ToggleChipVariant, { base: string; unpressed: string;
     base: "rounded-chip border-0 px-3 py-[6px] text-[11.5px] font-semibold",
     unpressed: "bg-transparent text-muted",
     pressed: "bg-card text-text shadow-s",
+  },
+  // docs/reference/clintra-screens-v2.html's `.chip` (screens 20 to 32), at
+  // least 44px tall: a chip in a row is a touch target
+  // (docs/design-phase-2-4.md's shared rules).
+  chip: {
+    base: "min-h-11 rounded-control border-[1.5px] px-3 py-1.5 text-xs font-semibold",
+    unpressed: "border-rule bg-field text-muted",
+    pressed: "border-green bg-green-wash text-green",
   },
 };
 

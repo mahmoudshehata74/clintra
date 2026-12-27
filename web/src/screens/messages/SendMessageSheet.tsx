@@ -27,6 +27,13 @@ export interface SendMessageStart {
   /** The text to start from; without it, the template's own filled text. */
   body?: string;
   channel?: MessageChannel;
+  /**
+   * Values the start template is filled with in place of the visit's own:
+   * a follow-up reminder's {{date}} is the day it was due, not the visit's.
+   * Only for `templateKey`; another template picked in the sheet reads the
+   * visit as usual.
+   */
+  values?: Partial<TemplateValues>;
 }
 
 interface SendMessageSheetProps {
@@ -126,7 +133,11 @@ export default function SendMessageSheet({ visitId, start, onDismiss }: SendMess
   const text =
     edited?.key === templateKey
       ? edited.text
-      : initialMessageText(templateKey, effectiveBody(templateKey, data.overrides.get(templateKey)), data.values);
+      : initialMessageText(
+          templateKey,
+          effectiveBody(templateKey, data.overrides.get(templateKey)),
+          templateKey === start?.templateKey ? { ...data.values, ...start.values } : data.values,
+        );
   const warning = missingValuesWarning(text);
   const patient = data.patient;
 

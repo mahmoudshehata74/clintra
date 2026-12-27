@@ -69,6 +69,20 @@ export const visitWorkspaceStrings = {
   currentVisitTitle: "الزيارة الحالية",
   currentVisitEmpty: "مفيش زيارة مفتوحة دلوقتي",
   currentVisitOpenDoctorDay: "افتح شاشة الطبيب",
+
+  // "متابعة بعد" (screen 23's `.fup`, docs/design-phase-2-4.md's P1).
+  followUpHeading: "متابعة بعد",
+  followUpWeek: "أسبوع",
+  followUpTwoWeeks: "أسبوعين",
+  followUpMonth: "شهر",
+  followUpOtherDate: "تاريخ تاني",
+  followUpNone: "من غير متابعة",
+  followUpDateLabel: "تاريخ المتابعة",
+  followUpDatePlaceholder: "2027-01-10",
+  followUpSetDate: "حدّد",
+  followUpCancel: "إلغاء",
+  followUpInvalidDate: "التاريخ لازم يكون بعد يوم الزيارة، وفي خلال سنتين",
+  followUpFailed: "المتابعة ما اتحفظتش، جرّب تاني",
 } as const;
 
 // Corrections after completion (docs/design-clinical-corrections.md): the

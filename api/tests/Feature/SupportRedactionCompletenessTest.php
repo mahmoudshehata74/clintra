@@ -12,7 +12,7 @@ use App\Support\Sync\SyncableTables;
  */
 const SUPPORT_NOT_CLINICAL = [
     // Fixed vocabularies the database checks.
-    'care_plan_items.status', 'care_plans.status', 'invoices.status', 'memberships.location_scope',
+    'care_plan_items.status', 'care_plans.status', 'follow_ups.closed_reason', 'follow_ups.status', 'invoices.status', 'memberships.location_scope',
     'memberships.practitioner_scope', 'memberships.role', 'message_templates.key', 'messages.channel',
     'messages.template_key', 'payments.method', 'schedule_exceptions.type', 'schedules.mode',
     'schedules.next_mode', 'visits.source', 'visits.status',

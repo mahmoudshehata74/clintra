@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registrationStrings as activation } from "../src/auth/registrationStrings";
+import { followUpsStrings as FU } from "../src/screens/followUps/strings";
 import { reportsStrings as R } from "../src/screens/reports/strings";
 import { prepareAudit } from "./auditSupport";
 import { layoutFindings } from "./layoutGuard";
@@ -242,6 +243,23 @@ test("other screens: patients, messages, reports, dashboard, doctor's day", asyn
   await sidebar(page).getByRole("button", { name: SIDEBAR.navDoctor, exact: true }).click();
   await expect(sidebar(page).getByRole("button", { name: SIDEBAR.navDoctor, exact: true })).toHaveAttribute("aria-current", "page");
   await guard(page, "doctor's day");
+});
+
+test("follow-ups page: every tab", async ({ page }) => {
+  await seededDayWithLongNames(page);
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navFollowUps, exact: true }).click();
+  const tabs = page.getByRole("group", { name: FU.tabsLabel, exact: true });
+  for (const tab of [FU.tabOverdue, FU.tabWeek, FU.tabStalled, FU.tabLapsed]) {
+    await tabs.getByRole("button", { name: new RegExp(`^${tab}`) }).click();
+    await expect(tabs.getByRole("button", { name: new RegExp(`^${tab}`) })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("main li").first()).toBeVisible();
+    await guard(page, `follow-ups page, ${tab}`);
+  }
+  // A row asking which reason closes it.
+  await tabs.getByRole("button", { name: new RegExp(`^${FU.tabOverdue}`) }).click();
+  await page.locator("main li").first().getByRole("button", { name: FU.close, exact: true }).click();
+  await expect(page.getByRole("group", { name: FU.closeQuestion, exact: true })).toBeVisible();
+  await guard(page, "follow-ups page, closing a row");
 });
 
 test("care plan sheet", async ({ page }) => {

@@ -2124,3 +2124,30 @@ it holds, and every function the worker can execute; a migration that
 changes any of them changes that test with it. `clintra:preflight` checks
 the four roles' attributes, the owner's three memberships, and that the
 worker belongs to nothing and inherits nothing.
+
+## Follow-ups
+
+`follow_ups` (`2026_09_12_000091_create_follow_ups_table.php`,
+`docs/schema.md`'s v32 additions) is built as every synced table now is: a
+client-made uuid; every reference bound to the row's organization by a
+composite key (`location_id`, `patient_id`, `practitioner_id`, `visit_id`,
+`closed_by`, `created_by`); `rev` with `enforce_row_rev()`; ENABLE and FORCE
+RLS with one policy, the visits scope (`org_id = current_org()`, the branch in
+`allowed_locations()`, the practitioner in `allowed_practitioners()`), for
+USING and WITH CHECK. `clintra_app` holds `SELECT`, `INSERT` and `UPDATE` of
+`due_date`, `status`, `closed_reason`, `closed_by` and `closed_at` only; no
+`DELETE`.
+
+`SyncOpApplier`'s follow-up rule reads the visit through visits' own policy
+and refuses, before any write: a delete (`follow_up_immutable`); a row that is
+not well formed, names another patient, practitioner or branch than its
+visit's, or is set (created, moved, reopened) while the visit is not in the
+room or completed (`follow_up_invalid`). `created_by` on a create and
+`closed_by` on a close are actor claims held like `ACTOR_COLUMNS`: a
+membership of the organization when unenforced (`actor_not_in_org`), the
+proven person when enforced (`actor_mismatch`). In an enforced organization
+setting it needs the visit's own practitioner (`permission_denied`, the same
+visit test as a visit form's); closing it does not. A second row for one
+visit is `conflict_visit_has_follow_up` (`PARENT_UNIQUE_CONSTRAINTS`).
+`tests/Feature/Rls/FollowUpsTest.php` covers each rule, another clinic,
+another branch, an enforced front desk and an unenforced clinic.

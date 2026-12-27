@@ -33,6 +33,7 @@ const GROUP_LAYOUT: Record<ToggleChipVariant, string> = {
   // Wraps rather than scrolls, so no tab ever sits hidden past a phone's edge.
   patientTab: "flex flex-wrap gap-0.5",
   channel: "flex gap-1 rounded-control border border-rule bg-field p-[3px]",
+  chip: "flex flex-wrap gap-1.5",
 };
 
 /** Single-selection over a row of ToggleChip — controlled (value/onChange). Arrow-key navigation is not implemented. */

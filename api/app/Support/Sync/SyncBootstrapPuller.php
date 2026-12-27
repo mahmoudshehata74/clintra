@@ -64,8 +64,11 @@ class SyncBootstrapPuller
      * date, so a fresh device books around a closure from its first pull.
      * visit_form_revisions are windowed through their visit's date, like
      * prescriptions, so a fresh device shows "تم التعديل" and the history of
-     * a corrected visit in the window. Each stage was appended after the existing
-     * ones, so a cursor minted before it existed keeps its meaning.
+     * a corrected visit in the window. follow_ups come when their visit is in
+     * the window or they are still open, so an overdue follow-up of an older
+     * visit reaches a fresh device too, as an active care plan does. Each
+     * stage was appended after the existing ones, so a cursor minted before it
+     * existed keeps its meaning.
      */
     private const STAGE_DAY_STATE = 0;
 
@@ -91,7 +94,9 @@ class SyncBootstrapPuller
 
     private const STAGE_VISIT_FORM_REVISIONS = 11;
 
-    private const STAGE_DONE = 12;
+    private const STAGE_FOLLOW_UPS = 12;
+
+    private const STAGE_DONE = 13;
 
     /**
      * @return array{cursor: string, has_more: bool, rows: list<array{entity: string, entity_id: string, rev: int, payload: array<string, mixed>}>}
@@ -229,6 +234,18 @@ class SyncBootstrapPuller
                 ->orderBy('id')
                 ->limit(self::PAGE_SIZE + 1)
                 ->get(),
+            // A visit's follow-up: windowed through its visit's date, and every open one.
+            self::STAGE_FOLLOW_UPS => DB::table('follow_ups')
+                ->where(function ($q) use ($from, $to) {
+                    $q->where('status', 'open')
+                        ->orWhereIn('visit_id', function ($visits) use ($from, $to) {
+                            $visits->select('id')->from('visits')->whereBetween('visit_date', [$from, $to]);
+                        });
+                })
+                ->when($afterId !== null, fn ($q) => $q->where('id', '>', $afterId))
+                ->orderBy('id')
+                ->limit(self::PAGE_SIZE + 1)
+                ->get(),
             default => throw new InvalidArgumentException("unknown bootstrap stage: {$stage}"),
         };
     }
@@ -282,6 +299,7 @@ class SyncBootstrapPuller
             self::STAGE_CARE_PLAN_ITEMS => 'care_plan_items',
             self::STAGE_SCHEDULE_EXCEPTIONS => 'schedule_exceptions',
             self::STAGE_VISIT_FORM_REVISIONS => 'visit_form_revisions',
+            self::STAGE_FOLLOW_UPS => 'follow_ups',
         };
     }
 
@@ -294,7 +312,7 @@ class SyncBootstrapPuller
             return [self::STAGE_DAY_STATE, null];
         }
 
-        if (! preg_match('/^([0-9]|1[01]):([0-9a-fA-F-]*)$/', $cursor, $matches)) {
+        if (! preg_match('/^([0-9]|1[0-2]):([0-9a-fA-F-]*)$/', $cursor, $matches)) {
             throw new InvalidArgumentException("malformed bootstrap cursor: {$cursor}");
         }
 

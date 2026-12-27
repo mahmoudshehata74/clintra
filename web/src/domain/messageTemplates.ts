@@ -4,7 +4,7 @@ import { formatEgyptianPhoneForDisplay } from "./phone";
 import { formatCairoDisplayDate, type ClinicDay, type ClockTime } from "./time";
 
 /**
- * The message templates (docs/schema.md's v19 additions). The six keys, their
+ * The message templates (docs/schema.md's v19 and v32 additions). The seven keys, their
  * names, descriptions, kinds and default bodies ship with the app, here — not
  * in the database: a default seeded by a migration would only reach the
  * organizations that existed when it ran. message_templates stores only an
@@ -17,6 +17,7 @@ export const MessageTemplateKey = {
   PostVisitFollowup: "post_visit_followup",
   CarePlanSessionReminder: "care_plan_session_reminder",
   BalanceReminder: "balance_reminder",
+  FollowupDue: "followup_due",
   Custom: "custom",
 } as const;
 
@@ -70,6 +71,15 @@ export const MESSAGE_TEMPLATES: readonly MessageTemplateDefinition[] = [
     kind: MessageTemplateKind.Optional,
     defaultBody:
       "مرحباً {{patient_name}}،\nشكراً لزيارتك {{clinic_name}}. إزاي حالتك دلوقتي؟\nلو محتاج أي حاجة، كلّمنا: {{clinic_phone}}",
+    editable: true,
+  },
+  {
+    key: MessageTemplateKey.FollowupDue,
+    name: "متابعة متأخرة",
+    description: "لما ميعاد المتابعة يعدّي",
+    kind: MessageTemplateKind.Suggested,
+    defaultBody:
+      "مرحباً {{patient_name}}،\nميعاد متابعتك مع {{doctor_name}} في {{clinic_name}} كان {{date}}.\nعشان تحجز ميعاد، كلّمنا: {{clinic_phone}}",
     editable: true,
   },
   {

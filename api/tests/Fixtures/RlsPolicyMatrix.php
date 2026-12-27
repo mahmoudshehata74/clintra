@@ -55,6 +55,15 @@ return [
         'practitioner_id' => ['practitioners', false, true],
         'pushed_by_membership_id' => ['memberships', true, true],
     ],
+    'follow_ups' => [
+        'closed_by' => ['memberships', false, true],
+        'created_by' => ['memberships', true, true],
+        'location_id' => ['locations', true, true],
+        'org_id' => ['organizations', true, false],
+        'patient_id' => ['patients', true, true],
+        'practitioner_id' => ['practitioners', true, true],
+        'visit_id' => ['visits', true, true],
+    ],
     'form_definitions' => [
         'template_id' => ['specialty_templates', true, false],
     ],

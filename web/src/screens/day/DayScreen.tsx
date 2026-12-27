@@ -18,6 +18,7 @@ import {
   undoMostRecentPatientMutation,
   undoMostRecentPaymentMutation,
 } from "../../db/mutate";
+import { seedPhaseTwoDemo } from "../../db/demoPhaseTwo";
 import { seedDatabase, seededVisitsDate } from "../../db/seed";
 import type {
   ClinicDay,
@@ -82,7 +83,7 @@ import { dayScreenStrings } from "./strings";
 import { formatMoneyAmount } from "../money";
 import type { UndoAction } from "./undoAction";
 import UndoToast from "./UndoToast";
-import { SEED_DAY_QUERY_PARAM } from "../../domain/appMode";
+import { isDemoModeRequested, SEED_DAY_QUERY_PARAM } from "../../domain/appMode";
 import { isSupportMode } from "../../auth/supportMode";
 
 interface StaticData {
@@ -296,7 +297,11 @@ export default function DayScreen({
     let cancelled = false;
 
     async function load() {
-      if (!isSupportMode()) await seedDatabase(db, { includeQueueDemo: true, realPinHash: true });
+      if (!isSupportMode()) {
+        const seeded = await seedDatabase(db, { includeQueueDemo: true, realPinHash: true });
+        // The demo clinic's phase 2 and 4 rows, only on the demo that was just seeded.
+        if (seeded && isDemoModeRequested()) await seedPhaseTwoDemo(db);
+      }
       // Registration is transparent (Layer 1): right after the seed, this
       // writes the device row (migrating any pre-v8 localStorage id) and primes
       // the synchronous device-id cache the write path reads. It also yields

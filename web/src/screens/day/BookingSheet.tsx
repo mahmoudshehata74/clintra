@@ -84,16 +84,18 @@ type Step =
 export type BookingSheetMode = "booking" | "walk_in";
 
 /**
- * Booking a care plan's session (screen 17's "احجز الجلسة التالية"): the
- * patient and the session's service are already chosen, the booking links
- * the visit to the session (db/visitBooking.ts's and db/visitQueue.ts's
- * carePlanItemId), and the day — the caller's visitDate — moves a day at a
- * time through onVisitDateChange, never before earliestDate.
+ * Booking with the patient already chosen, and the day — the caller's
+ * visitDate — moving a day at a time through onVisitDateChange, never before
+ * earliestDate. A care plan's session (screen 17's "احجز الجلسة التالية")
+ * also fixes the session's service and links the visit to the session
+ * (db/visitBooking.ts's and db/visitQueue.ts's carePlanItemId); a
+ * follow-up's booking (screen 20's "احجز") fixes only the patient, and the
+ * service is chosen as usual.
  */
 export interface BookingPrefill {
   patient: Patient;
-  serviceId: string;
-  carePlanItemId: string;
+  serviceId?: string;
+  carePlanItemId?: string;
   earliestDate: ClinicDay;
   onVisitDateChange: (date: ClinicDay) => void;
 }
@@ -330,7 +332,7 @@ export default function BookingSheet({
     } catch (error) {
       // Only a session's booking can be refused here (it is no longer
       // bookable, its plan was stopped); say so in the sheet.
-      if (!prefill) {
+      if (!prefill?.carePlanItemId) {
         throw error;
       }
       setPrefillError(carePlanErrorMessage(error));
@@ -364,7 +366,7 @@ export default function BookingSheet({
       );
       onDismiss();
     } catch (error) {
-      if (!prefill) {
+      if (!prefill?.carePlanItemId) {
         throw error;
       }
       setPrefillError(carePlanErrorMessage(error));
@@ -583,10 +585,10 @@ export default function BookingSheet({
               <span className="text-[15px] font-semibold text-text">{step.patient.full_name}</span>
               <span className="text-[12px] text-muted">
                 <Ltr>{step.time}</Ltr>
-                {prefill && ` · ${service.name}`}
+                {prefill?.serviceId && ` · ${service.name}`}
               </span>
             </div>
-            {!prefill && services.length >= 2 && (
+            {!prefill?.serviceId && services.length >= 2 && (
               <Field label={dayScreenStrings.bookingServiceFieldLabel} id="booking-service-confirm">
                 <ToggleGroup
                   variant="service"
@@ -611,10 +613,10 @@ export default function BookingSheet({
               <span className="text-[15px] font-semibold text-text">{step.patient.full_name}</span>
               <span className="text-[12px] text-muted">
                 {dayScreenStrings.addToQueueConfirmPrefix} <Ltr>{step.position}</Ltr>
-                {prefill && ` · ${service.name}`}
+                {prefill?.serviceId && ` · ${service.name}`}
               </span>
             </div>
-            {!prefill && services.length >= 2 && (
+            {!prefill?.serviceId && services.length >= 2 && (
               <Field label={dayScreenStrings.bookingServiceFieldLabel} id="booking-service-confirm-queue">
                 <ToggleGroup
                   variant="service"

@@ -1,5 +1,11 @@
-import type { CarePlanItem, Invoice, Message, Patient, Visit } from "../../db/types";
-import { InvoiceStatus } from "../../db/types";
+import type { CarePlanItem, FollowUp, Invoice, Message, Patient, Visit } from "../../db/types";
+import { FollowUpStatus, InvoiceStatus } from "../../db/types";
+import {
+  dueDayPhrase,
+  followUpProgress,
+  isInReminderWindow,
+  isRemindedForDue,
+} from "../../domain/followUps";
 import type { Piastres } from "../../domain/money";
 import { normalizeEgyptianPhone } from "../../domain/phone";
 import { addDaysToClinicDay, clockTimeInCairo, todayInCairo, type ClinicDay } from "../../domain/time";
@@ -17,6 +23,7 @@ export const SuggestedTemplateKey = {
   CarePlanSessionReminder: "care_plan_session_reminder",
   PostVisitFollowup: "post_visit_followup",
   BalanceReminder: "balance_reminder",
+  FollowupDue: "followup_due",
 } as const;
 
 export type SuggestedTemplateKey = (typeof SuggestedTemplateKey)[keyof typeof SuggestedTemplateKey];
@@ -33,6 +40,8 @@ export interface SuggestedMessage {
   reason: string;
   /** False when the patient has no usable mobile number: the row reads "مفيش رقم" and offers no button. */
   hasPhone: boolean;
+  /** A follow-up reminder's due date: the send sheet fills {{date}} with it, not the visit's day. */
+  dueDate?: ClinicDay;
 }
 
 export interface SuggestionSources {
@@ -40,6 +49,7 @@ export interface SuggestionSources {
   patients: readonly Patient[];
   invoices: readonly Invoice[];
   carePlanItems: readonly Pick<CarePlanItem, "visit_id">[];
+  followUps: readonly FollowUp[];
   messages: readonly Pick<Message, "patient_id" | "visit_id" | "template_key" | "attempted_at">[];
   access: MessageAccess;
   now: Date;
@@ -80,6 +90,7 @@ const KIND_ORDER: Record<SuggestedTemplateKey, number> = {
   [SuggestedTemplateKey.AppointmentReminder]: 0,
   [SuggestedTemplateKey.CarePlanSessionReminder]: 0,
   [SuggestedTemplateKey.PostVisitFollowup]: 1,
+  [SuggestedTemplateKey.FollowupDue]: 1,
   [SuggestedTemplateKey.BalanceReminder]: 2,
 };
 
@@ -125,7 +136,14 @@ export function suggestedMessages(sources: SuggestionSources): SuggestedMessage[
   );
 
   const rows: { row: SuggestedMessage; sortTime: string }[] = [];
-  const pushRow = (templateKey: SuggestedTemplateKey, patientId: string, visitId: string, reason: string, sortTime = "") => {
+  const pushRow = (
+    templateKey: SuggestedTemplateKey,
+    patientId: string,
+    visitId: string,
+    reason: string,
+    sortTime = "",
+    dueDate?: ClinicDay,
+  ) => {
     const patient = patientsById.get(patientId);
     if (!patient) {
       return;
@@ -140,6 +158,7 @@ export function suggestedMessages(sources: SuggestionSources): SuggestedMessage[
         visitId,
         reason,
         hasPhone: phone !== null && phone.ok,
+        ...(dueDate === undefined ? {} : { dueDate }),
       },
       sortTime,
     });
@@ -166,6 +185,26 @@ export function suggestedMessages(sources: SuggestionSources): SuggestedMessage[
         pushRow(SuggestedTemplateKey.PostVisitFollowup, visit.patient_id, visit.id, T.suggestedFollowup);
       }
     }
+  }
+
+  // A follow-up due within two days or up to fourteen days late, open, not
+  // booked or done by a later visit, and not reminded for that due date yet.
+  const visitsById = new Map(sources.visits.map((visit) => [visit.id, visit]));
+  for (const followUp of sources.followUps) {
+    const origin = visitsById.get(followUp.visit_id);
+    if (
+      followUp.status !== FollowUpStatus.Open ||
+      origin === undefined ||
+      !visible(origin) ||
+      !isInReminderWindow(followUp.due_date, today) ||
+      isRemindedForDue(sources.messages, followUp.visit_id, followUp.due_date) ||
+      followUpProgress(followUp, origin.visit_date, sources.visits).kind !== "waiting"
+    ) {
+      continue;
+    }
+    const phrase = dueDayPhrase(followUp.due_date, today);
+    const reason = followUp.due_date < today ? `${T.suggestedFollowUpWas} ${phrase}` : `${T.suggestedFollowUpDue} ${phrase}`;
+    pushRow(SuggestedTemplateKey.FollowupDue, followUp.patient_id, followUp.visit_id, reason, followUp.due_date, followUp.due_date);
   }
 
   const oldestOwedByPatient = new Map<string, Invoice>();

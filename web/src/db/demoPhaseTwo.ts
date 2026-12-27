@@ -1,0 +1,166 @@
+import { GENERAL_SPECIALTY_TEMPLATE_ID } from "../domain/referenceData";
+import { id } from "../domain/id";
+import type { Piastres } from "../domain/money";
+import { addDaysToClinicDay, cairoInstant, todayInCairo, type ClinicDay } from "../domain/time";
+import { VisitSource } from "../domain/visitSource";
+import { VisitStatus } from "../domain/visitStatus";
+import type { ClintraDatabase } from "./database";
+import { findSeededSlotsPractitioner } from "./seed";
+import {
+  CarePlanItemStatus,
+  CarePlanStatus,
+  FollowUpStatus,
+  type CarePlan,
+  type CarePlanItem,
+  type FollowUp,
+  type Patient,
+  type Visit,
+} from "./types";
+
+/**
+ * The demo clinic's rows for phases 2 and 4 (`?demo=1`,
+ * docs/design-phase-2-4.md's "Demo data"): invented patients, visits and
+ * follow-ups placed relative to the day the demo is opened, so every new
+ * screen shows something believable that day. Every date is at least 35 days
+ * back or later than two days ahead, outside this month's reports and outside
+ * "مقترح النهارده"'s follow-up window, so the existing demo day reads as it did.
+ * Written once, straight into the local store like the seed (db/seed.ts):
+ * nothing here is pushed.
+ */
+export async function seedPhaseTwoDemo(db: ClintraDatabase, now: Date = new Date()): Promise<void> {
+  const today = todayInCairo(now);
+  await db.transaction(
+    "rw",
+    [db.organizations, db.locations, db.practitioners, db.memberships, db.services, db.patients, db.visits, db.follow_ups, db.care_plans, db.care_plan_items],
+    async () => {
+      if ((await db.follow_ups.count()) > 0) {
+        return;
+      }
+      const [organization] = await db.organizations.toArray();
+      const [location] = await db.locations.toArray();
+      const owner = (await db.memberships.toArray()).find((membership) => membership.practitioner_id !== null);
+      const services = await db.services.toArray();
+      if (!organization || !location || !owner || services.length < 2) {
+        return;
+      }
+      const practitioner = await findSeededSlotsPractitioner(db);
+      const createdAt = now.toISOString();
+
+      const patient = (fullName: string, gender: "male" | "female", phone: string | null, birthYear: number): Patient => ({
+        id: id(),
+        org_id: organization.id,
+        full_name: fullName,
+        phone,
+        gender,
+        birth_year: birthYear,
+        note: null,
+        created_at: createdAt,
+        archived_at: null,
+        rev: 1,
+      });
+      const visit = (patientId: string, day: ClinicDay, overrides: Partial<Visit> = {}): Visit => {
+        const scheduledAt = cairoInstant(day, "10:00");
+        return {
+          id: id(),
+          org_id: organization.id,
+          location_id: location.id,
+          practitioner_id: practitioner.id,
+          patient_id: patientId,
+          service_id: services[0].id,
+          care_plan_item_id: null,
+          visit_date: day,
+          position: 1,
+          scheduled_at: scheduledAt,
+          unique_scheduled_at: scheduledAt,
+          status: VisitStatus.Completed,
+          is_overbooked: false,
+          source: VisitSource.Phone,
+          arrived_at: cairoInstant(day, "09:52"),
+          started_at: cairoInstant(day, "10:04"),
+          ended_at: cairoInstant(day, "10:16"),
+          cancel_reason: null,
+          rescheduled_from: null,
+          created_by: owner.id,
+          created_at: createdAt,
+          note: null,
+          rev: 1,
+          ...overrides,
+        };
+      };
+      const followUp = (origin: Visit, dueDate: ClinicDay): FollowUp => ({
+        id: id(),
+        org_id: organization.id,
+        location_id: origin.location_id,
+        patient_id: origin.patient_id,
+        practitioner_id: origin.practitioner_id,
+        visit_id: origin.id,
+        due_date: dueDate,
+        status: FollowUpStatus.Open,
+        closed_reason: null,
+        closed_by: null,
+        closed_at: null,
+        created_by: owner.id,
+        created_at: origin.ended_at ?? createdAt,
+        rev: 1,
+      });
+      const daysAgo = (days: number) => addDaysToClinicDay(today, -days);
+
+      const huda = patient("سلوى إبراهيم", "female", "+201005550143", 1988);
+      const mahmoud = patient("محمود سيد", "male", null, 1975);
+      const mona = patient("رانيا سعيد", "female", "+201005550178", 1991);
+      const yasser = patient("ياسر محمد", "male", "+201005550190", 1969);
+      const adel = patient("عادل فؤاد", "male", "+201005550111", 1958);
+      const nadia = patient("نادية سمير", "female", "+201005550122", 1983);
+      await db.patients.bulkAdd([huda, mahmoud, mona, yasser, adel, nadia]);
+
+      // Follow-ups: two overdue, one due later this week.
+      const hudaVisit = visit(huda.id, daysAgo(40));
+      const mahmoudVisit = visit(mahmoud.id, daysAgo(38), { scheduled_at: cairoInstant(daysAgo(38), "11:00"), unique_scheduled_at: cairoInstant(daysAgo(38), "11:00") });
+      const monaVisit = visit(mona.id, daysAgo(36));
+      // Lapsed: last seen more than 180 days ago, nothing since.
+      const adelVisit = visit(adel.id, daysAgo(200));
+      const nadiaVisit = visit(nadia.id, daysAgo(260));
+
+      // A stalled care plan: three of six sessions done, the fourth long overdue.
+      const plan: CarePlan = {
+        id: id(),
+        org_id: organization.id,
+        location_id: location.id,
+        template_id: GENERAL_SPECIALTY_TEMPLATE_ID,
+        patient_id: yasser.id,
+        practitioner_id: practitioner.id,
+        goal: "علاج طبيعي للركبة",
+        diagnosis: "خشونة الركبة اليمنى",
+        planned_count: 6,
+        total_price: (6 * services[1].default_price) as Piastres,
+        paid: 0 as Piastres,
+        status: CarePlanStatus.Active,
+        started_at: cairoInstant(daysAgo(70), "10:00"),
+        expected_end: cairoInstant(daysAgo(35), "00:00"),
+        rev: 1,
+      };
+      const planVisits = [70, 63, 56].map((days) => visit(yasser.id, daysAgo(days), { service_id: services[1].id }));
+      const items: CarePlanItem[] = [0, 1, 2, 3, 4, 5].map((index) => ({
+        id: id(),
+        care_plan_id: plan.id,
+        service_id: services[1].id,
+        sequence: index + 1,
+        visit_id: planVisits[index]?.id ?? null,
+        min_gap_days: index === 0 ? 0 : 7,
+        depends_on_item_id: null,
+        price: services[1].default_price,
+        status: CarePlanItemStatus.Planned,
+        rev: 1,
+      }));
+
+      await db.visits.bulkAdd([hudaVisit, mahmoudVisit, monaVisit, adelVisit, nadiaVisit, ...planVisits]);
+      await db.follow_ups.bulkAdd([
+        followUp(hudaVisit, daysAgo(20)),
+        followUp(mahmoudVisit, daysAgo(16)),
+        followUp(monaVisit, addDaysToClinicDay(today, 4)),
+      ]);
+      await db.care_plans.add(plan);
+      await db.care_plan_items.bulkAdd(items);
+    },
+  );
+}
