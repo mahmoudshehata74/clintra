@@ -344,3 +344,18 @@ describe("describeAuditVerb: settings", () => {
     expect(verb).not.toContain("5678");
   });
 });
+
+describe("follow-ups", () => {
+  const verb = (before: Record<string, unknown>, after: Record<string, unknown>) =>
+    describeAuditVerb({ entity: "follow_ups", action: AuditAction.Update, before, after });
+  const open = { status: "open", closed_reason: null, due_date: "2027-01-03" };
+  const refused = { status: "closed", closed_reason: "refused", due_date: "2027-01-03" };
+
+  it("names a date move, a close, a reopen, and a closed one's reason changed by the doctor", () => {
+    expect(verb(open, { ...open, due_date: "2027-01-10" })).toBe("غيّر ميعاد المتابعة");
+    expect(verb(open, refused)).toBe("قفل المتابعة");
+    expect(verb(refused, open)).toBe("رجّع المتابعة");
+    // "من غير متابعة" over one the front desk closed: still closed, the date unchanged.
+    expect(verb(refused, { ...refused, closed_reason: "not_needed" })).toBe("قفل المتابعة");
+  });
+});

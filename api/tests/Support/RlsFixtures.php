@@ -24,6 +24,7 @@ trait RlsFixtures
         'device_audit_log',
         'audit_log',
         'sync_ledger',
+        'follow_ups',
         'visits',
         'day_state',
         'membership_locations',

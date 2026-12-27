@@ -1,0 +1,52 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { addDaysToClinicDay, cairoInstant } from "../domain/time";
+import { buildFollowUpsModel } from "../screens/followUps/followUpsModel";
+import { LocationScope, PractitionerScope } from "../domain/scope";
+import { ClintraDatabase } from "./database";
+import { seedPhaseTwoDemo } from "./demoPhaseTwo";
+import { seedDatabase } from "./seed";
+
+let db: ClintraDatabase;
+const TODAY = "2026-12-27";
+const NOW = new Date(cairoInstant(TODAY, "09:00"));
+
+beforeEach(async () => {
+  db = new ClintraDatabase(`clintra-demo-phase-two-test-${crypto.randomUUID()}`);
+  await seedDatabase(db, { includeQueueDemo: true });
+});
+
+describe("seedPhaseTwoDemo", () => {
+  it("fills every list of the follow-ups page, once, and queues nothing", async () => {
+    await seedPhaseTwoDemo(db, NOW);
+    await seedPhaseTwoDemo(db, NOW);
+
+    const [followUps, visits, patients, carePlans, carePlanItems, practitioners, services] = await Promise.all([
+      db.follow_ups.toArray(), db.visits.toArray(), db.patients.toArray(), db.care_plans.toArray(),
+      db.care_plan_items.toArray(), db.practitioners.toArray(), db.services.toArray(),
+    ]);
+    expect(followUps).toHaveLength(3);
+    const model = buildFollowUpsModel({
+      followUps, visits, patients, carePlans, carePlanItems,
+      practitionerNames: new Map(practitioners.map((practitioner) => [practitioner.id, practitioner.full_name])),
+      serviceNames: new Map(services.map((service) => [service.id, service.name])),
+      messages: [],
+      access: {
+        membership: { org_id: patients[0].org_id, location_scope: LocationScope.All, practitioner_scope: PractitionerScope.All, practitioner_id: null },
+        listedLocationIds: new Set(), listedPractitionerIds: new Set(),
+      },
+      now: NOW,
+    });
+    expect(model.overdue.map((row) => row.name)).toEqual(["سلوى إبراهيم", "محمود سيد"]);
+    expect(model.week.map((row) => row.dueDate)).toEqual([addDaysToClinicDay(TODAY, 4)]);
+    expect(model.stalled.map((row) => row.name)).toEqual(["ياسر محمد"]);
+    expect(model.lapsed.map((row) => row.name)).toEqual(["عادل فؤاد", "نادية سمير"]);
+    expect(await db.sync_ops.count()).toBe(0);
+    expect(await db.audit_log.count()).toBe(0);
+  });
+
+  it("does nothing on a database with no seeded clinic", async () => {
+    const empty = new ClintraDatabase(`clintra-demo-phase-two-empty-${crypto.randomUUID()}`);
+    await seedPhaseTwoDemo(empty, NOW);
+    expect(await empty.follow_ups.count()).toBe(0);
+  });
+});

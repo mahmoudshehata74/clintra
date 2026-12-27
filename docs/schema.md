@@ -1446,3 +1446,66 @@ Server only; no local store change. `2026_09_12_000071` to `000073`
   each.
 - `clintra_app` holds only the writes the API makes.
 
+
+## v32 additions
+
+### follow_ups (phases 2 and 4, P1)
+
+`docs/design-phase-2-4.md`, P1; screen 20 and screen 23's "متابعة بعد". The
+follow-up a visit's practitioner asked for, one row per visit and never
+deleted. A table of its own, not a visit column: a visit on a closed day must
+not change later, while its follow-up does.
+
+| Column | Type | Null | Meaning |
+|---|---|---|---|
+| `id` | uuid | no | client-generated |
+| `org_id` | uuid → organizations | no | the visit's organization |
+| `location_id` | uuid → locations | no | the visit's branch |
+| `patient_id` | uuid → patients | no | the visit's patient |
+| `practitioner_id` | uuid → practitioners | no | the visit's practitioner |
+| `visit_id` | uuid → visits, unique | no | the visit that asked for it |
+| `due_date` | date | no | after the visit's day, at most 730 days after it |
+| `status` | text | no | `open` or `closed` |
+| `closed_reason` | text | yes | `not_needed`, `refused` or `unreachable`; null while open |
+| `closed_by` | uuid → memberships | yes | who closed it; null while open |
+| `closed_at` | timestamptz | yes | when; null while open |
+| `created_by` | uuid → memberships | no | the practitioner's login that set it first |
+| `created_at` | timestamptz | no | when, on the device |
+| `rev` | integer, default 1 | no | the shared `enforce_row_rev()` |
+
+Every reference is bound to the organization (`(column, org_id)` keys). A
+CHECK holds open = no reason, closer or time, and closed = all three. Only
+`due_date`, `status`, `closed_reason`, `closed_by` and `closed_at` change; the
+visit, patient, practitioner, branch and creator are fixed
+(`column_not_writable`), and a delete is `follow_up_immutable`.
+
+Derived, never stored (`domain/followUps.ts`): *booked* while the same
+patient has a later visit (a later day) with the same practitioner that
+still holds its slot, *done* once such a visit is completed; a cancelled,
+missed or moved one holds nothing, so the follow-up is waiting again.
+
+Writes (`db/followUps.ts`): `setVisitFollowUp` — the visit's own
+practitioner, while the visit is in the room or completed; a date opens it
+(a closed one is opened again), "من غير متابعة" closes it as `not_needed`
+(made that way, its due date is the visit's day plus a week);
+`closeFollowUp` — anyone who sees it, with a reason. The server holds the
+same rules (`SyncOpApplier`'s follow-up rule): `follow_up_invalid` for a row
+that is not well formed, names another visit's patient, practitioner or
+branch, or is set while the visit is not in the room or completed;
+`conflict_visit_has_follow_up` for a second row of a visit; in an
+identity-enforced organization only the visit's practitioner sets it
+(`permission_denied`), anyone who sees it may close it; `created_by` and
+`closed_by` name the acting person (`actor_not_in_org`, `actor_mismatch`).
+
+The message template key `followup_due` ("متابعة متأخرة", editable) joins
+both template CHECKs. "مقترح النهارده" suggests it from two days before a due
+date to fourteen after, for an open follow-up neither booked nor done, until
+a reminder is opened for the visit on or after the day that window opened.
+
+Server: `2026_09_12_000091_create_follow_ups_table.php`; pull carries the rows,
+and the bootstrap sends those whose visit is in the window and every open one
+(stage 12). Policy: the visits scope (organization, branch, practitioner) for
+USING and WITH CHECK. `api/docs/rls.md`'s "Follow-ups".
+
+Local: database version 32, a new store `follow_ups: "id, &visit_id,
+patient_id, due_date"`; nothing to backfill. Versions 1-31 are unchanged.

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { InvoiceStatus, type Invoice, type Message, type Patient, type Visit } from "../../db/types";
+import {
+  FollowUpCloseReason,
+  FollowUpStatus,
+  InvoiceStatus,
+  type FollowUp,
+  type Invoice,
+  type Message,
+  type Patient,
+  type Visit,
+} from "../../db/types";
 import type { Piastres } from "../../domain/money";
 import { LocationScope } from "../../domain/scope";
 import { cairoInstant, type ClinicDay } from "../../domain/time";
@@ -79,6 +88,7 @@ function sources(overrides: Partial<SuggestionSources> = {}): SuggestionSources 
     patients: PATIENTS,
     invoices: [],
     carePlanItems: [],
+    followUps: [],
     messages: [],
     access: { membership: { org_id: "org-1", location_scope: LocationScope.All }, listedLocationIds: new Set() },
     now: NOW,
@@ -226,6 +236,98 @@ describe("suggestedMessages", () => {
 
   it("is empty when nothing is due", () => {
     expect(suggestedMessages(sources())).toEqual([]);
+  });
+});
+
+function followUp(id: string, patientId: string, visitId: string, dueDate: ClinicDay, overrides: Partial<FollowUp> = {}): FollowUp {
+  return {
+    id,
+    org_id: "org-1",
+    location_id: "location-1",
+    patient_id: patientId,
+    practitioner_id: "practitioner-1",
+    visit_id: visitId,
+    due_date: dueDate,
+    status: FollowUpStatus.Open,
+    closed_reason: null,
+    closed_by: null,
+    closed_at: null,
+    created_by: "membership-1",
+    created_at: NOW.toISOString(),
+    rev: 1,
+    ...overrides,
+  };
+}
+
+describe("suggestedMessages: follow-ups", () => {
+  // The visits that asked for each follow-up, all completed a month ago.
+  const ORIGINS = [
+    visit("v-mona", "p-mona", "2026-09-15", "10:00", VisitStatus.Completed),
+    visit("v-karim", "p-karim", "2026-09-15", "10:30", VisitStatus.Completed),
+    visit("v-yasmin", "p-yasmin", "2026-09-15", "11:00", VisitStatus.Completed),
+    visit("v-omar", "p-omar", "2026-09-15", "11:30", VisitStatus.Completed),
+  ];
+
+  it("suggests a follow-up from two days before its date to fourteen days after, never outside", () => {
+    const at = (due: ClinicDay) =>
+      suggestedMessages(sources({ visits: ORIGINS, followUps: [followUp("f", "p-mona", "v-mona", due)] })).map((row) => row.reason);
+    expect(at("2026-10-18")).toEqual([]);
+    expect(at("2026-10-17")).toEqual(["متابعة بعد يومين"]);
+    expect(at("2026-10-16")).toEqual(["متابعة بكرة"]);
+    expect(at("2026-10-15")).toEqual(["متابعة النهارده"]);
+    expect(at("2026-10-14")).toEqual(["متابعة كانت امبارح"]);
+    expect(at("2026-10-01")).toEqual(["متابعة كانت من 14 يوم"]);
+    expect(at("2026-09-30")).toEqual([]);
+  });
+
+  it("opens the send sheet on the visit that asked for it, with the due date", () => {
+    const [row] = suggestedMessages(sources({ visits: ORIGINS, followUps: [followUp("f", "p-mona", "v-mona", "2026-10-12")] }));
+    expect(row).toMatchObject({ templateKey: "followup_due", visitId: "v-mona", dueDate: "2026-10-12", reason: "متابعة كانت من 3 أيام" });
+  });
+
+  it("leaves out a closed one, a booked or done one, and one already reminded for that date", () => {
+    const rows = suggestedMessages(
+      sources({
+        visits: [
+          ...ORIGINS,
+          // Karim booked again with the same doctor: booked.
+          visit("v-karim-next", "p-karim", "2026-10-20", "10:00", VisitStatus.Booked),
+          // Yasmin's later visit was cancelled: waiting again.
+          visit("v-yasmin-next", "p-yasmin", "2026-10-14", "10:00", VisitStatus.Cancelled),
+          // Omar came back to another doctor: still waiting for this one.
+          visit("v-omar-next", "p-omar", "2026-10-14", "10:00", VisitStatus.Completed, { practitioner_id: "practitioner-2" }),
+        ],
+        followUps: [
+          followUp("f-mona", "p-mona", "v-mona", "2026-10-12", {
+            status: FollowUpStatus.Closed,
+            closed_reason: FollowUpCloseReason.Refused,
+            closed_by: "membership-1",
+            closed_at: NOW.toISOString(),
+          }),
+          followUp("f-karim", "p-karim", "v-karim", "2026-10-12"),
+          followUp("f-yasmin", "p-yasmin", "v-yasmin", "2026-10-12"),
+          followUp("f-omar", "p-omar", "v-omar", "2026-10-12"),
+        ],
+        messages: [
+          // Reminded for an earlier date the doctor has since moved: does not count.
+          message("followup_due", "p-yasmin", "v-yasmin", "2026-10-01"),
+          // Reminded inside this date's window: done.
+          message("followup_due", "p-omar", "v-omar", "2026-10-10"),
+        ],
+      }),
+    );
+    expect(rows.map((row) => row.visitId)).toEqual(["v-yasmin"]);
+  });
+
+  it("follows the membership's branches", () => {
+    const rows = suggestedMessages(
+      sources({
+        visits: [visit("v-there", "p-mona", "2026-09-15", "10:00", VisitStatus.Completed, { location_id: "location-2" })],
+        followUps: [followUp("f", "p-mona", "v-there", "2026-10-15", { location_id: "location-2" })],
+        access: { membership: { org_id: "org-1", location_scope: LocationScope.Listed }, listedLocationIds: new Set(["location-1"]) },
+      }),
+    );
+    expect(rows).toEqual([]);
   });
 });
 

@@ -72,6 +72,7 @@ describe("the template list", () => {
       ["♥", "eligible"],
       ["◔", "copper"],
       ["₤", "eligible"],
+      ["↩", "copper"],
       ["✎", "neutral"],
     ]);
   });

@@ -21,7 +21,7 @@ namespace App\Support\Sync;
 class SyncableTables
 {
     public const NAMES = [
-        'care_plan_items', 'care_plans', 'cash_close', 'day_state', 'invoice_items', 'invoices',
+        'care_plan_items', 'care_plans', 'cash_close', 'day_state', 'follow_ups', 'invoice_items', 'invoices',
         'membership_locations', 'membership_practitioners', 'memberships',
         'message_templates', 'messages', 'patients', 'payments',
         'practitioner_locations', 'practitioners', 'prescription_items', 'prescriptions', 'schedule_exceptions', 'schedules',
@@ -39,7 +39,7 @@ class SyncableTables
      * etc.) and surfaces as a generic `failed` — see
      * SyncPushController::isRlsRefusal().
      */
-    public const DIRECT_ORG_ID_TABLES = ['care_plans', 'invoices', 'memberships', 'message_templates', 'messages', 'patients', 'practitioners', 'prescriptions', 'services', 'visit_form_revisions', 'visits'];
+    public const DIRECT_ORG_ID_TABLES = ['care_plans', 'follow_ups', 'invoices', 'memberships', 'message_templates', 'messages', 'patients', 'practitioners', 'prescriptions', 'services', 'visit_form_revisions', 'visits'];
 
     /**
      * table => the payload column naming the acting membership: the person
@@ -122,6 +122,7 @@ class SyncableTables
      */
     public const PARENT_UNIQUE_CONSTRAINTS = [
         'prescriptions' => ['prescriptions_visit_id_unique' => 'conflict_visit_has_prescription'],
+        'follow_ups' => ['follow_ups_visit_id_unique' => 'conflict_visit_has_follow_up'],
     ];
 
     /**
@@ -191,14 +192,20 @@ class SyncableTables
     /** Every template key a message may be written from (web/src/domain/messageTemplates.ts). */
     public const MESSAGE_TEMPLATE_KEYS = [
         'booking_confirmation', 'appointment_reminder', 'post_visit_followup',
-        'care_plan_session_reminder', 'balance_reminder', 'custom',
+        'care_plan_session_reminder', 'balance_reminder', 'followup_due', 'custom',
     ];
 
     /** The template keys an organization may override (message_templates.key): every key but "custom". */
     public const EDITABLE_TEMPLATE_KEYS = [
         'booking_confirmation', 'appointment_reminder', 'post_visit_followup',
-        'care_plan_session_reminder', 'balance_reminder',
+        'care_plan_session_reminder', 'balance_reminder', 'followup_due',
     ];
+
+    /** Why a follow-up was closed (follow_ups.closed_reason, docs/design-phase-2-4.md's P1). */
+    public const FOLLOW_UP_CLOSE_REASONS = ['not_needed', 'refused', 'unreachable'];
+
+    /** The visit states in which its practitioner sets or changes the follow-up. */
+    public const FOLLOW_UP_VISIT_STATUSES = ['in_room', 'completed'];
 
     /** The longest template body the push endpoint accepts, in characters. */
     public const TEMPLATE_BODY_MAX_LENGTH = 4000;

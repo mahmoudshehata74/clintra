@@ -53,7 +53,11 @@ final class TenantMatrix
     private const FRESH = [
         'memberships.user_id', 'member_passwords.membership_id', 'prescriptions.visit_id',
         'visit_form_data.visit_id', 'visit_form_revisions.visit_form_data_id', 'member_credentials.device_id',
+        'follow_ups.visit_id',
     ];
+
+    /** Nullable foreign keys a valid row must still fill (a closed follow-up names who closed it). */
+    private const FILLED = ['follow_ups.closed_by'];
 
     /**
      * Tables whose key clintra_app may not assign (an identity column, or a
@@ -150,7 +154,7 @@ final class TenantMatrix
             if (array_key_exists($column, $overrides) || array_key_exists($column, $row)) {
                 continue;
             }
-            if (! $notNull && $parentTable !== 'organizations') {
+            if (! $notNull && $parentTable !== 'organizations' && ! in_array($table.'.'.$column, self::FILLED, true)) {
                 continue;
             }
             $row[$column] = match (true) {
@@ -279,6 +283,9 @@ final class TenantMatrix
             'prescription_items' => ['id' => $id, 'name' => 'matrix', 'instructions' => 'once', 'position' => 1],
             'message_templates' => ['id' => $id, 'key' => ['booking_confirmation', 'appointment_reminder', 'post_visit_followup',
                 'care_plan_session_reminder', 'balance_reminder'][$this->templateKeys++ % 5], 'body' => 'b', 'updated_at' => $now],
+            // Closed, so every key, closed_by included, can be pointed at another organization.
+            'follow_ups' => ['id' => $id, 'due_date' => $date, 'status' => 'closed', 'closed_reason' => 'refused',
+                'closed_at' => $now, 'created_at' => $now],
             'messages' => ['id' => $id, 'template_key' => 'custom', 'channel' => 'sms', 'phone' => '+201000000000', 'body' => 'b', 'attempted_at' => $now, 'created_at' => $now],
             default => throw new \LogicException("TenantMatrix: no base row for {$table}"),
         };

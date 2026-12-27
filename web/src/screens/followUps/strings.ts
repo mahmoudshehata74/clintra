@@ -1,0 +1,53 @@
+// The follow-ups page (screen 20 of docs/reference/clintra-screens-v2.html).
+// Lines the design shows are its own words; the others (empty states, the
+// due-this-week line, the close reasons, the lapsed line) follow its style
+// and are listed in the hand-off report.
+export const followUpsStrings = {
+  appBarTitle: "المتابعات",
+  cardTitle: "المتابعات",
+  loadingLabel: "جارٍ التحميل...",
+  patientsOne: "مريض واحد",
+  patientsTwo: "مريضين",
+  patientsFew: "مرضى",
+  patientsMany: "مريض",
+  tabsLabel: "قوائم المتابعة",
+  tabOverdue: "متأخرة",
+  tabWeek: "جاية الأسبوع ده",
+  tabStalled: "متوقفين عن الخطة",
+  tabLapsed: "غابوا من زمان",
+  emptyOverdue: "مفيش متابعات متأخرة",
+  emptyWeek: "مفيش متابعات الأسبوع ده",
+  emptyStalled: "مفيش حد متوقف عن خطته",
+  emptyLapsed: "مفيش حد غاب من زمان",
+  // "المتابعة كانت <b>من 12 يوم</b>" / "المتابعة <b>بكرة</b>".
+  dueWas: "المتابعة كانت",
+  dueIs: "المتابعة",
+  noPhone: "مفيش رقم",
+  // "اتبعتله تذكير من يومين" / "اتبعتلها تذكير النهارده".
+  remindedHim: "اتبعتله تذكير",
+  remindedHer: "اتبعتلها تذكير",
+  // "علاج طبيعي للركبة · خلّص 3 من 12 · متوقف <b>من 21 يوم</b>".
+  stalledDoneHim: "خلّص",
+  stalledDoneHer: "خلّصت",
+  stalledOf: "من",
+  stalledHim: "متوقف",
+  stalledHer: "متوقفة",
+  lastVisit: "آخر زيارة",
+  tileStalledPatients: "مرضى متوقفين",
+  tileSessionsLeft: "جلسات لسه ما اتعملتش",
+  tileValueLeft: "قيمة الجلسات دي",
+  currency: "ج.م",
+  sendReminder: "ابعت تذكير",
+  sendMessage: "ابعت رسالة",
+  book: "احجز",
+  bookSession: "احجز الجلسة",
+  openPlan: "افتح الخطة",
+  close: "اقفل المتابعة",
+  closeQuestion: "ليه هتقفل المتابعة؟",
+  closeNotNeeded: "مش محتاجة متابعة",
+  closeRefused: "المريض رفض",
+  closeUnreachable: "مش عارفين نوصله",
+  closeBack: "رجوع",
+  closeFailed: "المتابعة ماتقفلتش، جرّب تاني",
+  showMore: "اعرض أكتر",
+} as const;

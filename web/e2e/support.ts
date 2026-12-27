@@ -619,7 +619,9 @@ export async function karimProfileFixture(page: Page): Promise<void> {
   )!;
   const form = (await readStore<Stored>(page, "visit_form_data")).find((row) => row.visit_id === today.id)!;
   const storedPlan = (await readStore<Stored>(page, "care_plans")).find((row) => row.patient_id === karim.id)!;
-  const items = (await readStore<Stored & { sequence: number }>(page, "care_plan_items")).sort((a, b) => a.sequence - b.sequence);
+  const items = (await readStore<Stored & { sequence: number; care_plan_id: string }>(page, "care_plan_items"))
+    .filter((item) => item.care_plan_id === storedPlan.id)
+    .sort((a, b) => a.sequence - b.sequence);
   const assistantUser = (await readStore<Stored>(page, "users")).find((user) => user.full_name === ASSISTANT_NAME)!;
   const assistant = (await readStore<Stored>(page, "memberships")).find((membership) => membership.user_id === assistantUser.id)!;
   // Invoices and receipts are minted in this device's own number series.
