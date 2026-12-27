@@ -339,9 +339,13 @@ test('an update that changes an invoice\'s number, series or year, or a payment\
     $row = $this->fx()->table('invoices')->where('id', $create['entity_id'])->first();
     expect([$row->number, $row->series, $row->issued_year, $row->rev])->toBe([4, 1, 2026, 1]);
 
-    // An ordinary update that leaves the number alone still goes through.
+    // An ordinary update that leaves the number alone still goes through. It
+    // carries the stored issued_at, as a device's whole row does: a fresh
+    // now() is a different instant (a fixed column, column_not_writable)
+    // whenever the clock ticked a second since the create.
     $paidUpdate = invoiceOp($device, $refs, 1, 4, [
-        'entity_id' => $create['entity_id'], 'action' => 'update', 'base_rev' => 1, 'payload' => ['paid' => 10000, 'status' => 'partial'],
+        'entity_id' => $create['entity_id'], 'action' => 'update', 'base_rev' => 1,
+        'payload' => ['paid' => 10000, 'status' => 'partial', 'issued_at' => $create['payload']['issued_at']],
     ]);
     pushOps($device['token'], [$paidUpdate])->assertJson(['results' => [['op_id' => $paidUpdate['op_id'], 'status' => 'accepted', 'rev' => 2]]]);
 
