@@ -13,6 +13,7 @@ export const sidebarStrings = {
   navDashboard: "لوحة المعلومات",
   navDay: "اليوم",
   navPatients: "المرضى",
+  navFollowUps: "المتابعات",
   navDoctor: "شاشة الطبيب",
   navVisit: "الزيارة الحالية",
   navMessages: "الرسائل",

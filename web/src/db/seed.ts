@@ -134,13 +134,14 @@ export interface SeedOptions {
  * the emptiness check and every write happen inside one transaction:
  * IndexedDB serializes overlapping readwrite transactions on the same
  * stores, so a second concurrent call always sees the first call's
- * committed rows before deciding anything.
+ * committed rows before deciding anything. Resolves to whether this call
+ * wrote the seed (false when the database already held an organization).
  */
-export async function seedDatabase(db: ClintraDatabase, options: SeedOptions = {}): Promise<void> {
+export async function seedDatabase(db: ClintraDatabase, options: SeedOptions = {}): Promise<boolean> {
   const now = new Date().toISOString();
   const visitsDate = seededVisitsDate();
 
-  await db.transaction(
+  return db.transaction(
     "rw",
     [
       db.organizations,
@@ -163,10 +164,11 @@ export async function seedDatabase(db: ClintraDatabase, options: SeedOptions = {
       // always sees these rows already committed before it decides anything.
       const existingCount = await db.organizations.count();
       if (existingCount > 0) {
-        return;
+        return false;
       }
 
       await writeSeedData(db, now, visitsDate, options);
+      return true;
     },
   );
 }

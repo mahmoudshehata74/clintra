@@ -42,6 +42,10 @@ export const messagesStrings = {
   suggestedAppointmentTomorrow: "موعد بكرة",
   suggestedSessionTomorrow: "جلسة خطة بكرة",
   suggestedFollowup: "زيارة من يومين",
+  // A follow-up's reminder (domain/followUps.ts's dueDayPhrase follows):
+  // "متابعة كانت من 3 أيام", "متابعة النهارده", "متابعة بكرة".
+  suggestedFollowUpWas: "متابعة كانت",
+  suggestedFollowUpDue: "متابعة",
   suggestedOwes: "عليه",
   suggestedCurrency: "ج.م",
   suggestedSince: "من",

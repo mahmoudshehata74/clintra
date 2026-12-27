@@ -207,6 +207,8 @@ export const LIGHT_SURFACE_SM_BUTTON_DEMOS: readonly SmCapableButtonDemo[] = [
   { variant: "secondary", heading: "ثانوي", label: "مريض جه دلوقتي" },
   { variant: "danger", heading: "خطر", label: "إلغاء الفاتورة" },
   { variant: "muted", heading: "خافت", label: "راجع" },
+  // docs/reference/clintra-screens-v2.html's `.sm.plain` (screen 20's "احجز").
+  { variant: "plain", heading: "عادي", label: "احجز" },
 ];
 
 export const LIGHT_SURFACE_MD_ONLY_BUTTON_DEMOS: readonly MdOnlyButtonDemo[] = [

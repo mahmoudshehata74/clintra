@@ -181,6 +181,12 @@ class SyncOpApplier
             return $carePlanRule;
         }
 
+        $followUpRule = $this->applyFollowUpRule($op, $table, $currentOrgId, $membershipId);
+
+        if ($followUpRule !== null) {
+            return $followUpRule;
+        }
+
         $paymentBranchRule = $this->applyPaymentBranchRule($op, $table);
 
         if ($paymentBranchRule !== null) {
@@ -1207,6 +1213,145 @@ class SyncOpApplier
         return $visit !== null && $visit->patient_id === $plan->patient_id && $visit->practitioner_id === $plan->practitioner_id
             ? null
             : $this->rejected($op, 'care_plan_invalid');
+    }
+
+    /**
+     * The follow-up rule (docs/design-phase-2-4.md, P1; docs/schema.md's v32
+     * additions). A follow-up is one row per visit and is never deleted; its
+     * visit, patient, practitioner, branch and creator never change (fixed
+     * columns: column_not_writable), only its due date and its state.
+     *
+     * - A delete is `follow_up_immutable`.
+     * - The row as it would be stored (the stored row with the payload over
+     *   it) must be a well-formed follow-up (`follow_up_invalid`): a due date
+     *   after the visit's day and at most 730 days after it; open with no
+     *   reason, closer or time, or closed with a known reason, a closer and a
+     *   time. A create names a visit of its own patient, practitioner and
+     *   branch, read through visits' own policy (a visit the caller cannot see
+     *   is refused the same way).
+     * - Setting it — a create, a due date change, reopening — happens while
+     *   the visit is in the room or completed (`follow_up_invalid`); closing
+     *   it happens any time, from the follow-ups page.
+     * - created_by on a create and closed_by on a close name the acting
+     *   person: a membership of the token's organization (`actor_not_in_org`),
+     *   and in an enforced organization the proven person (`actor_mismatch`).
+     * - In an enforced organization only the visit's practitioner sets it
+     *   (`permission_denied`, isClinicalPractitioner's visit test); anyone who
+     *   can see the row may close it. In an unenforced organization who sets
+     *   it is the web writer's rule only, as for prescriptions.
+     *
+     * An update of a row the caller cannot see is left to the update itself,
+     * which then matches nothing (`conflict_stale_rev`).
+     *
+     * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
+     */
+    private function applyFollowUpRule(array $op, string $table, string $orgId, string $membershipId): ?array
+    {
+        if ($table !== 'follow_ups') {
+            return null;
+        }
+
+        if ($op['action'] === 'delete') {
+            return $this->rejected($op, 'follow_up_immutable');
+        }
+
+        $payload = is_array($op['payload'] ?? null) ? $op['payload'] : [];
+        $stored = $op['action'] === 'update' ? DB::table('follow_ups')->where('id', $op['entity_id'])->first() : null;
+
+        if ($op['action'] === 'update' && $stored === null) {
+            return null;
+        }
+
+        $row = array_merge($stored === null ? [] : (array) $stored, $payload);
+        $visitId = $row['visit_id'] ?? null;
+        $visit = is_string($visitId) && Str::isUuid($visitId) ? DB::table('visits')->where('id', $visitId)->first() : null;
+
+        if ($visit === null || ! $this->isFollowUpRow($row, $visit, $stored === null)) {
+            return $this->rejected($op, 'follow_up_invalid');
+        }
+
+        $sets = $stored === null
+            || (string) $row['due_date'] !== (string) $stored->due_date
+            || ($stored->status === 'closed' && $row['status'] === 'open');
+        $closes = $row['status'] === 'closed' && ($stored === null || $stored->status === 'open'
+            || ! $this->sameValue($row['closed_reason'], $stored->closed_reason)
+            || ! $this->sameValue($row['closed_by'], $stored->closed_by));
+
+        if ($sets && ! in_array($visit->status, SyncableTables::FOLLOW_UP_VISIT_STATUSES, true)) {
+            return $this->rejected($op, 'follow_up_invalid');
+        }
+
+        $claims = [];
+        if ($stored === null) {
+            $claims[] = $row['created_by'] ?? null;
+        }
+        if ($closes) {
+            $claims[] = $row['closed_by'];
+        }
+        foreach ($claims as $claim) {
+            $refusal = $this->followUpActorRefusal($op, $claim, $orgId, $membershipId);
+
+            if ($refusal !== null) {
+                return $refusal;
+            }
+        }
+
+        if ($sets && $this->identity !== null && ! $this->isClinicalPractitioner('follow_ups', $payload, $stored)) {
+            return $this->rejected($op, 'permission_denied');
+        }
+
+        return null;
+    }
+
+    /** @param  array<string, mixed>  $row */
+    /**
+     * $isCreate: the patient, practitioner and branch are compared with the
+     * visit's on a create only. They are fixed afterwards (column_not_writable),
+     * while a freed visit row can be reused for another patient's booking
+     * (visits.patient_id stays writable), so comparing them again would
+     * refuse every later close of the original patient's follow-up.
+     */
+    private function isFollowUpRow(array $row, object $visit, bool $isCreate): bool
+    {
+        foreach ($isCreate ? ['patient_id', 'practitioner_id', 'location_id'] : [] as $column) {
+            if (! is_string($row[$column] ?? null) || strtolower($row[$column]) !== strtolower($visit->{$column} ?? '')) {
+                return false;
+            }
+        }
+
+        $due = $row['due_date'] ?? null;
+        if (! is_string($due) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $due) !== 1 || ! checkdate(
+            (int) substr($due, 5, 2), (int) substr($due, 8, 2), (int) substr($due, 0, 4))) {
+            return false;
+        }
+        // Calendar days in UTC: a Cairo day that starts at 01:00 (the spring-forward day) is still a whole day.
+        $daysAfterVisit = (int) round(Carbon::createFromFormat('!Y-m-d', (string) $visit->visit_date, 'UTC')
+            ->diffInDays(Carbon::createFromFormat('!Y-m-d', $due, 'UTC'), false));
+        if ($daysAfterVisit < 1 || $daysAfterVisit > 730) {
+            return false;
+        }
+
+        $status = $row['status'] ?? null;
+        if ($status === 'open') {
+            return ($row['closed_reason'] ?? null) === null && ($row['closed_by'] ?? null) === null
+                && ($row['closed_at'] ?? null) === null;
+        }
+
+        return $status === 'closed'
+            && in_array($row['closed_reason'] ?? null, SyncableTables::FOLLOW_UP_CLOSE_REASONS, true)
+            && is_string($row['closed_by'] ?? null) && $this->isTimestamp($row['closed_at'] ?? null);
+    }
+
+    /** A follow-up's created_by or closed_by claim, held as SyncableTables::ACTOR_COLUMNS are (claimsActorInOrg, claimsProvenActor). */
+    private function followUpActorRefusal(array $op, mixed $claim, string $orgId, string $membershipId): ?array
+    {
+        if ($this->identity !== null) {
+            return is_string($claim) && strtolower($claim) === strtolower($membershipId) ? null : $this->rejected($op, 'actor_mismatch');
+        }
+
+        return is_string($claim) && Str::isUuid($claim)
+            && DB::table('memberships')->where('id', $claim)->where('org_id', $orgId)->exists()
+            ? null : $this->rejected($op, 'actor_not_in_org');
     }
 
     private function isTimestamp(mixed $value): bool

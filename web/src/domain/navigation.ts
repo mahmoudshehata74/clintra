@@ -3,14 +3,15 @@ import { Role } from "./role";
 import { hasPermission, type IdentityAccess } from "../auth/permissions";
 
 export interface NavItem {
-  key: "dashboard" | "day" | "patients" | "doctor" | "visit" | "messages" | "audit" | "reports" | "settings";
+  key: "dashboard" | "day" | "patients" | "followups" | "doctor" | "visit" | "messages" | "audit" | "reports" | "settings";
   label: string;
 }
 
 /**
  * Which items AppShell's rail shows, in order: "day" (every role), then
  * "patients" — patient search and the patient profile (reference screen 18)
- * — for every role, then "doctor" — the doctor's own day (reference screen 9) — and "visit" — that
+ * — for every role, then "followups" — the follow-ups page (screen 20 of
+ * docs/reference/clintra-screens-v2.html) — for every role, then "doctor" — the doctor's own day (reference screen 9) — and "visit" — that
  * practitioner's visit in the room now (reference screen 10) — for any role
  * whose membership is tied to a practitioner (memberships.practitioner_id;
  * both show that practitioner's own visits, so a membership without one has
@@ -29,6 +30,7 @@ export function navItemsFor(role: Role, hasPractitioner: boolean, access: Identi
   const items: NavItem[] = [
     { key: "day", label: sidebarStrings.navDay },
     { key: "patients", label: sidebarStrings.navPatients },
+    { key: "followups", label: sidebarStrings.navFollowUps },
   ];
   if (hasActivePractitioner) {
     items.push({ key: "doctor", label: sidebarStrings.navDoctor });

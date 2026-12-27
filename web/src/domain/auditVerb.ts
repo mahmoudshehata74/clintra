@@ -1,4 +1,12 @@
-import { AuditAction, CarePlanItemStatus, CarePlanStatus, InvoiceStatus, MessageChannel, type AuditLog } from "../db/types";
+import {
+  AuditAction,
+  CarePlanItemStatus,
+  CarePlanStatus,
+  FollowUpStatus,
+  InvoiceStatus,
+  MessageChannel,
+  type AuditLog,
+} from "../db/types";
 import { findMessageTemplate } from "./messageTemplates";
 import { VisitStatus } from "./visitStatus";
 import { VITAL_CONFIG, VITAL_FIELDS } from "./vitals";
@@ -227,6 +235,10 @@ function describeSettingsUpdate(row: AuditVerbRow): string | undefined {
   return undefined;
 }
 
+/** A follow-up closed ("اقفل المتابعة", or "من غير متابعة") and set again after being closed. */
+const FOLLOW_UP_CLOSE_VERB = "قفل المتابعة";
+const FOLLOW_UP_REOPEN_VERB = "رجّع المتابعة";
+
 const CREATE_VERBS: Partial<Record<string, string>> = {
   visits: "أنشأ حجز",
   patients: "أضاف مريض",
@@ -237,6 +249,8 @@ const CREATE_VERBS: Partial<Record<string, string>> = {
   prescription_items: "أضاف دواء",
   care_plans: "بدأ خطة رعاية",
   care_plan_items: "أضاف جلسات للخطة",
+  // A follow-up set from the visit (db/followUps.ts): its date, never more.
+  follow_ups: "حدّد متابعة",
   // A correction of a completed visit's form (db/visitCorrections.ts); its
   // line names the patient, never the text or the reason.
   visit_form_revisions: "عدّل نموذج زيارة مكتملة",
@@ -280,6 +294,7 @@ const FALLBACK_UPDATE_VERBS: Partial<Record<string, string>> = {
   practitioners: "عدّل بيانات الطبيب",
   care_plans: CARE_PLAN_EDIT_VERB,
   care_plan_items: CARE_PLAN_EDIT_VERB,
+  follow_ups: "غيّر ميعاد المتابعة",
   services: "عدّل خدمة",
   service_price_overrides: "عدّل سعر خاص",
   schedules: "عدّل مواعيد العمل",
@@ -342,6 +357,14 @@ export function describeAuditVerb(row: AuditVerbRow): string {
     if (invoiceVerb) {
       return invoiceVerb;
     }
+  }
+
+  if (row.entity === "follow_ups" && statusChanged) {
+    return afterStatus === FollowUpStatus.Closed ? FOLLOW_UP_CLOSE_VERB : FOLLOW_UP_REOPEN_VERB;
+  }
+  // A closed follow-up closed again for another reason ("من غير متابعة" over the front desk's close).
+  if (row.entity === "follow_ups" && afterStatus === FollowUpStatus.Closed && fieldOf(row.before, "closed_reason") !== fieldOf(row.after, "closed_reason")) {
+    return FOLLOW_UP_CLOSE_VERB;
   }
 
   if (row.entity === "care_plans" && statusChanged) {

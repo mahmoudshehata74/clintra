@@ -11,6 +11,7 @@ export const SYNCABLE_TABLES = [
   "care_plans",
   "cash_close",
   "day_state",
+  "follow_ups",
   "invoice_items",
   "invoices",
   "membership_locations",

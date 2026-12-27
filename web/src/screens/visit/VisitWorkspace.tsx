@@ -39,6 +39,7 @@ import PrescriptionPrintSheet from "../prescription/PrescriptionPrintSheet";
 import { computeRxPrintState } from "../prescription/printModel";
 import { visitWorkspaceStrings as T } from "./strings";
 import CompletedVisitFields from "./VisitCorrection";
+import FollowUpChips from "./FollowUpChips";
 import VisitVitalsFields from "./VisitVitalsFields";
 import {
   buildVisitHistory,
@@ -377,6 +378,8 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
             print={print}
           />
         )}
+
+        <FollowUpChips visit={visit} actingPractitionerId={actingPractitionerId} />
       </div>
 
       {layout === "sheet" ? <div className="sticky bottom-0 z-10">{runRow}</div> : runRow}

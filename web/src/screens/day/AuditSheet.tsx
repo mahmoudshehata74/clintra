@@ -69,6 +69,7 @@ const AUDITED_ENTITIES = new Set([
   "message_templates",
   "care_plans",
   "care_plan_items",
+  "follow_ups",
   "services",
   "service_price_overrides",
   "schedules",
@@ -231,7 +232,8 @@ export default function AuditSheet({ practitionerId, locationId, today, onDismis
           row.entity === "invoices" ||
           row.entity === "prescriptions" ||
           row.entity === "messages" ||
-          row.entity === "care_plans"
+          row.entity === "care_plans" ||
+          row.entity === "follow_ups"
         ) {
           const patientId = payloadOf(row)?.patient_id;
           return typeof patientId === "string" ? patientId : undefined;
@@ -303,7 +305,8 @@ export default function AuditSheet({ practitionerId, locationId, today, onDismis
           row.entity === "prescription_items" ||
           row.entity === "messages" ||
           row.entity === "care_plans" ||
-          row.entity === "care_plan_items"
+          row.entity === "care_plan_items" ||
+          row.entity === "follow_ups"
         ) {
           const patientId = patientIdOf(row);
           return patientId !== undefined ? (patientsById.get(patientId)?.full_name ?? "") : "";

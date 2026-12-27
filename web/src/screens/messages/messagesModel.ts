@@ -81,6 +81,8 @@ const TEMPLATE_ICONS: Record<string, string> = {
   post_visit_followup: "♥",
   care_plan_session_reminder: "◔",
   balance_reminder: "₤",
+  // No prototype glyph (screen 20 of docs/reference/clintra-screens-v2.html): a return arrow.
+  followup_due: "↩",
   custom: "✎",
 };
 

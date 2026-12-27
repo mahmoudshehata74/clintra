@@ -912,3 +912,47 @@ export interface MessageTemplate {
   /** Server-assigned; see rev's own doc comment on Visit. */
   rev: number;
 }
+
+export const FollowUpStatus = {
+  Open: "open",
+  Closed: "closed",
+} as const;
+
+export type FollowUpStatus = (typeof FollowUpStatus)[keyof typeof FollowUpStatus];
+
+/** Why a follow-up was closed: "من غير متابعة", the patient refused, or could not be reached. */
+export const FollowUpCloseReason = {
+  NotNeeded: "not_needed",
+  Refused: "refused",
+  Unreachable: "unreachable",
+} as const;
+
+export type FollowUpCloseReason = (typeof FollowUpCloseReason)[keyof typeof FollowUpCloseReason];
+
+/**
+ * The follow-up a visit's practitioner asked for ("متابعة بعد"), one per
+ * visit and never deleted (docs/schema.md's v32 additions). Whether it is
+ * booked or done is derived from the patient's later visits, never stored
+ * (domain/followUps.ts).
+ */
+export interface FollowUp {
+  id: string;
+  org_id: string;
+  location_id: string;
+  patient_id: string;
+  practitioner_id: string;
+  /** Unique: one follow-up per visit. */
+  visit_id: string;
+  due_date: ClinicDay;
+  status: FollowUpStatus;
+  /** Null while open. */
+  closed_reason: FollowUpCloseReason | null;
+  /** Membership id — who closed it; null while open. */
+  closed_by: string | null;
+  closed_at: Instant | null;
+  /** Membership id — the practitioner's login that set it first. */
+  created_by: string;
+  created_at: Instant;
+  /** Server-assigned; see rev's own doc comment on Visit. */
+  rev: number;
+}

@@ -66,7 +66,7 @@ export default function MessagesScreen({ membership }: MessagesScreenProps) {
   const isOwner = useIdentityAccess().allows("messages.send", membership.role === Role.Owner);
 
   const data = useLiveQuery<MessagesData>(async () => {
-    const [overrides, messages, links, visits, allPatients, invoices, carePlanItems] = await Promise.all([
+    const [overrides, messages, links, visits, allPatients, invoices, carePlanItems, followUps] = await Promise.all([
       db.message_templates.toArray(),
       db.messages.toArray(),
       db.membership_locations.toArray(),
@@ -74,6 +74,7 @@ export default function MessagesScreen({ membership }: MessagesScreenProps) {
       db.patients.toArray(),
       db.invoices.toArray(),
       db.care_plan_items.toArray(),
+      db.follow_ups.toArray(),
     ]);
     const listedLocationIds = new Set(
       links.filter((link) => link.membership_id === membership.id).map((link) => link.location_id),
@@ -89,6 +90,7 @@ export default function MessagesScreen({ membership }: MessagesScreenProps) {
         patients: allPatients,
         invoices,
         carePlanItems,
+        followUps,
         messages,
         access,
         now: new Date(),
@@ -125,7 +127,10 @@ export default function MessagesScreen({ membership }: MessagesScreenProps) {
         <SendMessageSheet
           key={sending.key}
           visitId={sending.visitId}
-          start={{ templateKey: sending.templateKey }}
+          start={{
+            templateKey: sending.templateKey,
+            ...(sending.dueDate === undefined ? {} : { values: { date: sending.dueDate } }),
+          }}
           onDismiss={() => setSending(null)}
         />
       )}

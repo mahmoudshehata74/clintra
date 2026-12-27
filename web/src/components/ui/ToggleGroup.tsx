@@ -16,6 +16,8 @@ export interface ToggleGroupProps<T extends string> {
   onChange: (value: T) => void;
   options: readonly ToggleGroupOption<T>[];
   className?: string;
+  /** Added to every chip, e.g. a 44px minimum height where the row is a touch target. */
+  chipClassName?: string;
 }
 
 // Prototype sources (docs/reference/clintra-prototype.html): `.svc-row`,
@@ -33,6 +35,7 @@ const GROUP_LAYOUT: Record<ToggleChipVariant, string> = {
   // Wraps rather than scrolls, so no tab ever sits hidden past a phone's edge.
   patientTab: "flex flex-wrap gap-0.5",
   channel: "flex gap-1 rounded-control border border-rule bg-field p-[3px]",
+  chip: "flex flex-wrap gap-1.5",
 };
 
 /** Single-selection over a row of ToggleChip — controlled (value/onChange). Arrow-key navigation is not implemented. */
@@ -43,6 +46,7 @@ export default function ToggleGroup<T extends string>({
   onChange,
   options,
   className,
+  chipClassName,
 }: ToggleGroupProps<T>) {
   const classes = [GROUP_LAYOUT[variant], className ?? ""].filter(Boolean).join(" ");
 
@@ -54,6 +58,7 @@ export default function ToggleGroup<T extends string>({
           variant={variant}
           pressed={option.value === value}
           counter={option.counter}
+          className={chipClassName}
           onClick={() => onChange(option.value)}
         >
           {option.label}
