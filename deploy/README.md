@@ -147,7 +147,8 @@ of the same release family. On the new server, run
 `bash deploy/bootstrap.sh --recover` as root. Before it stops PostgreSQL and
 restores, type exactly `the old server is powered off` at its prompt. Any
 other response stops recovery. The script also prompts without echo for
-the three original database role passwords, both original `APP_KEY` values,
+the four original database role passwords (`clintra_owner`, `clintra_app`,
+`clintra_admin_app`, `clintra_worker`), both original `APP_KEY` values,
 PANEL_TOTP_KEY (checked against the restored admin seeds),
 the pgBackRest cipher passphrase, and the B2 application key ID and secret.
 Have every value in the offline password manager before starting. For a

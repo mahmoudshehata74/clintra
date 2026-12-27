@@ -61,7 +61,7 @@ check 'SSH disables passwords and root login' bash -c '
     grep -qx "permitrootlogin no" <<<"$settings"
 '
 for user in clintra-api clintra-admin; do
-    for secret in db-owner b2-key-id b2-app-key pgbackrest-pass panel-totp-key api-cli.env admin-cli.env; do
+    for secret in db-owner db-worker b2-key-id b2-app-key pgbackrest-pass panel-totp-key api-cli.env admin-cli.env; do
         # shellcheck disable=SC2016
         check "$user cannot read $secret" bash -c \
             'test -s "$2" && ! sudo -u "$1" head -c 1 "$2" >/dev/null 2>&1' bash "$user" "$SECRETS/$secret"

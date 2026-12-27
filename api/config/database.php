@@ -140,6 +140,25 @@ return [
             'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],
 
+        // Same database, authenticated as clintra_worker: the background
+        // worker (php artisan clintra:work) and nothing else. The role holds
+        // EXECUTE on the job functions only (docs/design-phase-2-4.md,
+        // "Database roles"); the API and the panel never use it.
+        'pgsql_worker' => [
+            'driver' => 'pgsql',
+            'url' => env('DB_URL'),
+            'host' => env('DB_HOST', '127.0.0.1'),
+            'port' => env('DB_PORT', '5432'),
+            'database' => env('DB_DATABASE', 'laravel'),
+            'username' => 'clintra_worker',
+            'password' => env('DB_WORKER_PASSWORD'),
+            'charset' => env('DB_CHARSET', 'utf8'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'public',
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
+        ],
+
         // Same database, authenticated as clintra_fixtures — a superuser-ish
         // role (BYPASSRLS) used ONLY by the RLS isolation test suite to
         // insert and clean up fixture data. Neither clintra_app nor

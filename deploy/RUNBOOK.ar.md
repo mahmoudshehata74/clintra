@@ -128,7 +128,7 @@ php artisan clintra:mint-activation-code ORG_ID LOCATION_ID --purpose=owner-reco
 
 أطفئ الخادم القديم أولًا. جهّز خادم Ubuntu 24.04 جديدًا وأسماء DNS وملف الإعداد كما في الخطوات الأولى،
 واستخدم نسخة `main` المتوافقة من المستودع. استخرج من مدير كلمات المرور خارج
-الخادم كلمات مرور الأدوار `clintra_owner` و`clintra_app` و`clintra_admin_app`،
+الخادم كلمات مرور الأدوار `clintra_owner` و`clintra_app` و`clintra_admin_app` و`clintra_worker`،
 ومفتاحي `APP_KEY` الأصليين، ومفتاح `PANEL_TOTP_KEY`، وعبارة pgBackRest، ومعرّف مفتاح B2 والمفتاح نفسه.
 السكربت بيتأكد إن `PANEL_TOTP_KEY` بيفك تشفير أكواد التحقق المستعادة لكل المسؤولين، ويوقف لو لأ.
 النسخة الفيزيائية تحتوي على أدوار PostgreSQL، لكن ملفات بيئة التطبيق تحتاج
@@ -203,7 +203,7 @@ PHP-FPM وnginx وTLS والمؤقتات. بعد ذلك افتح جلسة `clint
 
 احتفظ خارج الخادم في مدير كلمات المرور بعبارة تشفير pgBackRest، ومفتاح B2
 ومعرّفه، وكلمات مرور قواعد البيانات لأدوار `clintra_owner` و`clintra_app`
-و`clintra_admin_app`، ومفتاحي `APP_KEY` للتطبيق واللوحة، ومفتاح `PANEL_TOTP_KEY`
+و`clintra_admin_app` و`clintra_worker`، ومفتاحي `APP_KEY` للتطبيق واللوحة، ومفتاح `PANEL_TOTP_KEY`
 (بيشفّر أكواد التحقق بتاعة المسؤولين؛ من غيره محدش من المسؤولين يقدر يدخل)، وإمكانية الوصول إلى
 مستودع الشفرة وحاوية النسخ.
 

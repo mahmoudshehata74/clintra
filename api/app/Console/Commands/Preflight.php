@@ -23,12 +23,13 @@ class Preflight extends Command
                 && DB::getDefaultConnection() === 'pgsql';
         });
 
-        foreach (['clintra_owner', 'clintra_app', 'clintra_rls', 'clintra_provision', 'clintra_mint', 'clintra_register', 'clintra_staff', 'clintra_auth'] as $name) {
+        foreach (['clintra_owner', 'clintra_app', 'clintra_rls', 'clintra_provision', 'clintra_mint', 'clintra_register', 'clintra_staff', 'clintra_auth',
+            'clintra_jobs', 'clintra_forms', 'clintra_admin_features', 'clintra_worker'] as $name) {
             $this->check("role {$name} attributes", function () use ($name): bool {
                 $role = DB::connection('pgsql')->selectOne(
                     'SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls FROM pg_roles WHERE rolname = ?', [$name],
                 );
-                $login = in_array($name, ['clintra_owner', 'clintra_app'], true);
+                $login = in_array($name, ['clintra_owner', 'clintra_app', 'clintra_worker'], true);
 
                 return $role !== null && (array) $role === [
                     'rolcanlogin' => $login, 'rolsuper' => false, 'rolcreatedb' => false,
@@ -36,10 +37,18 @@ class Preflight extends Command
                 ];
             });
         }
-        $this->check('clintra_app has no role memberships', fn (): bool => DB::connection('pgsql')->selectOne(
-            "SELECT NOT EXISTS (SELECT 1 FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.member WHERE r.rolname = 'clintra_app') AS ok"
-        )->ok);
-        foreach (['clintra_rls', 'clintra_provision', 'clintra_mint', 'clintra_register', 'clintra_staff', 'clintra_auth'] as $role) {
+        foreach (['clintra_app', 'clintra_worker'] as $name) {
+            $this->check("{$name} has no role memberships", fn (): bool => DB::connection('pgsql')->selectOne(
+                'SELECT NOT EXISTS (SELECT 1 FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.member WHERE r.rolname = ?) AS ok', [$name],
+            )->ok);
+        }
+        // The worker logs in with its own secret and inherits nothing: it
+        // holds EXECUTE on the job functions, granted to it by name.
+        $this->check('clintra_worker NOINHERIT', fn (): bool => DB::connection('pgsql')->selectOne(
+            "SELECT NOT rolinherit AS ok FROM pg_roles WHERE rolname = 'clintra_worker'"
+        )?->ok === true);
+        foreach (['clintra_rls', 'clintra_provision', 'clintra_mint', 'clintra_register', 'clintra_staff', 'clintra_auth',
+            'clintra_jobs', 'clintra_forms', 'clintra_admin_features'] as $role) {
             $this->check("clintra_owner membership {$role}", fn (): bool => DB::connection('pgsql')->selectOne(
                 "SELECT pg_has_role('clintra_owner', ?, 'MEMBER') AS ok", [$role],
             )->ok);

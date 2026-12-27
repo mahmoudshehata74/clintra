@@ -175,6 +175,11 @@ jobs:
       # (Device revocation needs no fourth role at all — clintra:revoke-device
       # runs as clintra_owner, using SET ROLE clintra_rls narrowly for one
       # lookup, exactly as api/docs/rls.md's "Revoking a device" explains.)
+      # The platform admin roles come from provision-admin-roles.sql, and
+      # phases 2 and 4 add clintra_jobs, clintra_forms,
+      # clintra_admin_features (NOLOGIN BYPASSRLS function owners) and the
+      # worker's login, clintra_worker (NOBYPASSRLS NOINHERIT), from
+      # provision-feature-roles.sql (docs/design-phase-2-4.md).
       # clintra_fixtures is a test-only role (also BYPASSRLS) —
       # tests/Feature/Rls uses it to insert/clean up fixture data; it must
       # never exist outside CI and local dev (api/docs/rls.md). These
@@ -197,7 +202,7 @@ jobs:
             $env = preg_replace("/^DB_FIXTURES_USERNAME=.*/m", "DB_FIXTURES_USERNAME=clintra_fixtures", $env);
             $env = preg_replace("/^DB_FIXTURES_PASSWORD=.*/m", "DB_FIXTURES_PASSWORD=ci_fixtures_pw", $env);
             file_put_contents(".env", $env);
-            file_put_contents(".env.testing", preg_replace("/^DB_DATABASE=.*/m", "DB_DATABASE=clintra_test", $env)."\nDB_ADMIN_APP_PASSWORD=ci_admin_app_pw\n");
+            file_put_contents(".env.testing", preg_replace("/^DB_DATABASE=.*/m", "DB_DATABASE=clintra_test", $env)."\nDB_ADMIN_APP_PASSWORD=ci_admin_app_pw\nDB_WORKER_PASSWORD=ci_worker_pw\n");
           '
 
       - name: Run migrations (dev database)
@@ -295,7 +300,7 @@ jobs:
             $env = preg_replace("/^DB_FIXTURES_USERNAME=.*/m", "DB_FIXTURES_USERNAME=clintra_fixtures", $env);
             $env = preg_replace("/^DB_FIXTURES_PASSWORD=.*/m", "DB_FIXTURES_PASSWORD=ci_fixtures_pw", $env);
             file_put_contents(".env", $env);
-            file_put_contents(".env.testing", preg_replace("/^DB_DATABASE=.*/m", "DB_DATABASE=clintra_test", $env)."\nDB_ADMIN_APP_PASSWORD=ci_admin_app_pw\n");
+            file_put_contents(".env.testing", preg_replace("/^DB_DATABASE=.*/m", "DB_DATABASE=clintra_test", $env)."\nDB_ADMIN_APP_PASSWORD=ci_admin_app_pw\nDB_WORKER_PASSWORD=ci_worker_pw\n");
           '
 
       - name: Migrate the panel test database

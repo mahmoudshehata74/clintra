@@ -31,4 +31,5 @@ for db in clintra clintra_test; do
   psql -h 127.0.0.1 -U postgres -d "$db" -c "GRANT USAGE ON SCHEMA public TO clintra_fixtures;"
   psql -h 127.0.0.1 -U postgres -d "$db" -c "ALTER DEFAULT PRIVILEGES FOR ROLE clintra_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO clintra_fixtures;"
   psql -h 127.0.0.1 -U postgres -d "$db" --set=admin_app_password=ci_admin_app_pw -f api/scripts/provision-admin-roles.sql
+  psql -h 127.0.0.1 -U postgres -d "$db" --set=worker_password=ci_worker_pw -f api/scripts/provision-feature-roles.sql
 done

@@ -29,6 +29,8 @@ CREATE DATABASE clintra;
 \i api/scripts/provision-roles.sql
 -- Set admin_app_password from your secret store in this psql session.
 \i api/scripts/provision-admin-roles.sql
+-- Set worker_password from your secret store in this psql session.
+\i api/scripts/provision-feature-roles.sql
 ```
 
 Run the separate admin-role script immediately after the base-role script
@@ -37,6 +39,16 @@ on the same target database. It creates the nine platform roles in design
 The required `admin_app_password` psql variable is never a literal in the
 script. Existing roles, passwords, schema ownership and grants are left
 intact. A repeat run does not rotate a previously created login's password.
+
+Then run the feature-role script on the same database. It creates the three
+function owners of phases 2 and 4 (`clintra_jobs`, `clintra_forms`,
+`clintra_admin_features`, `NOLOGIN BYPASSRLS`, members of `clintra_owner`)
+and the background worker's login, `clintra_worker` (`LOGIN NOBYPASSRLS
+NOINHERIT`, parameter logging off, `CONNECT` only), from the required
+`worker_password` psql variable (`docs/design-phase-2-4.md`, "Database
+roles"). Migrations that create their functions need these roles, so an
+existing server runs this script (or reruns `deploy/bootstrap.sh`, which
+does) before deploying the release that brings them.
 
 The production cluster excludes `clintra_fixtures`. Keep test data and the
 `clintra_test` database on the development or test cluster.

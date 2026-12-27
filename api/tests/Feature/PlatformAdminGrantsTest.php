@@ -9,7 +9,7 @@ afterEach(function () {
 });
 
 test('the nine admin roles match design 6.1 and only the eight function roles belong to the migration owner', function () {
-    $rows = $this->asOwner()->select("SELECT rolname,rolcanlogin,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls,rolinherit,rolconfig::text AS config,pg_has_role('clintra_owner',oid,'MEMBER') AS member FROM pg_roles WHERE rolname LIKE 'clintra_admin_%' OR rolname='clintra_support' ORDER BY rolname");
+    $rows = $this->asOwner()->select("SELECT rolname,rolcanlogin,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls,rolinherit,rolconfig::text AS config,pg_has_role('clintra_owner',oid,'MEMBER') AS member FROM pg_roles WHERE (rolname LIKE 'clintra_admin_%' AND rolname<>'clintra_admin_features') OR rolname='clintra_support' ORDER BY rolname");
     expect($rows)->toHaveCount(9);
     $bypass = ['clintra_admin_device', 'clintra_admin_org', 'clintra_admin_stats', 'clintra_admin_support', 'clintra_support'];
     foreach ($rows as $role) {

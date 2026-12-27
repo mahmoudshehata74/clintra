@@ -146,6 +146,7 @@ if [[ $recover == 1 ]]; then
     recover_secret "$SECRETS/db-owner" root clintra 640 'Offline clintra_owner password' '^[a-fA-F0-9]{64}$'
     recover_secret "$SECRETS/db-app" root clintra 640 'Offline clintra_app password' '^[a-fA-F0-9]{64}$'
     recover_secret "$SECRETS/db-admin" root clintra 640 'Offline clintra_admin_app password' '^[a-fA-F0-9]{64}$'
+    recover_secret "$SECRETS/db-worker" root clintra 640 'Offline clintra_worker password' '^[a-fA-F0-9]{64}$'
     recover_secret "$SECRETS/api-key" root clintra 640 'Offline API APP_KEY' '^base64:[A-Za-z0-9+/]{43}=$'
     recover_secret "$SECRETS/admin-key" root clintra 640 'Offline panel APP_KEY' '^base64:[A-Za-z0-9+/]{43}=$'
     # Admin TOTP seeds in the backup are encrypted with it; checked against the restored database below.
@@ -157,6 +158,7 @@ else
     secret_once "$SECRETS/db-owner" root clintra 640 "$(openssl rand -hex 32)"
     secret_once "$SECRETS/db-app" root clintra 640 "$(openssl rand -hex 32)"
     secret_once "$SECRETS/db-admin" root clintra 640 "$(openssl rand -hex 32)"
+    secret_once "$SECRETS/db-worker" root clintra 640 "$(openssl rand -hex 32)"
     secret_once "$SECRETS/api-key" root clintra 640 "base64:$(openssl rand -base64 32)"
     secret_once "$SECRETS/admin-key" root clintra 640 "base64:$(openssl rand -base64 32)"
     if [[ ! -e $SECRETS/panel-totp-key ]]; then
@@ -191,6 +193,7 @@ fi
 OWNER_PASSWORD=$(cat "$SECRETS/db-owner")
 APP_PASSWORD=$(cat "$SECRETS/db-app")
 ADMIN_PASSWORD=$(cat "$SECRETS/db-admin")
+WORKER_PASSWORD=$(cat "$SECRETS/db-worker")
 API_KEY=$(cat "$SECRETS/api-key")
 ADMIN_KEY=$(cat "$SECRETS/admin-key")
 PANEL_TOTP_KEY=$(cat "$SECRETS/panel-totp-key")
@@ -291,8 +294,10 @@ fi
     printf '\\set owner_password %s\n' "$OWNER_PASSWORD"
     printf '\\set app_password %s\n' "$APP_PASSWORD"
     printf '\\set admin_app_password %s\n' "$ADMIN_PASSWORD"
+    printf '\\set worker_password %s\n' "$WORKER_PASSWORD"
     printf '\\i %s/api/scripts/provision-roles.sql\n' "$BASE/source"
     printf '\\i %s/api/scripts/provision-admin-roles.sql\n' "$BASE/source"
+    printf '\\i %s/api/scripts/provision-feature-roles.sql\n' "$BASE/source"
 } | sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d clintra >/dev/null
 [[ $(sudo -u postgres psql -XAtqc "SELECT count(*) FROM pg_roles WHERE rolname = 'clintra_fixtures'") == 0 ]] || {
     echo 'clintra_fixtures exists; refusing production setup' >&2; exit 1;
