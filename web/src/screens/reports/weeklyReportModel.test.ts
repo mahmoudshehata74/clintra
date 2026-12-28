@@ -216,11 +216,12 @@ describe("buildWeeklyReport: the link row (P9)", () => {
     const b = visit("2026-12-21", VisitStatus.Completed);
     const c = visit("2026-12-22", VisitStatus.NoShow);
     const before = visit("2026-12-14", VisitStatus.Completed);
+    // Each answer after its visit was booked (an older one belongs to an earlier booking of the slot).
     const links = { links: [a, b, c, before].map((row) => ({ visit_id: row.id })), responses: [
-      { id: "1", visit_id: a.id, response: "coming" as const, created_at: "2026-12-19T10:00:00Z" },
-      { id: "2", visit_id: b.id, response: "coming" as const, created_at: "2026-12-19T10:00:00Z" },
-      { id: "3", visit_id: b.id, response: "postpone" as const, created_at: "2026-12-19T11:00:00Z" },
-      { id: "4", visit_id: before.id, response: "coming" as const, created_at: "2026-12-13T11:00:00Z" },
+      { id: "1", visit_id: a.id, response: "coming" as const, created_at: "2026-12-20T10:00:00Z" },
+      { id: "2", visit_id: b.id, response: "coming" as const, created_at: "2026-12-21T10:00:00Z" },
+      { id: "3", visit_id: b.id, response: "postpone" as const, created_at: "2026-12-21T11:00:00Z" },
+      { id: "4", visit_id: before.id, response: "coming" as const, created_at: "2026-12-14T11:00:00Z" },
     ] };
     const report = buildWeeklyReport(data({ visits: [a, b, c, before] }), "org-1", week, null, links);
     expect(report.rows.find((row) => row.key === "link_confirmed")).toMatchObject({ label: "أكّدوا من اللينك", current: "1 من 3", previous: "1 من 1" });

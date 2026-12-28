@@ -367,9 +367,13 @@ describe("recordMessageAttempt with a confirmation link", () => {
     await signInOwner();
     const patient = await addPatient("+201001234567");
     // A registered device: the demo makes no link.
+    await getDeviceBinding(db);
     await db.device.toCollection().modify({ token: "1|test-token" });
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date());
-    const visit = (await db.visits.toArray()).find((row) => row.status === "booked" && row.visit_date >= today)!;
+    // A visit still to come: the seed's days are fixed, so one of its booked visits is moved to tomorrow.
+    const tomorrow = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date(Date.now() + 86_400_000));
+    const booked = (await db.visits.toArray()).find((row) => row.status === "booked")!;
+    await db.visits.update(booked.id, { visit_date: tomorrow });
+    const visit = (await db.visits.get(booked.id))!;
     const body = "ميعادك بكرة\nأكّد من هنا: {{confirm_link}}\nشكراً";
 
     const { message, link } = await recordMessageAttempt(db, {
@@ -400,6 +404,7 @@ describe("recordMessageAttempt with a confirmation link", () => {
     const booked = visits.find((row) => row.status === "booked")!;
     const done = visits.find((row) => row.status === "completed")!;
     const body = "ميعادك\nأكّد من هنا: {{confirm_link}}\nشكراً";
+    await getDeviceBinding(db);
     await db.device.toCollection().modify({ token: "1|test-token" });
     for (const input of [
       { visitId: booked.id, linkBase: null },
