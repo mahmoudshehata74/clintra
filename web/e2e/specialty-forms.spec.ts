@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { addDaysToClinicDay, cairoInstant, todayInCairo } from "../src/domain/time";
 import { formBuilderStrings as B } from "../src/screens/day/formBuilderStrings";
 import { specialtyFormStrings as F } from "../src/screens/visit/strings";
 import {
@@ -9,12 +10,10 @@ import {
   OWNER_NAME,
   OWNER_PIN,
   PATIENTS,
-  QUEUE_DR,
+  putRows,
   readStore,
   reloadAs,
-  rowFor,
   S,
-  selectPractitioner,
   sidebar,
   SIDEBAR,
   SLOTS_DR,
@@ -24,9 +23,7 @@ import {
 // Screens 26, 27 and 28 (docs/design-phase-2-4.md's P6): the doctor's
 // specialty form in the visit, the dental chart, physiotherapy compared
 // with earlier sessions, and the owner's forms in الإعدادات. The demo
-// (?demo=1) puts سلمى إبراهيم on physiotherapy with two earlier sessions for
-// ياسمين, and gives the clinic a form of its own, "جلدية"
-// (src/db/demoPhaseTwo.ts).
+// (?demo=1) gives the clinic a form of its own, "جلدية" (src/db/demoPhaseTwo.ts).
 
 const OWNER = { name: OWNER_NAME, pin: OWNER_PIN };
 const DENTAL = "أسنان";
@@ -88,15 +85,40 @@ test("the dentist marks a tooth offline, the arrow keys move along the chart, an
   expect(forms.some((row) => JSON.stringify(row.data.teeth) === JSON.stringify({ "36": [{ finding: "caries", surfaces: ["O", "M"] }] }))).toBe(true);
 });
 
-test("the physiotherapy form reads ياسمين's earlier sessions beside today's", async ({ page }) => {
+test("the physiotherapy form reads the patient's earlier sessions beside today's", async ({ page }) => {
   await karimInRoom(page);
-  await selectPractitioner(page, QUEUE_DR);
-  await rowFor(page, PATIENTS.yasmin).getByRole("button", { name: S.visitFormPillLabel, exact: true }).click();
-  const form = formRegion(page.getByRole("dialog"), PHYSIO);
+  await giveOwnForm(page, PHYSIO);
+  // Two earlier sessions of كريم's, written straight to the store (e2e/support.ts's putRows): settled first, reloaded after.
+  await syncSettled(page);
+  const visits = await readStore<Record<string, unknown> & { id: string; patient_id: string; visit_date: string }>(page, "visits");
+  const patients = await readStore<{ id: string; full_name: string }>(page, "patients");
+  const karim = patients.find((row) => row.full_name === PATIENTS.karim)!;
+  const today = visits.find((row) => row.patient_id === karim.id && row.visit_date === todayInCairo())!;
+  const definitions = await readStore<{ id: string; template_id: string; is_current: boolean; schema: { fields: { key: string }[] } }>(page, "form_definitions");
+  const physio = definitions.find((row) => row.is_current && row.schema.fields.some((field) => field.key === "range_of_motion"))!;
+  const earlier = [
+    { days: 14, pain: 7, bend: 85 },
+    { days: 7, pain: 5, bend: 95 },
+  ].flatMap(({ days, pain, bend }, index) => {
+    const day = addDaysToClinicDay(todayInCairo(), -days);
+    const { unique_scheduled_at: _slot, ...base } = today;
+    void _slot;
+    const visit = { ...base, id: crypto.randomUUID(), visit_date: day, position: 90 + index, scheduled_at: null, status: "completed",
+      arrived_at: cairoInstant(day, "10:00"), started_at: cairoInstant(day, "10:05"), ended_at: cairoInstant(day, "10:20") };
+    return [
+      { store: "visits", value: visit },
+      { store: "visit_form_data", value: { id: crypto.randomUUID(), visit_id: visit.id, form_definition_id: physio.id, rev: 1,
+        data: { pain, range_of_motion: [{ label: "ثني الركبة", side: "right", value: bend }] } } },
+    ];
+  });
+  await putRows(page, earlier);
+  await reloadAs(page, OWNER);
+
+  const form = formRegion(await openVisitSheet(page), PHYSIO);
   await expect(form).toContainText("كان 7 في أول جلسة، و5 المرة اللي فاتت");
   await expect(form).toContainText("كان 85 في أول جلسة، و95 المرة اللي فاتت");
-  // سلمى's form is hers to fill: the owner reads it.
-  await expect(form.getByRole("button", { name: "4", exact: true })).toBeDisabled();
+  await form.getByRole("button", { name: "4", exact: true }).click();
+  await expect(form).toContainText(`كان 7 في أول جلسة، و5 المرة اللي فاتت · ${F.better}`);
 });
 
 test("the physiotherapist fills pain, a measure and what was done, and sends the home exercises", async ({ page }) => {

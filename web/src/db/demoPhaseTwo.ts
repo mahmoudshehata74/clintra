@@ -9,6 +9,7 @@ import type { ClintraDatabase } from "./database";
 import { CONTRACT_FORM_DEFINITIONS, CONTRACT_SPECIALTY_TEMPLATES } from "./contractReferenceData";
 import { buildDemoPrescriptions } from "./demoPrescriptions";
 import { buildWeeklyHistory } from "./demoWeeklyHistory";
+import { seededVisitsDate } from "./seed";
 import { findGeneralFormDefinition } from "./visitForm";
 import {
   CarePlanItemStatus,
@@ -219,8 +220,9 @@ export async function seedPhaseTwoDemo(db: ClintraDatabase, now: Date = new Date
         })),
       );
 
-      // P6: the queue doctor fills the physiotherapy form; ياسمين (her in-room patient today) had two sessions
-      // with her, so today's form shows how pain and movement went. And one form of the clinic's own.
+      // P6: the queue doctor fills the physiotherapy form; ياسمين (her in-room patient on the seed's day) had two
+      // sessions with her before it, so that visit's form shows how pain and movement went. And one form of the
+      // clinic's own.
       const physio = CONTRACT_SPECIALTY_TEMPLATES.find((template) => template.key === "physiotherapy");
       const physioForm = physio && CONTRACT_FORM_DEFINITIONS.find((definition) => definition.template_id === physio.id && definition.is_current);
       const yasmin = (await db.patients.toArray()).find((row) => row.full_name === "ياسمين توفيق");
@@ -233,9 +235,13 @@ export async function seedPhaseTwoDemo(db: ClintraDatabase, now: Date = new Date
           { days: 7, pain: 5, bend: 95, straighten: -10, power: 3 },
         ];
         for (const session of sessions) {
-          // A queue visit: no time slot, so no unique_scheduled_at.
-          const { unique_scheduled_at: _slot, ...earlier } = visit(yasmin.id, daysAgo(session.days), {
-            practitioner_id: queueDoctorId, scheduled_at: null, position: 1, service_id: services[1].id,
+          // A queue visit: no time slot, so no unique_scheduled_at; after that day's own queue (the seed's day can be
+          // one of these), below the weekly history's positions.
+          const day = addDaysToClinicDay(seededVisitsDate(today), -session.days);
+          const taken = await db.visits.where("[practitioner_id+visit_date]").equals([queueDoctorId, day]).toArray();
+          const position = taken.filter((row) => row.position < 100).reduce((last, row) => Math.max(last, row.position), 0) + 1;
+          const { unique_scheduled_at: _slot, ...earlier } = visit(yasmin.id, day, {
+            practitioner_id: queueDoctorId, scheduled_at: null, position, service_id: services[1].id,
           });
           void _slot;
           await db.visits.add(earlier);
