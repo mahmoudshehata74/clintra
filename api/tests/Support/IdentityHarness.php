@@ -203,6 +203,9 @@ final class IdentityHarness
         $fx->table('patient_clinical_profiles')->whereIn('org_id', $orgIds)->delete();
         $fx->table('attachment_files')->whereIn('org_id', $orgIds)->delete();
         $fx->table('attachments')->whereIn('org_id', $orgIds)->delete();
+        $fx->table('visit_review_marks')->whereIn('org_id', $orgIds)->delete();
+        $fx->table('visit_reviews')->whereIn('org_id', $orgIds)->delete();
+        $fx->table('clinic_review_settings')->whereIn('org_id', $orgIds)->delete();
         $fx->table('visits')->whereIn('org_id', $orgIds)->delete();
         $fx->table('patients')->whereIn('org_id', $orgIds)->delete();
         $fx->table('services')->whereIn('org_id', $orgIds)->delete();

@@ -31,16 +31,19 @@ function vrClinic(array $options = []): array
     $visitId = vrVisit($orgId, $credential, $practitionerId, $patientId, $definitionId, $options['form'] ?? [
         'complaint' => VR_COMPLAINT.' fake:'.($options['scenario'] ?? 'none'), 'diagnosis' => 'أنيميا', 'pulse' => 58, 'weight' => 74,
     ]);
-    if (($options['consent'] ?? 'yes') !== null) {
+    // array_key_exists, not ??: an explicit null means no consent recorded, and no settings row.
+    $consent = array_key_exists('consent', $options) ? $options['consent'] : 'yes';
+    if ($consent !== null) {
         $test->fx()->table('patient_clinical_profiles')->insert([
             'id' => (string) Str::uuid(), 'org_id' => $orgId, 'patient_id' => $patientId, 'allergies' => json_encode(['بنسلين']),
             'no_known_allergies' => false, 'chronic_conditions' => json_encode(['ضغط']), 'current_medications' => json_encode([['name' => 'Amlodipine', 'dose' => '5mg']]),
             'updated_by' => $doctorId, 'updated_at' => now()->toIso8601String(), 'rev' => 1,
-            'review_consent' => $options['consent'] ?? 'yes', 'review_consent_by' => $doctorId, 'review_consent_at' => now()->toIso8601String(),
+            'review_consent' => $consent, 'review_consent_by' => $doctorId, 'review_consent_at' => now()->toIso8601String(),
         ]);
     }
-    if (($options['mode'] ?? 'visible') !== null) {
-        $test->fx()->table('clinic_review_settings')->insert(['org_id' => $orgId, 'mode' => $options['mode'] ?? 'visible', 'monthly_cap' => $options['cap'] ?? 500]);
+    $mode = array_key_exists('mode', $options) ? $options['mode'] : 'visible';
+    if ($mode !== null) {
+        $test->fx()->table('clinic_review_settings')->insert(['org_id' => $orgId, 'mode' => $mode, 'monthly_cap' => $options['cap'] ?? 500]);
     }
 
     return compact('credential', 'orgId', 'templateId', 'practitionerId', 'otherPractitionerId', 'doctorId', 'patientId', 'definitionId', 'visitId');
@@ -94,6 +97,8 @@ function vrForget(string $orgId): void
 {
     $fx = test()->fx();
     $fx->table('visit_review_marks')->where('org_id', $orgId)->delete();
+    // Visits are the fixtures' to delete; their form rows (no cascade) go first.
+    $fx->table('visit_form_data')->whereIn('visit_id', $fx->table('visits')->where('org_id', $orgId)->pluck('id')->all())->delete();
     $fx->table('visit_reviews')->where('org_id', $orgId)->delete();
     $fx->table('clinic_review_settings')->where('org_id', $orgId)->delete();
     $fx->table('audit_log')->where('org_id', $orgId)->where('entity', 'patient_clinical_profiles')->delete();
@@ -187,9 +192,10 @@ test('the input carries the specialty form as label and value, and the last comp
     vrRequest($clinic, $id)->assertStatus(202);
     $input = json_decode(vrStored($id)->input, true);
 
-    expect($input['specialty'])->toBe(['المكان' => 'الدراع', 'هرش' => 'أيوه', 'الألم' => '4 من 10'])
+    // As a map: Postgres keeps a jsonb value's keys in its own order.
+    expect($input['specialty'])->toHaveCount(3)->toMatchArray(['المكان' => 'الدراع', 'هرش' => 'أيوه', 'الألم' => '4 من 10'])
         ->and(array_column($input['past_visits'], 'complaint'))->toBe(['كحة', 'صداع'])
-        ->and($input['past_visits'][0])->toBe(['months_ago' => 0, 'complaint' => 'كحة', 'diagnosis' => 'برد', 'weight' => 70]);
+        ->and($input['past_visits'][0])->toHaveCount(4)->toMatchArray(['months_ago' => 0, 'complaint' => 'كحة', 'diagnosis' => 'برد', 'weight' => 70]);
 });
 
 test('another clinic sees neither the visit nor the review', function () {

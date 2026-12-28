@@ -163,6 +163,9 @@ class ReviewController extends Controller
         $id = $request->input('id');
         $item = $request->input('item');
         $mark = $request->input('mark');
+        if ($row->status !== 'done') {
+            return $this->refused('review_not_done', 'المراجعة لسه ماخلصتش', Response::HTTP_CONFLICT);
+        }
         $suggestions = $row->result === null ? [] : (json_decode($row->result, true)['suggestions'] ?? []);
         $valid = is_string($id) && Str::isUuid($id) && in_array($mark, ['added', 'dismissed', 'useful', 'neutral', 'wrong'], true)
             && (in_array($mark, ['added', 'dismissed'], true)
@@ -170,9 +173,6 @@ class ReviewController extends Controller
                 : $item === null);
         if (! $valid) {
             return $this->refused('invalid_payload', 'الطلب ناقص', Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
-        if ($row->status !== 'done') {
-            return $this->refused('review_not_done', 'المراجعة لسه ماخلصتش', Response::HTTP_CONFLICT);
         }
         $existing = DB::table('visit_review_marks')->where('id', strtolower($id))->first();
         if ($existing !== null) {
