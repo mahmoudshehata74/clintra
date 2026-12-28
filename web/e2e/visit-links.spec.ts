@@ -3,7 +3,7 @@ import { messagesStrings as MSG } from "../src/screens/messages/strings";
 import { morningStrings as M } from "../src/screens/doctor/strings";
 import { shotDirectory } from "./browserArtifacts";
 import { cairoInstant, todayInCairo } from "../src/domain/time";
-import { bookFirstOpenSlot, gotoRealDay, openMessagesPage, OWNER_NAME, OWNER_PIN, PATIENTS, putRows, readStore, reloadAs, rowFor, S, selectPractitioner, SLOTS_DR, syncSettled } from "./support";
+import { bookFirstOpenSlot, gotoRealDay, openDoctorDay, openMessagesPage, OWNER_NAME, OWNER_PIN, PATIENTS, putRows, readStore, reloadAs, rowFor, S, selectPractitioner, sidebar, SIDEBAR, SLOTS_DR, syncSettled } from "./support";
 
 // The confirmation link's answers and the automatic messages on the device
 // (SPEC, P9): rows the server writes and devices only pull, put straight
@@ -37,10 +37,14 @@ test("a patient who asked from the link to move shows on the day row and in the 
     response: "postpone", created_at: now, rev: 1 } }]);
   await reloadAs(page, OWNER);
 
+  // The morning summary is the doctor's screen's first card.
+  await openDoctorDay(page);
+  await expect(page.getByText(M.postponeRequests, { exact: true })).toBeVisible();
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navDay, exact: true }).click();
+  await selectPractitioner(page, SLOTS_DR);
   const row = rowFor(page, name);
   const button = row.getByRole("button", { name: S.responsePostponeBadge, exact: true });
   await expect(button).toBeVisible();
-  await expect(page.getByText(M.postponeRequests, { exact: true })).toBeVisible();
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await row.screenshot({ path: `${shotDirectory("e2e/screenshots")}/p9-day-row-postpone-${info.project.name}-${colorScheme}.png` });
