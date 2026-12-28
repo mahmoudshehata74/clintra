@@ -74,14 +74,18 @@ export interface ReviewTransport {
 
 export class HttpReviewTransport implements ReviewTransport {
   readonly demo = false;
+  private readonly token: string;
+  private readonly baseUrl: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly proofs?: ProofHeaders;
 
   // The default calls the global fetch as a plain function (staffServer.ts says why).
-  constructor(
-    private readonly token: string,
-    private readonly baseUrl: string = getApiBaseUrl(),
-    private readonly fetchImpl: typeof fetch = (input, init) => fetch(input, init),
-    private readonly proofs?: ProofHeaders,
-  ) {}
+  constructor(token: string, baseUrl: string = getApiBaseUrl(), fetchImpl: typeof fetch = (input, init) => fetch(input, init), proofs?: ProofHeaders) {
+    this.token = token;
+    this.baseUrl = baseUrl;
+    this.fetchImpl = fetchImpl;
+    this.proofs = proofs;
+  }
 
   settings() {
     return this.call<ReviewSettings>("GET", "/reviews/settings", null, (json) => json as ReviewSettings);
