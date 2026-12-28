@@ -82,9 +82,12 @@ return new class extends Migration
                     RETURN jsonb_build_object('ok', false, 'reason', 'invalid_payload');
                 END IF;
 
-                SELECT org_id, name, archived_at INTO v_found FROM specialty_templates WHERE id = v_template FOR UPDATE;
+                -- Another clinic's or a system template is not_found, and is never locked here.
+                IF EXISTS(SELECT 1 FROM specialty_templates WHERE id = v_template AND org_id IS DISTINCT FROM v_org) THEN
+                    RETURN jsonb_build_object('ok', false, 'reason', 'not_found');
+                END IF;
+                SELECT org_id, name, archived_at INTO v_found FROM specialty_templates WHERE id = v_template AND org_id = v_org FOR UPDATE;
                 IF FOUND THEN
-                    IF v_found.org_id IS DISTINCT FROM v_org THEN RETURN jsonb_build_object('ok', false, 'reason', 'not_found'); END IF;
                     IF v_found.archived_at IS NOT NULL THEN RETURN jsonb_build_object('ok', false, 'reason', 'archived'); END IF;
                     IF v_found.name IS DISTINCT FROM v_name THEN
                         UPDATE specialty_templates SET name = v_name WHERE id = v_template;
@@ -143,8 +146,8 @@ return new class extends Migration
                 v_template := (p->>'template_id')::uuid;
 
                 PERFORM pg_advisory_xact_lock(hashtextextended('sync_seq:' || v_org::text, 0));
-                SELECT org_id, archived_at INTO v_found FROM specialty_templates WHERE id = v_template FOR UPDATE;
-                IF NOT FOUND OR v_found.org_id IS DISTINCT FROM v_org OR v_found.archived_at IS NOT NULL THEN
+                SELECT org_id, archived_at INTO v_found FROM specialty_templates WHERE id = v_template AND org_id = v_org FOR UPDATE;
+                IF NOT FOUND OR v_found.archived_at IS NOT NULL THEN
                     RETURN jsonb_build_object('ok', false, 'reason', 'not_found');
                 END IF;
                 -- A doctor still filling it keeps it: the owner picks another form for them first.

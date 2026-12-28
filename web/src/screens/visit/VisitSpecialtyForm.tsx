@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import Badge from "../../components/ui/Badge";
 import Button from "../../components/ui/Button";
 import Field, { TextArea } from "../../components/ui/Field";
@@ -37,13 +37,16 @@ interface VisitSpecialtyFormProps {
 export default function VisitSpecialtyForm({ visit, canWrite, canCorrect, pendingSaves }: VisitSpecialtyFormProps) {
   const [sending, setSending] = useState<string | null>(null);
   const [correcting, setCorrecting] = useState(false);
+  // A typed value that does not fit holds "إنهاء الكشف" and "حفظ ومتابعة لاحقًا" back, as a failed save does,
+  // until it is fixed: one settled-false entry per field in the workspace's pending saves.
+  const held = useRef(new Map<string, Promise<boolean>>());
   const data = useLiveQuery(async () => {
     const form = await findVisitSpecialtyForm(db, visit);
     if (!form) {
       return null;
     }
     const [earlier, session] = await Promise.all([
-      earlierFormAnswers(db, visit.patient_id, form.template.id, visit.visit_date),
+      earlierFormAnswers(db, visit.patient_id, form.template.id, visit.visit_date, visit.id),
       carePlanSessionLabelForVisit(db, visit.id),
     ]);
     return { form, earlier, session };
@@ -80,7 +83,22 @@ export default function VisitSpecialtyForm({ visit, canWrite, canCorrect, pendin
       {correcting ? (
         <SpecialtyCorrection visitId={visit.id} stored={stored} common={common} onDone={() => setCorrecting(false)} />
       ) : (
-        <SpecialtyForm {...common} stored={stored} onSave={!completed && canWrite ? save : undefined} />
+        <SpecialtyForm
+          {...common}
+          stored={stored}
+          onSave={!completed && canWrite ? save : undefined}
+          onValidity={(key, valid) => {
+            const entry = held.current.get(key);
+            if (valid && entry) {
+              pendingSaves.delete(entry);
+              held.current.delete(key);
+            } else if (!valid && !entry) {
+              const refused = Promise.resolve(false);
+              held.current.set(key, refused);
+              pendingSaves.add(refused);
+            }
+          }}
+        />
       )}
       {completed && canCorrect && form.row && !correcting && (
         <div className="flex">

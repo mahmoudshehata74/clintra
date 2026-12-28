@@ -31,25 +31,33 @@ export interface VisitSpecialtyForm {
 }
 
 /**
- * The specialty form a visit shows (docs/design-phase-2-4.md, P6): its
- * practitioner's specialty template, unless that is the general one (then
- * none). A visit that already has a row keeps the definition version it was
- * written with; one with none yet uses the template's current version.
+ * The specialty form a visit shows (docs/design-phase-2-4.md, P6). A visit
+ * that already has a specialty row keeps the form and the definition version
+ * it was written with, whatever its practitioner fills now (a form changed
+ * or archived since). A visit with none yet shows its practitioner's form,
+ * unless that is the general one (then none), at the current version.
  */
 export async function findVisitSpecialtyForm(db: ClintraDatabase, visit: Pick<Visit, "id" | "practitioner_id">): Promise<VisitSpecialtyForm | null> {
+  const [rows, definitions, templates] = await Promise.all([
+    db.visit_form_data.where("visit_id").equals(visit.id).toArray(),
+    db.form_definitions.toArray(),
+    db.specialty_templates.toArray(),
+  ]);
+  const templateOf = new Map(templates.map((template) => [template.id, template]));
+  for (const row of rows) {
+    const definition = definitions.find((candidate) => candidate.id === row.form_definition_id);
+    const template = definition ? templateOf.get(definition.template_id) : undefined;
+    if (definition && template && template.key !== GENERAL_SPECIALTY_KEY) {
+      return { template, definition, schema: definition.schema as FormSchemaV2, row };
+    }
+  }
   const practitioner = await db.practitioners.get(visit.practitioner_id);
-  const template = practitioner ? await db.specialty_templates.get(practitioner.specialty_id) : undefined;
-  if (!template || template.key === GENERAL_SPECIALTY_KEY) {
+  const template = practitioner ? templateOf.get(practitioner.specialty_id) : undefined;
+  if (!template || template.key === GENERAL_SPECIALTY_KEY || template.archived_at) {
     return null;
   }
-  const definitions = (await db.form_definitions.toArray()).filter((definition) => definition.template_id === template.id);
-  const rows = await db.visit_form_data.where("visit_id").equals(visit.id).toArray();
-  const row = rows.find((candidate) => definitions.some((definition) => definition.id === candidate.form_definition_id));
-  const definition = row ? definitions.find((candidate) => candidate.id === row.form_definition_id) : definitions.find((candidate) => candidate.is_current);
-  if (!definition) {
-    return null;
-  }
-  return { template, definition, schema: definition.schema as FormSchemaV2, row };
+  const definition = definitions.find((candidate) => candidate.template_id === template.id && candidate.is_current);
+  return definition ? { template, definition, schema: definition.schema as FormSchemaV2, row: undefined } : null;
 }
 
 /**
@@ -115,19 +123,23 @@ export async function earlierFormAnswers(
   patientId: string,
   templateId: string,
   beforeDay: string,
+  /** The visit being shown: another visit of the same day, completed, counts as earlier. */
+  visitId?: string,
 ): Promise<Record<string, { day: string; value: unknown }[]>> {
   const definitionIds = new Set((await db.form_definitions.toArray()).filter((definition) => definition.template_id === templateId).map((definition) => definition.id));
   const visits = (await db.visits.where("[patient_id+status]").equals([patientId, VisitStatus.Completed]).toArray()).filter(
-    (visit) => visit.visit_date < beforeDay,
+    (visit) => visit.visit_date < beforeDay || (visitId !== undefined && visit.visit_date === beforeDay && visit.id !== visitId),
   );
   const answers: Record<string, { day: string; value: unknown }[]> = {};
   if (visits.length === 0) {
     return answers;
   }
   const dayOf = new Map(visits.map((visit) => [visit.id, visit.visit_date]));
+  // By day, then by when the visit ended, so the latest of one day is the previous.
+  const orderOf = new Map(visits.map((visit) => [visit.id, `${visit.visit_date}|${visit.ended_at ?? ""}`]));
   const rows = (await db.visit_form_data.where("visit_id").anyOf([...dayOf.keys()]).toArray())
     .filter((row) => definitionIds.has(row.form_definition_id))
-    .sort((a, b) => dayOf.get(a.visit_id)!.localeCompare(dayOf.get(b.visit_id)!));
+    .sort((a, b) => orderOf.get(a.visit_id)!.localeCompare(orderOf.get(b.visit_id)!));
   for (const row of rows) {
     for (const [key, value] of Object.entries((row.data as Record<string, unknown> | null) ?? {})) {
       if (value !== null) {

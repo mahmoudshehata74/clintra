@@ -20,6 +20,10 @@ final class FormSchema
 
     public const MAX_LABEL = 80;
 
+    private const MAX_UNIT = 20;
+
+    private const MAX_SUGGESTIONS = 20;
+
     public const KEY_PATTERN = '/^[a-z][a-z0-9_]{0,39}$/';
 
     public const MAX_TEXT = 500;
@@ -86,6 +90,9 @@ final class FormSchema
             if ($type === 'tooth_chart' && ! $system) {
                 return ['definition', $key, 'tooth_chart_not_system'];
             }
+            if (! self::validAttributes($field)) {
+                return ['definition', $key, 'attributes'];
+            }
             if ($type === 'choice' || $type === 'multi') {
                 $options = $field['options'] ?? null;
                 if (! is_array($options) || ! array_is_list($options) || count($options) < 2 || count($options) > 20
@@ -123,6 +130,36 @@ final class FormSchema
         }
 
         return null;
+    }
+
+    /**
+     * The optional attributes the renderer reads, of their own type when present: `unit` text of at most 20
+     * characters, `compare` and `lowerIsBetter` true or false, `suggestions` a list of at most 20 row labels.
+     */
+    private static function validAttributes(array $field): bool
+    {
+        if (array_key_exists('unit', $field) && (! is_string($field['unit']) || mb_strlen($field['unit']) > self::MAX_UNIT)) {
+            return false;
+        }
+        foreach (['compare', 'lowerIsBetter'] as $flag) {
+            if (array_key_exists($flag, $field) && ! is_bool($field[$flag])) {
+                return false;
+            }
+        }
+        if (! array_key_exists('suggestions', $field)) {
+            return true;
+        }
+        $suggestions = $field['suggestions'];
+        if (! is_array($suggestions) || ! array_is_list($suggestions) || count($suggestions) > self::MAX_SUGGESTIONS) {
+            return false;
+        }
+        foreach ($suggestions as $suggestion) {
+            if (! is_string($suggestion) || trim($suggestion) === '' || mb_strlen($suggestion) > self::MAX_LABEL) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** @return array{0: string, 1: ?string, 2: string}|null */

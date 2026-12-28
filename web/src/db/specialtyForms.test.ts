@@ -206,3 +206,40 @@ describe("correctSpecialtyForm", () => {
     expect(await writeCounts()).toEqual(before);
   });
 });
+
+describe("review fixes", () => {
+  it("keeps a written visit on its own form after the doctor's form changes", async () => {
+    await useSpecialty("dental");
+    const visit = await makeVisit();
+    await saveSpecialtyFormValue(db, visit.id, "procedure", "حشو 36");
+    await useSpecialty("physiotherapy");
+    const form = await findVisitSpecialtyForm(db, visit);
+    expect(form?.template.key).toBe("dental");
+    expect(form?.row?.data).toEqual({ procedure: "حشو 36" });
+    await saveSpecialtyFormValue(db, visit.id, "next_step", "متابعة");
+    expect(await db.visit_form_data.where("visit_id").equals(visit.id).count()).toBe(1);
+  });
+
+  it("goes on saving after a chart cleared of every finding comes back from the server as []", async () => {
+    await useSpecialty("dental");
+    const visit = await makeVisit();
+    await saveSpecialtyFormValue(db, visit.id, "teeth", {});
+    const row = (await findVisitSpecialtyForm(db, visit))!.row!;
+    // The server stores {} and hands it back as [] (PHP's empty array).
+    await db.visit_form_data.update(row.id, { data: { teeth: [] } });
+    await saveSpecialtyFormValue(db, visit.id, "procedure", "تنظيف");
+    expect((await db.visit_form_data.get(row.id))?.data).toEqual({ teeth: [], procedure: "تنظيف" });
+  });
+
+  it("counts a visit completed earlier the same day as earlier, the visit shown itself not", async () => {
+    await useSpecialty("physiotherapy");
+    const morning = await makeVisit("2026-09-07", VisitStatus.InRoom, { ended_at: "2026-09-07T07:00:00.000Z" });
+    await saveSpecialtyFormValue(db, morning.id, "pain", 6);
+    await db.visits.update(morning.id, { status: VisitStatus.Completed });
+    const now = await makeVisit("2026-09-07");
+    expect((await earlierFormAnswers(db, now.patient_id, templateId("physiotherapy"), "2026-09-07", now.id)).pain).toEqual([
+      { day: "2026-09-07", value: 6 },
+    ]);
+    expect(await earlierFormAnswers(db, now.patient_id, templateId("physiotherapy"), "2026-09-07", morning.id)).toEqual({});
+  });
+});

@@ -43,11 +43,15 @@ class FormsController extends Controller
             'schema' => ['required', 'array'],
         ]);
         $schema = $request->input('schema');
-        if (FormSchema::definitionProblem($schema, system: false) !== null || ! $this->keepsKeyTypes($input['template_id'], $schema)) {
+        if (FormSchema::definitionProblem($schema, system: false) !== null) {
             return $this->invalid();
         }
-
+        // The clinic's sync lock first, the one publish_form() takes: two publishes of one form
+        // cannot both pass the key check against versions the other is about to add.
         SyncSeqLock::acquire();
+        if (! $this->keepsKeyTypes($input['template_id'], $schema)) {
+            return $this->invalid();
+        }
         $result = $this->call('publish_form', [
             'template_id' => strtolower($input['template_id']),
             'definition_id' => strtolower($input['definition_id']),

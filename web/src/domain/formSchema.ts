@@ -64,6 +64,8 @@ export const FORM_LIMITS = {
   text: 500,
   textarea: 4000,
   measureRows: 50,
+  unit: 20,
+  suggestions: 20,
   /** The whole form's data, as JSON, in bytes. */
   dataBytes: 64 * 1024,
 } as const;
@@ -146,6 +148,9 @@ export function validateDefinition(schema: unknown, options: { system: boolean }
     if (type === FieldType.ToothChart && !options.system) {
       return definitionProblem(key, "tooth_chart_not_system");
     }
+    if (!validAttributes(raw)) {
+      return definitionProblem(key, "attributes");
+    }
     if (type === FieldType.Choice || type === FieldType.Multi) {
       const list = raw.options;
       if (!Array.isArray(list) || list.length < FORM_LIMITS.optionsMin || list.length > FORM_LIMITS.optionsMax
@@ -173,6 +178,23 @@ export function validateDefinition(schema: unknown, options: { system: boolean }
   return null;
 }
 
+/**
+ * The optional attributes the renderer reads, of their own type when
+ * present: `unit` text of at most 20 characters, `compare` and
+ * `lowerIsBetter` true or false, `suggestions` a list of at most 20 labels.
+ */
+function validAttributes(raw: Record<string, unknown>): boolean {
+  if (raw.unit !== undefined && !isText(raw.unit, FORM_LIMITS.unit)) {
+    return false;
+  }
+  if ((raw.compare !== undefined && typeof raw.compare !== "boolean") || (raw.lowerIsBetter !== undefined && typeof raw.lowerIsBetter !== "boolean")) {
+    return false;
+  }
+  const suggestions = raw.suggestions;
+  return suggestions === undefined || (Array.isArray(suggestions) && suggestions.length <= FORM_LIMITS.suggestions
+    && suggestions.every((suggestion) => typeof suggestion === "string" && suggestion.trim() !== "" && suggestion.length <= FORM_LIMITS.label));
+}
+
 function stepFits(value: number, step: number | undefined, base: number): boolean {
   if (step === undefined) {
     return true;
@@ -185,8 +207,11 @@ function inRange(value: number, field: FormField): boolean {
   return (field.min === undefined || value >= field.min) && (field.max === undefined || value <= field.max);
 }
 
-/** A tooth chart's value: tooth number (FDI) => its findings. */
+/** A tooth chart's value: tooth number (FDI) => its findings; an empty chart comes back from the server as []. */
 function validTeeth(value: unknown): boolean {
+  if (Array.isArray(value) && value.length === 0) {
+    return true;
+  }
   if (!isRecord(value)) {
     return false;
   }

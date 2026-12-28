@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Str;
+use Tests\Support\IdentityHarness;
 
 /**
  * A visit's specialty form row (docs/design-phase-2-4.md, P6): the second
@@ -122,4 +123,46 @@ test('a completed visit\'s form row is changed only by a correction, which is he
     expect(collect($accepted)->pluck('status')->unique()->all())->toBe(['accepted']);
     expect(json_decode($this->fx()->table('visit_form_data')->where('id', $create['entity_id'])->value('data'), true))->toBe(['pain' => 5]);
     expect($this->fx()->table('visit_form_revisions')->where('visit_form_data_id', $create['entity_id'])->count())->toBe(1);
+});
+
+test('another clinic cannot write a specialty row onto this clinic\'s visit', function () {
+    $fixture = specialtyFixture();
+    $other = makeAuthenticatedDevice();
+    $create = specialtyOp($fixture, 'create', ['pain' => 4]);
+
+    $result = $this->withToken($other['token'])->postJson('/api/sync/push', ['ops' => [$create]])->assertOk()->json('results.0');
+
+    expect($result['status'])->not->toBe('accepted');
+    expect($this->fx()->table('visit_form_data')->where('id', $create['entity_id'])->exists())->toBeFalse();
+});
+
+test('in an enforced clinic only the visit\'s own practitioner writes its specialty row; the front desk and another doctor are refused', function () {
+    $org = IdentityHarness::org(enforced: true);
+    $practitioner = $this->makePractitioner($org['orgId'], PHYSIO_TEMPLATE, 'أخصائية');
+    $otherPractitioner = $this->makePractitioner($org['orgId'], PHYSIO_TEMPLATE, 'أخصائي تاني');
+    $visit = $this->makeVisit($org['orgId'], $org['locationId'], $practitioner, $this->makePatient($org['orgId']), $org['ownerId'], ['status' => 'in_room']);
+    $form = (string) Str::uuid();
+    $this->cleanupFirst(function () use ($org, $visit) {
+        test()->fx()->table('audit_log')->where('org_id', $org['orgId'])->where('entity', 'visit_form_data')->delete();
+        test()->fx()->table('sync_ledger')->where('org_id', $org['orgId'])->where('entity', 'visit_form_data')->delete();
+        test()->fx()->table('visit_form_data')->where('visit_id', $visit)->delete();
+    });
+    $mine = IdentityHarness::credential($org, IdentityHarness::member($org, 'practitioner', [], overrides: ['practitioner_id' => $practitioner]));
+    $theirs = IdentityHarness::credential($org, IdentityHarness::member($org, 'practitioner', [], overrides: ['practitioner_id' => $otherPractitioner]));
+    $desk = IdentityHarness::credential($org, IdentityHarness::member($org, 'assistant', ['clinical.view']));
+    $send = function (array $credential, array $data) use ($org, $form, $visit) {
+        $op = IdentityHarness::signOp($org, [
+            'op_id' => (string) Str::uuid(), 'entity' => 'visit_form_data', 'entity_id' => $form, 'action' => 'create',
+            'payload' => ['id' => $form, 'visit_id' => $visit, 'form_definition_id' => PHYSIO_DEFINITION, 'data' => $data],
+            'created_at' => now()->toIso8601String(),
+        ], $credential);
+
+        return IdentityHarness::send($org, 'POST', '/api/sync/push', ['ops' => [$op]])->assertOk();
+    };
+
+    $send($desk, ['pain' => 4])->assertJsonPath('results.0.reason', 'permission_denied');
+    $send($theirs, ['pain' => 4])->assertJsonPath('results.0.reason', 'permission_denied');
+    $send($mine, ['pain' => 11])->assertJsonPath('results.0.reason', 'invalid_form_value');
+    $send($mine, ['pain' => 4])->assertJsonPath('results.0.status', 'accepted');
+    expect(json_decode($this->fx()->table('visit_form_data')->where('id', $form)->value('data'), true))->toBe(['pain' => 4]);
 });

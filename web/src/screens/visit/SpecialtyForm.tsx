@@ -33,6 +33,8 @@ export interface SpecialtyFormProps {
   onSave?: (key: string, value: unknown) => Promise<boolean>;
   /** Fields whose text has "ابعتها للمريض", and what it does with the text. */
   send?: { keys: ReadonlySet<string>; onSend: (text: string) => void };
+  /** A typed value that does not fit is held back (false) until it is fixed or cleared (true). */
+  onValidity?: (key: string, valid: boolean) => void;
 }
 
 /** A field's own validity, checked before a save: the definition's range, the type's shape. */
@@ -60,7 +62,7 @@ const MINI = "w-full rounded-control border-[1.5px] border-rule bg-card px-2.5 p
  * row's blur, the dental chart on every change. A value that does not fit
  * the definition is refused with a line and never saved.
  */
-export default function SpecialtyForm({ idPrefix, heading, schema, stored, earlier, unitWord, badge, onSave, send }: SpecialtyFormProps) {
+export default function SpecialtyForm({ idPrefix, heading, schema, stored, earlier, unitWord, badge, onSave, send, onValidity }: SpecialtyFormProps) {
   const chartField = schema.fields.find((field) => field.type === FieldType.ToothChart);
   const chartStart = chartField ? (earlier[chartField.key] ?? []).at(-1) : undefined;
   const headBadge = badge ?? (chartStart ? fromLastVisit(chartStart.day) : null);
@@ -82,6 +84,7 @@ export default function SpecialtyForm({ idPrefix, heading, schema, stored, earli
             unitWord={unitWord}
             onSave={onSave ? (value) => onSave(field.key, value) : undefined}
             onSend={send?.keys.has(field.key) ? send.onSend : undefined}
+            onValidity={onValidity ? (valid) => onValidity(field.key, valid) : undefined}
           />
         ))}
       </div>
@@ -97,6 +100,7 @@ interface FieldRowProps {
   unitWord: string;
   onSave?: (value: unknown) => Promise<boolean>;
   onSend?: (text: string) => void;
+  onValidity?: (valid: boolean) => void;
 }
 
 function FieldRow(props: FieldRowProps) {
@@ -137,6 +141,36 @@ function useSave(onSave: FieldRowProps["onSave"]) {
   return { failed, save };
 }
 
+/**
+ * A tapped field's value as shown: what was tapped last, at once, so a
+ * second quick tap builds on the first; the stored value replaces it only
+ * while no save of this field is still on its way (a live update landing
+ * between two taps would otherwise undo the second).
+ */
+function useTappedValue<T>(stored: T, onSave: FieldRowProps["onSave"]) {
+  const { failed, save } = useSave(onSave);
+  const [value, setValue] = useState<T>(stored);
+  const [pending, setPending] = useState(0);
+  const storedJson = JSON.stringify(stored);
+  const [seenJson, setSeenJson] = useState(storedJson);
+  if (seenJson !== storedJson) {
+    setSeenJson(storedJson);
+    if (pending === 0) {
+      setValue(stored);
+    }
+  }
+  async function commit(next: T): Promise<void> {
+    setValue(next);
+    setPending((count) => count + 1);
+    try {
+      await save(next);
+    } finally {
+      setPending((count) => count - 1);
+    }
+  }
+  return { value, commit, failed };
+}
+
 function CompareLine({ earlier, current, field, unitWord, row }: { earlier: readonly EarlierAnswer[]; current: number | null; field: FormField; unitWord: string; row?: Pick<MeasureValue, "label" | "side"> }) {
   if (!field.compare) {
     return null;
@@ -160,7 +194,7 @@ function CompareLine({ earlier, current, field, unitWord, row }: { earlier: read
 }
 
 /** text, textarea, number: typed, saved on blur; a live update never overwrites the field being typed into. */
-function TypedField({ id, field, stored, earlier, unitWord, onSave, onSend }: FieldRowProps) {
+function TypedField({ id, field, stored, earlier, unitWord, onSave, onSend, onValidity }: FieldRowProps) {
   const shown = stored === null ? "" : String(stored);
   const [draft, setDraft] = useState(shown);
   const [invalid, setInvalid] = useState(false);
@@ -178,9 +212,11 @@ function TypedField({ id, field, stored, earlier, unitWord, onSave, onSend }: Fi
     const value = field.type === FieldType.Number ? parseNumber(draft) : draft.trim() === "" ? null : draft;
     if (value !== null && !fits(field, value)) {
       setInvalid(true);
+      onValidity?.(false);
       return;
     }
     setInvalid(false);
+    onValidity?.(true);
     if (value !== stored) {
       await save(value);
     }
@@ -215,8 +251,9 @@ function TypedField({ id, field, stored, earlier, unitWord, onSave, onSend }: Fi
       {field.type === FieldType.Number && (
         <CompareLine earlier={earlier} current={typeof stored === "number" ? stored : null} field={field} unitWord={unitWord} />
       )}
-      {onSend && shown.trim() !== "" && (
-        <Button variant="secondary" size="sm" className="min-h-11 self-start" onClick={() => onSend(shown)}>
+      {onSend && draft.trim() !== "" && (
+        // The text as it reads now, saved or still being typed.
+        <Button variant="secondary" size="sm" className="min-h-11 self-start" onClick={() => onSend(draft)}>
           {F.sendExercises}
         </Button>
       )}
@@ -226,8 +263,8 @@ function TypedField({ id, field, stored, earlier, unitWord, onSave, onSend }: Fi
 
 /** `.scale`: 0 to 10 as eleven buttons, saved on the tap; the pressed one again clears it. */
 function ScaleField({ id, field, stored, earlier, unitWord, onSave }: FieldRowProps) {
-  const { failed, save } = useSave(onSave);
-  const current = typeof stored === "number" ? stored : null;
+  const { value, commit: save, failed } = useTappedValue<unknown>(stored, onSave);
+  const current = typeof value === "number" ? value : null;
   return (
     <div className="flex flex-col gap-1">
       <span id={id} className={LABEL}>{field.label}</span>
@@ -254,8 +291,8 @@ function ScaleField({ id, field, stored, earlier, unitWord, onSave }: FieldRowPr
 }
 
 /** choice (one), multi (any) and yes/no as chips, saved on the tap; the pressed choice again clears it. */
-function ChipsField({ id, field, stored, onSave }: FieldRowProps) {
-  const { failed, save } = useSave(onSave);
+function ChipsField({ id, field, stored: storedValue, onSave }: FieldRowProps) {
+  const { value: stored, commit, failed } = useTappedValue<unknown>(storedValue, onSave);
   const options: { value: unknown; label: string }[] =
     field.type === FieldType.YesNo
       ? [
@@ -281,7 +318,7 @@ function ChipsField({ id, field, stored, onSave }: FieldRowProps) {
       <span id={id} className={LABEL}>{field.label}</span>
       <div role="group" aria-labelledby={id} className="flex flex-wrap gap-1.5">
         {options.map((option) => (
-          <ToggleChip key={String(option.value)} variant="chip" pressed={picked(option.value)} disabled={!onSave} onClick={() => void save(next(option.value))}>
+          <ToggleChip key={String(option.value)} variant="chip" pressed={picked(option.value)} disabled={!onSave} onClick={() => void commit(next(option.value))}>
             {option.label}
           </ToggleChip>
         ))}
@@ -318,7 +355,7 @@ function measureDrafts(field: FormField, stored: unknown): MeasureDraft[] {
  * patient's earlier answers for the same row. The whole list saves on a
  * row's blur; a row with no label is not kept.
  */
-function MeasuresField({ id, field, stored, earlier, unitWord, onSave }: FieldRowProps) {
+function MeasuresField({ id, field, stored, earlier, unitWord, onSave, onValidity }: FieldRowProps) {
   const [drafts, setDrafts] = useState(() => measureDrafts(field, stored));
   const [invalid, setInvalid] = useState(false);
   const nextKey = useRef(drafts.length);
@@ -326,11 +363,14 @@ function MeasuresField({ id, field, stored, earlier, unitWord, onSave }: FieldRo
   const { failed, save } = useSave(onSave);
   const storedJson = JSON.stringify(stored);
 
+  // Keyed on the definition's content, not its object: a live update of any other field hands this one a new
+  // but equal definition, which must not drop a row added here and not saved yet.
+  const fieldJson = JSON.stringify(field);
   useEffect(() => {
     if (!focused.current) {
-      setDrafts(measureDrafts(field, JSON.parse(storedJson)));
+      setDrafts(measureDrafts(JSON.parse(fieldJson) as FormField, JSON.parse(storedJson)));
     }
-  }, [field, storedJson]);
+  }, [fieldJson, storedJson]);
 
   function valueOf(rows: MeasureDraft[]): MeasureValue[] | null {
     const kept = rows
@@ -344,9 +384,11 @@ function MeasuresField({ id, field, stored, earlier, unitWord, onSave }: FieldRo
     const value = valueOf(rows);
     if (value !== null && !fits(field, value)) {
       setInvalid(true);
+      onValidity?.(false);
       return;
     }
     setInvalid(false);
+    onValidity?.(true);
     const before = Array.isArray(stored) ? stored : null;
     // The definition's starting rows with nothing measured are not an answer yet.
     const untouched = before === null && (value ?? []).every((row) => row.value === null) && rows.length === measureDrafts(field, null).length;
@@ -470,21 +512,14 @@ function MeasuresField({ id, field, stored, earlier, unitWord, onSave }: FieldRo
  * change; teeth that differ from where the visit started are marked.
  */
 function ChartField({ id, stored, earlier, onSave }: FieldRowProps) {
-  const { failed, save } = useSave(onSave);
-  // The field's value is the teeth themselves ({"36": [...]}, docs/schema.md's v35 additions).
-  const latest = earlier.at(-1)?.value as Chart["teeth"] | undefined;
-  const start: Chart = latest ? { teeth: latest } : EMPTY_CHART;
-  const [chart, setChart] = useState<Chart>(stored !== null ? { teeth: stored as Chart["teeth"] } : start);
-  // A stored chart that changed (this form's own save landing, another
-  // tab's write) replaces the one shown, adjusted while rendering.
-  const storedJson = JSON.stringify(stored);
-  const [seenJson, setSeenJson] = useState(storedJson);
-  if (seenJson !== storedJson) {
-    setSeenJson(storedJson);
-    if (stored !== null) {
-      setChart({ teeth: stored as Chart["teeth"] });
-    }
-  }
+  // The field's value is the teeth themselves ({"36": [...]}, docs/schema.md's v35 additions). A chart cleared of
+  // every finding is {} — which the server stores and hands back as [] — and stays cleared, unlike no answer
+  // (null), which shows the patient's latest chart.
+  const asChart = (teeth: unknown): Chart => (teeth !== null && typeof teeth === "object" && !Array.isArray(teeth) ? { teeth: teeth as Chart["teeth"] } : EMPTY_CHART);
+  const latest = earlier.at(-1)?.value;
+  const start = latest === undefined ? EMPTY_CHART : asChart(latest);
+  const { value, commit, failed } = useTappedValue<unknown>(stored, onSave);
+  const chart = value === null ? start : asChart(value);
 
   return (
     <div className="flex flex-col gap-1">
@@ -492,14 +527,7 @@ function ChartField({ id, stored, earlier, onSave }: FieldRowProps) {
         id={id}
         chart={chart}
         base={start}
-        onChange={
-          onSave
-            ? (next) => {
-                setChart(next);
-                void save(next.teeth);
-              }
-            : undefined
-        }
+        onChange={onSave ? (next) => void commit(next.teeth) : undefined}
       />
       {failed && <SaveFailedLine />}
     </div>
