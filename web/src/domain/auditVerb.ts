@@ -378,6 +378,10 @@ export function describeAuditVerb(row: AuditVerbRow): string {
   if (row.entity === "follow_ups" && statusChanged) {
     return afterStatus === FollowUpStatus.Closed ? FOLLOW_UP_CLOSE_VERB : FOLLOW_UP_REOPEN_VERB;
   }
+  // Which specialty form a doctor fills (P6): the verb only, never the form's name.
+  if (row.entity === "practitioners" && fieldOf(row.before, "specialty_id") !== fieldOf(row.after, "specialty_id")) {
+    return "غيّر نموذج الطبيب";
+  }
   if (row.entity === "attachments" && fieldOf(row.before, "removed_at") == null && fieldOf(row.after, "removed_at") != null) {
     return "شال مرفق";
   }

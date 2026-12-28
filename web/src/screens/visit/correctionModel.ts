@@ -4,6 +4,8 @@ import { formatSlashDate } from "../../domain/slashDate";
 import { clockTimeInCairo, todayInCairo } from "../../domain/time";
 import { visitCorrectionStrings as T, visitWorkspaceStrings as W } from "./strings";
 import { VITAL_CONFIG, VITAL_FIELDS } from "../../domain/vitals";
+import { FieldType, type FormSchemaV2 } from "../../domain/formSchema";
+import { specialtyValueText } from "./specialtyFormModel";
 
 // Pure derivations behind corrections after completion
 // (docs/design-clinical-corrections.md section 3.3): the history sheet's
@@ -60,6 +62,8 @@ function fieldText(data: unknown, key: string): string {
 export function buildCorrectionHistory(
   revisions: readonly VisitFormRevision[],
   names: ReadonlyMap<string, string>,
+  /** A revision of a specialty form row (P6): its definition, whose labels and values it is read with. */
+  specialtySchemas: ReadonlyMap<string, FormSchemaV2> = new Map(),
 ): CorrectionHistoryEntry[] {
   return [...revisions]
     .sort((a, b) => b.revision_no - a.revision_no || b.corrected_at.localeCompare(a.corrected_at))
@@ -68,11 +72,17 @@ export function buildCorrectionHistory(
       when: `${formatSlashDate(todayInCairo(new Date(revision.corrected_at)))} · ${clockTimeInCairo(revision.corrected_at)}`,
       by: `${T.correctedByPrefix} ${names.get(revision.corrected_by) ?? T.unknownStaff}`,
       reason: `${T.reasonPrefix} ${revision.reason}`,
-      changes: FIELDS.flatMap(({ key, label }) => {
-        const before = fieldText(revision.previous_data, key);
-        const after = fieldText(revision.new_data, key);
-        return before === after ? [] : [{ label, before: before || T.emptyValue, after: after || T.emptyValue }];
-      }),
+      changes: specialtySchemas.has(revision.id)
+        ? specialtySchemas.get(revision.id)!.fields.filter((field) => field.type !== FieldType.Heading).flatMap((field) => {
+            const before = specialtyValueText(field, ((revision.previous_data ?? {}) as Record<string, unknown>)[field.key]);
+            const after = specialtyValueText(field, ((revision.new_data ?? {}) as Record<string, unknown>)[field.key]);
+            return before === after ? [] : [{ label: field.label, before: before || T.emptyValue, after: after || T.emptyValue }];
+          })
+        : FIELDS.flatMap(({ key, label }) => {
+            const before = fieldText(revision.previous_data, key);
+            const after = fieldText(revision.new_data, key);
+            return before === after ? [] : [{ label, before: before || T.emptyValue, after: after || T.emptyValue }];
+          }),
     }));
 }
 

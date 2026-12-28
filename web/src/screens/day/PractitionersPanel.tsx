@@ -1,10 +1,13 @@
 import { useState } from "react";
 import Ltr from "../../components/Ltr";
 import Button from "../../components/ui/Button";
-import Field, { TextInput } from "../../components/ui/Field";
+import Field, { SelectInput, TextInput } from "../../components/ui/Field";
+import { listClinicForms } from "../../db/clinicForms";
 import { db } from "../../db/database";
-import { PractitionerProfileError, updatePractitionerProfile } from "../../db/practitioners";
-import type { Practitioner } from "../../db/types";
+import { PractitionerProfileError, setPractitionerForm, updatePractitionerProfile } from "../../db/practitioners";
+import type { Practitioner, SpecialtyTemplate } from "../../db/types";
+import { GENERAL_SPECIALTY_KEY } from "../../domain/specialtyTemplate";
+import { formBuilderStrings as FB } from "./formBuilderStrings";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { practitionerTitleOf, syndicateNumberOf } from "../../domain/practitionerProfile";
 import { SetBody, SetList, SetRow } from "./SettingsLayout";
@@ -29,12 +32,19 @@ export default function PractitionersPanel({ orgId }: { orgId: string }) {
       const rows = (await db.practitioners.toArray()).filter((practitioner) => practitioner.org_id === orgId);
       return rows.sort((a, b) => a.full_name.localeCompare(b.full_name, "ar"));
     }, [orgId]) ?? [];
+  // The forms a doctor can be given: "general" (no specialty form) first, then
+  // the system ones and the clinic's own (db/clinicForms.ts).
+  const forms =
+    useLiveQuery<SpecialtyTemplate[]>(async () => {
+      const general = (await db.specialty_templates.toArray()).filter((template) => template.key === GENERAL_SPECIALTY_KEY);
+      return [...general, ...(await listClinicForms(db, orgId)).map((row) => row.template)];
+    }, [orgId]) ?? [];
 
   return (
     <SetBody>
       <SetList>
         {practitioners.map((practitioner) => (
-          <PractitionerRow key={practitioner.id} practitioner={practitioner} />
+          <PractitionerRow key={practitioner.id} practitioner={practitioner} forms={forms} canChooseForm={actor?.role === Role.Owner} />
         ))}
       </SetList>
       {actor?.role === Role.Owner && (
@@ -58,7 +68,7 @@ function errorMessageFor(caught: unknown): { field: FormField | null; message: s
   }
 }
 
-function PractitionerRow({ practitioner }: { practitioner: Practitioner }) {
+function PractitionerRow({ practitioner, forms, canChooseForm }: { practitioner: Practitioner; forms: SpecialtyTemplate[]; canChooseForm: boolean }) {
   const [editing, setEditing] = useState(false);
   const [fullName, setFullName] = useState("");
   const [title, setTitle] = useState("");
@@ -172,6 +182,47 @@ function PractitionerRow({ practitioner }: { practitioner: Practitioner }) {
           {T.hoursEditAction}
         </Button>
       )}
+      {canChooseForm && forms.length > 1 && <PractitionerFormChoice practitioner={practitioner} forms={forms} />}
     </SetRow>
+  );
+}
+
+/**
+ * "نموذج الكشف": which specialty form the doctor fills under the diagnosis
+ * (P6), applied on the change — an ordinary queued write, offline too. A
+ * form archived since stays shown as the current choice until another is
+ * picked.
+ */
+function PractitionerFormChoice({ practitioner, forms }: { practitioner: Practitioner; forms: SpecialtyTemplate[] }) {
+  const [line, setLine] = useState<{ text: string; error: boolean } | null>(null);
+  const id = `practitioner-${practitioner.id}-form`;
+  const shown = forms.some((form) => form.id === practitioner.specialty_id) ? forms : [...forms, { id: practitioner.specialty_id, name: "—" } as SpecialtyTemplate];
+
+  async function choose(templateId: string) {
+    try {
+      const changed = await setPractitionerForm(db, practitioner.id, templateId);
+      setLine(changed === null ? null : { text: FB.doctorFormSaved, error: false });
+    } catch {
+      setLine({ text: T.practitionerSaveFailedError, error: true });
+    }
+  }
+
+  return (
+    <div className="col-span-full flex flex-col gap-1">
+      <Field id={id} label={FB.doctorFormLabel}>
+        <SelectInput value={practitioner.specialty_id} onChange={(event) => void choose(event.target.value)}>
+          {shown.map((form) => (
+            <option key={form.id} value={form.id}>
+              {form.key === GENERAL_SPECIALTY_KEY ? FB.doctorFormGeneral : form.name}
+            </option>
+          ))}
+        </SelectInput>
+      </Field>
+      {line && (
+        <p role={line.error ? "alert" : "status"} className={`text-[12.5px] ${line.error ? "text-danger" : "text-muted"}`}>
+          {line.text}
+        </p>
+      )}
+    </div>
   );
 }

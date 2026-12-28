@@ -30,6 +30,14 @@ class SyncableTables
     ];
 
     /**
+     * Tables a device pulls but never pushes (docs/design-phase-2-4.md, P6):
+     * a clinic's own specialty forms, written only by publish_form() and
+     * archive_form() (FormsController) with null-device ledger rows. A push
+     * naming one is refused like any table not in NAMES.
+     */
+    public const PULL_ONLY = ['form_definitions', 'specialty_templates'];
+
+    /**
      * Tables whose payload carries a direct `org_id` column — checked
      * explicitly against current_org() before any write is attempted
      * (docs/sync-plan.md's Q12: "reject an op whose payload names a
@@ -158,7 +166,7 @@ class SyncableTables
      * @var array<string, list<string>>
      */
     public const PROFILE_ONLY_COLUMNS = [
-        'practitioners' => ['full_name', 'title', 'syndicate_number'],
+        'practitioners' => ['full_name', 'title', 'syndicate_number', 'specialty_id'],
     ];
 
     /**

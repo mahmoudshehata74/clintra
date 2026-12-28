@@ -106,7 +106,12 @@ class SyncBootstrapPuller
 
     private const STAGE_CLINICAL_PROFILES = 14;
 
-    private const STAGE_DONE = 15;
+    /** The clinic's own specialty forms (P6), archived ones too: a visit written with one keeps showing it. */
+    private const STAGE_CLINIC_TEMPLATES = 15;
+
+    private const STAGE_CLINIC_FORM_DEFINITIONS = 16;
+
+    private const STAGE_DONE = 17;
 
     /**
      * @return array{cursor: string, has_more: bool, rows: list<array{entity: string, entity_id: string, rev: int, payload: array<string, mixed>}>}
@@ -277,6 +282,19 @@ class SyncBootstrapPuller
                 ->orderBy('id')
                 ->limit(self::PAGE_SIZE + 1)
                 ->get(),
+            // System forms come with the app (contract/reference-data.json); RLS keeps the rest to this clinic's.
+            self::STAGE_CLINIC_TEMPLATES => DB::table('specialty_templates')
+                ->whereNotNull('org_id')
+                ->when($afterId !== null, fn ($q) => $q->where('id', '>', $afterId))
+                ->orderBy('id')
+                ->limit(self::PAGE_SIZE + 1)
+                ->get(),
+            self::STAGE_CLINIC_FORM_DEFINITIONS => DB::table('form_definitions')
+                ->whereIn('template_id', fn ($q) => $q->select('id')->from('specialty_templates')->whereNotNull('org_id'))
+                ->when($afterId !== null, fn ($q) => $q->where('id', '>', $afterId))
+                ->orderBy('id')
+                ->limit(self::PAGE_SIZE + 1)
+                ->get(),
             default => throw new InvalidArgumentException("unknown bootstrap stage: {$stage}"),
         };
     }
@@ -333,6 +351,8 @@ class SyncBootstrapPuller
             self::STAGE_FOLLOW_UPS => 'follow_ups',
             self::STAGE_PRESCRIPTION_TEMPLATES => 'prescription_templates',
             self::STAGE_CLINICAL_PROFILES => 'patient_clinical_profiles',
+            self::STAGE_CLINIC_TEMPLATES => 'specialty_templates',
+            self::STAGE_CLINIC_FORM_DEFINITIONS => 'form_definitions',
         };
     }
 
@@ -345,7 +365,7 @@ class SyncBootstrapPuller
             return [self::STAGE_DAY_STATE, null];
         }
 
-        if (! preg_match('/^([0-9]|1[0-4]):([0-9a-fA-F-]*)$/', $cursor, $matches)) {
+        if (! preg_match('/^([0-9]|1[0-6]):([0-9a-fA-F-]*)$/', $cursor, $matches)) {
             throw new InvalidArgumentException("malformed bootstrap cursor: {$cursor}");
         }
 

@@ -2,6 +2,7 @@
 
 namespace App\Support\Sync;
 
+use App\Support\Forms\FormSchema;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -151,11 +152,17 @@ class SyncOpApplier
         }
 
         $formData = $op['payload']['data'] ?? null;
-        if ($table === 'visit_form_data' && is_array($formData) && ! $this->validVitalValues($formData)) {
+        $specialtyForm = $table === 'visit_form_data' ? $this->specialtyFormOf($op) : null;
+        if ($specialtyForm !== null) {
+            $specialtyRefusal = $this->specialtyFormRefusal($op, $specialtyForm);
+            if ($specialtyRefusal !== null) {
+                return $specialtyRefusal;
+            }
+        } elseif ($table === 'visit_form_data' && is_array($formData) && ! $this->validVitalValues($formData)) {
             return $this->rejected($op, 'invalid_vitals');
         }
 
-        if ($table === 'visit_form_data' && is_array($formData) && ! $this->validFormText($formData)) {
+        if ($specialtyForm === null && $table === 'visit_form_data' && is_array($formData) && ! $this->validFormText($formData)) {
             return $this->rejected($op, 'invalid_form_value');
         }
 
@@ -1035,7 +1042,26 @@ class SyncOpApplier
             && (($payload['syndicate_number'] ?? null) === null
                 || (is_string($payload['syndicate_number']) && mb_strlen($payload['syndicate_number']) <= 50));
 
-        return $isValid ? null : $this->rejected($op, 'practitioner_profile_invalid');
+        if (! $isValid) {
+            return $this->rejected($op, 'practitioner_profile_invalid');
+        }
+
+        // Which specialty form the doctor fills (docs/design-phase-2-4.md, P6): a system template or the
+        // clinic's own, read through specialty_templates' own policy, never an archived one; in an enforced
+        // clinic the owner's choice.
+        if ($table === 'practitioners' && array_key_exists('specialty_id', $payload)
+            && ($current === null || ! $this->sameValue($payload['specialty_id'], $current->specialty_id))) {
+            $specialty = $payload['specialty_id'];
+            if (! is_string($specialty) || ! Str::isUuid($specialty)
+                || ! DB::table('specialty_templates')->where('id', $specialty)->whereNull('archived_at')->exists()) {
+                return $this->rejected($op, 'practitioner_profile_invalid');
+            }
+            if ($this->identity !== null && $this->identity['role'] !== 'owner') {
+                return $this->rejected($op, 'permission_denied');
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -2029,6 +2055,69 @@ class SyncOpApplier
         }
 
         return true;
+    }
+
+    /**
+     * The specialty form a visit_form_data op writes (docs/design-phase-2-4.md,
+     * P6): its definition and template when the row's definition belongs to
+     * any template but `general`, else null (the general form's own rules
+     * apply). The definition is the stored row's for an update, the
+     * payload's for a create.
+     *
+     * @return array{definition_id: string, template_id: string, schema: array<string, mixed>}|null
+     */
+    private function specialtyFormOf(array $op): ?array
+    {
+        $definitionId = $op['action'] === 'create'
+            ? ($op['payload']['form_definition_id'] ?? null)
+            : DB::table('visit_form_data')->where('id', $op['entity_id'])->value('form_definition_id');
+        if (! is_string($definitionId) || ! Str::isUuid($definitionId)) {
+            return null;
+        }
+        $form = DB::table('form_definitions as form')->join('specialty_templates as template', 'template.id', '=', 'form.template_id')
+            ->where('form.id', $definitionId)->first(['form.schema', 'template.id as template_id', 'template.key']);
+        if ($form === null || $form->key === 'general') {
+            return null;
+        }
+
+        return ['definition_id' => strtolower($definitionId), 'template_id' => $form->template_id,
+            'schema' => json_decode($form->schema, true, flags: JSON_THROW_ON_ERROR)];
+    }
+
+    /**
+     * A specialty form row's rule: its data fits its definition
+     * (App\Support\Forms\FormSchema, the same table of cases as the device:
+     * `invalid_form_value`), and a new row is the visit's practitioner's own
+     * form, the visit's only row of that template (`form_not_for_visit`).
+     * A delete keeps the general rules.
+     *
+     * @param  array{definition_id: string, template_id: string, schema: array<string, mixed>}  $form
+     */
+    private function specialtyFormRefusal(array $op, array $form): ?array
+    {
+        if ($op['action'] === 'delete') {
+            return null;
+        }
+        $data = $op['payload']['data'] ?? null;
+        if (! is_array($data) || FormSchema::dataProblem($form['schema'], $data) !== null) {
+            return $this->rejected($op, 'invalid_form_value');
+        }
+        if ($op['action'] !== 'create') {
+            return null;
+        }
+        $visitId = $op['payload']['visit_id'] ?? null;
+        $practitionerForm = is_string($visitId) && Str::isUuid($visitId)
+            ? DB::table('visits')->join('practitioners', 'practitioners.id', '=', 'visits.practitioner_id')
+                ->where('visits.id', $visitId)->value('practitioners.specialty_id')
+            : null;
+        $hasRowOfTemplate = is_string($visitId) && Str::isUuid($visitId) && DB::table('visit_form_data as row')
+            ->join('form_definitions as form', 'form.id', '=', 'row.form_definition_id')
+            ->where('row.visit_id', $visitId)->where('form.template_id', $form['template_id'])->exists();
+        if ($practitionerForm !== $form['template_id'] || $hasRowOfTemplate) {
+            return $this->rejected($op, 'form_not_for_visit');
+        }
+
+        return null;
     }
 
     private function validVitalValues(array $data): bool

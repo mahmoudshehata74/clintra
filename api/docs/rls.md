@@ -2193,6 +2193,43 @@ allergies" with one listed (`clinical_profile_invalid`), and in an enforced orga
 (`permission_denied`). `updated_by` is an `ACTOR_COLUMNS` claim. The table is in `SupportAccess::CLINICAL_ENTITIES`.
 The general form's vitals-only rule for the front desk now lists `exam`, `investigations` and `pregnancy` among the
 text keys it may only carry empty. `tests/Feature/Rls/ClinicalProfilesTest.php`.
+## Publishing a form
+
+A clinic's own specialty form (`docs/design-phase-2-4.md`, P6) is written
+only by two SECURITY DEFINER functions owned by `clintra_forms`
+(`2026_09_12_000095_add_form_publishing.php`), behind `POST /api/forms` and
+`POST /api/forms/{template}/archive` (`FormsController`, online only, like
+adding staff). `clintra_forms` is BYPASSRLS, so each function filters on
+`current_org()` itself and starts by checking `current_membership()` is an
+active owner of it (`not_owner`, answered as 404 by the endpoint).
+
+- `publish_form(jsonb)` takes `template_id`, `definition_id`, `name` and
+  `schema`. An existing template must be the clinic's own and not archived
+  (another clinic's or a system one is `not_found`); a new one is inserted
+  with `org_id = current_org()`. It flips the old current version off,
+  inserts the new one as current, writes an audit row (template, version and
+  name, never a form's answers) and one null-device `sync_ledger` row per
+  row written, so every device pulls them. The endpoint checks the
+  definition first (`FormSchema::definitionProblem`, no tooth chart) and
+  that a key keeps its type across versions.
+- `archive_form(jsonb)` sets `archived_at`, refused while a practitioner of
+  the clinic still has the form (`in_use`).
+
+`clintra_app` keeps `SELECT` only on both tables (000071), so a pushed write
+stays refused. `clintra_forms` holds exactly what the functions need:
+column `SELECT` on `memberships` and `practitioners`, `SELECT`/`INSERT` and
+the `name`/`archived_at` and `is_current` UPDATEs on the two tables, and the
+audit and ledger column INSERTs; it is granted CREATE on the schema for the
+migration's own step only. `practitioners.specialty_id` is a pushed profile
+column, owner only in an enforced clinic, and must name a template the
+clinic can see that is not archived (`practitioner_profile_invalid`).
+
+A visit's specialty row is held to its definition by `SyncOpApplier`
+(`invalid_form_value`), and a new one must be the visit's practitioner's
+form and its only row of that template (`form_not_for_visit`); the clinical
+writer, completed-visit and correction rules are the general row's.
+`tests/Feature/Rls/FormPublishingTest.php` and
+`tests/Feature/Rls/SpecialtyFormDataTest.php` cover them.
 
 ## Attachments
 

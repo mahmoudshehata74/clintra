@@ -279,6 +279,28 @@ definition version through a definer function owned by `clintra_forms`,
 with ledger rows so every device pulls them. Removing a form archives it;
 visits already written keep theirs.
 
+Decisions taken while building it:
+
+- The clinic's forms reach the other devices by pull: `specialty_templates`
+  and `form_definitions` gain `rev` and are pull-only; pushes to them stay
+  refused. The system forms still come with the app (`contract/`).
+- A form is archived only once no doctor fills it; the owner picks another
+  form in settings → doctors first. An archived form is never picked again.
+- A field's key is generated once (`f_` and eight random characters, unlike
+  every key any version had) and keeps its type in every later version, so
+  an answer written with an old version is read by the same field.
+- "Shown for" in the builder gives the form to the picked doctors after a
+  successful publish, as ordinary queued writes.
+- Drafts stay in the device's browser storage, never synced.
+- The server holds a visit's specialty row to its definition
+  (`invalid_form_value`), and a new one to the visit's practitioner's form
+  and one row per template (`form_not_for_visit`).
+- The dental chart draws each tooth as five surfaces with mesial toward the
+  midline in every quadrant, a ring for a root canal, a frame for a crown,
+  a screw for an implant, a dashed red ring for "to extract" and a cross for
+  missing; a caries or filling with no surface named colours the whole
+  tooth. The tooth picked shows its name ("ضرس أول سفلي شمال").
+
 ## P7 Attachments (screen 29)
 
 `attachments` (synced, metadata only) and `attachment_files` (the bytes,

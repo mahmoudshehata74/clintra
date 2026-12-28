@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registrationStrings as activation } from "../src/auth/registrationStrings";
 import { followUpsStrings as FU } from "../src/screens/followUps/strings";
+import { formBuilderStrings as FORMS } from "../src/screens/day/formBuilderStrings";
+import { specialtyFormStrings as SPECIALTY } from "../src/screens/visit/strings";
 import { attachmentStrings as ATT, clinicalProfileStrings as CLIN } from "../src/screens/patient/strings";
 import { demoPicture } from "../src/domain/pngImage";
 import { bookAllStrings as BOOK_ALL } from "../src/screens/carePlan/strings";
@@ -44,6 +46,7 @@ import {
   selectPractitioner,
   sidebar,
   SIDEBAR,
+  SLOTS_DR,
   syncSettled,
   VISIT,
   ASSISTANT_NAME,
@@ -352,6 +355,42 @@ test("visit sheet: the clinical strip, its editor and the new fields", async ({ 
   await workspace.getByRole("region", { name: CLIN.stripLabel, exact: true }).first().getByRole("button", { name: CLIN.edit, exact: true }).click();
   await expect(page.getByRole("heading", { name: CLIN.sheetTitle, exact: true })).toBeVisible();
   await guard(page, "clinical profile editor");
+});
+
+test("settings: the forms tab and the form builder", async ({ page }) => {
+  await karimInRoom(page);
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navSettings, exact: true }).click();
+  const settings = topLayer(page);
+  await settings.getByRole("button", { name: FORMS.tab, exact: true }).click();
+  await expect(settings.getByRole("listitem").filter({ hasText: "جلدية" })).toBeVisible();
+  await guard(page, "settings, forms", settings);
+  await settings.getByRole("listitem").filter({ hasText: "جلدية" }).getByRole("button", { name: FORMS.edit, exact: true }).click();
+  await settings.getByRole("button", { name: `${FORMS.editField} نوع البشرة`, exact: true }).click();
+  await expect(settings.getByLabel(FORMS.optionsLabel, { exact: true })).toBeVisible();
+  await guard(page, "form builder, a field open", settings);
+});
+
+test("visit sheet: the dental chart and the physiotherapy form", async ({ page }) => {
+  await karimInRoom(page);
+  // Physiotherapy first, untouched: once the visit has a dental row it keeps the dental form.
+  for (const form of ["علاج طبيعي", "أسنان"]) {
+    await sidebar(page).getByRole("button", { name: SIDEBAR.navSettings, exact: true }).click();
+    const settings = topLayer(page);
+    await settings.getByRole("button", { name: S.settingsPractitionersTab, exact: true }).click();
+    await settings.getByRole("listitem").filter({ hasText: SLOTS_DR }).getByLabel(FORMS.doctorFormLabel, { exact: true }).selectOption({ label: form });
+    await expect(settings.getByText(FORMS.doctorFormSaved, { exact: true })).toBeVisible();
+    await closeTop(page);
+    const workspace = await openVisitSheet(page);
+    const region = workspace.getByRole("region", { name: form, exact: true });
+    if (form === "أسنان") {
+      await region.getByRole("button", { name: `${SPECIALTY.toothPrefix} 36: ${SPECIALTY.noFindings}`, exact: true }).click();
+      await region.getByRole("button", { name: SPECIALTY.findingCaries, exact: true }).click();
+    }
+    await expect(region).toBeVisible();
+    // The tooth chart is the one sideways scroller a page may have (data-scroll-x).
+    await guard(page, `visit sheet, ${form}`);
+    await closeTop(page);
+  }
 });
 
 test("attachments: the tab, the new attachment sheet and the viewer", async ({ page }) => {
