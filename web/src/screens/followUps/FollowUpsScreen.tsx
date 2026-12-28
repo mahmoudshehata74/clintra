@@ -38,6 +38,8 @@ interface FollowUpsScreenProps {
   membership: Membership;
   /** The Cairo day, from the app's ticking day: the lists move at midnight when it changes. */
   today: ClinicDay;
+  /** The tab it opens on (the morning summary opens "متأخرة" or "متوقفين عن الخطة"). */
+  initialTab?: FollowUpsTab;
 }
 
 /** What a row's action opened: one sheet at a time. */
@@ -67,9 +69,9 @@ function patientsBadge(count: number): string {
  * plan's row books its next session or opens the plan. Everything is read
  * from the device (screens/followUps/followUpsModel.ts) and works offline.
  */
-export default function FollowUpsScreen({ membership, today: currentDay }: FollowUpsScreenProps) {
+export default function FollowUpsScreen({ membership, today: currentDay, initialTab = "overdue" }: FollowUpsScreenProps) {
   const access = useIdentityAccess();
-  const [tab, setTab] = useState<FollowUpsTab>("overdue");
+  const [tab, setTab] = useState<FollowUpsTab>(initialTab);
   const [lapsedPages, setLapsedPages] = useState(1);
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const canSend = access.allows("messages.send", true);

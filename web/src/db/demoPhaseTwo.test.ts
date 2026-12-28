@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { addDaysToClinicDay, cairoInstant } from "../domain/time";
 import { buildFollowUpsModel } from "../screens/followUps/followUpsModel";
+import { lastFinishedWeek, weekFigures } from "../screens/reports/weeklyReportModel";
 import { LocationScope, PractitionerScope } from "../domain/scope";
 import { ClintraDatabase } from "./database";
 import { seedPhaseTwoDemo } from "./demoPhaseTwo";
@@ -43,6 +44,23 @@ describe("seedPhaseTwoDemo", () => {
     expect(model.lapsed.map((row) => row.name)).toEqual(["عادل فؤاد", "نادية سمير"]);
     expect(await db.sync_ops.count()).toBe(0);
     expect(await db.audit_log.count()).toBe(0);
+  });
+
+  it("fills the last finished week for both doctors, in another device's number series", async () => {
+    await seedPhaseTwoDemo(db, NOW);
+    const [visits, patients, invoices, invoiceItems, payments, practitioners, services] = await Promise.all([
+      db.visits.toArray(), db.patients.toArray(), db.invoices.toArray(), db.invoice_items.toArray(), db.payments.toArray(),
+      db.practitioners.toArray(), db.services.toArray(),
+    ]);
+    const data = { visits, patients, invoices, invoiceItems, payments, practitioners, services };
+    const week = lastFinishedWeek(TODAY);
+    const doctors = [...new Set(visits.filter((visit) => visit.visit_date >= week.from && visit.visit_date <= week.to).map((visit) => visit.practitioner_id))];
+    expect(doctors).toHaveLength(2);
+    for (const doctor of doctors) {
+      expect(weekFigures(data, patients[0].org_id, week, doctor).completed).toBeGreaterThan(0);
+    }
+    expect(invoices.every((invoice) => invoice.series === 2)).toBe(true);
+    expect(payments.every((payment) => payment.series === 2)).toBe(true);
   });
 
   it("does nothing on a database with no seeded clinic", async () => {
