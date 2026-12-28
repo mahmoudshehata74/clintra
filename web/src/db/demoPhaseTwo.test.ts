@@ -5,8 +5,10 @@ import { lastFinishedWeek, weekFigures } from "../screens/reports/weeklyReportMo
 import { LocationScope, PractitionerScope } from "../domain/scope";
 import { ClintraDatabase } from "./database";
 import { seedPhaseTwoDemo } from "./demoPhaseTwo";
-import { seedDatabase } from "./seed";
+import { seedDatabase, seededVisitsDate } from "./seed";
 import { runOutItems } from "../domain/rxRunOut";
+import { validateDefinition } from "../domain/formSchema";
+import { earlierFormAnswers } from "./specialtyForms";
 
 let db: ClintraDatabase;
 const TODAY = "2026-12-27";
@@ -90,5 +92,41 @@ describe("seedPhaseTwoDemo: prescriptions", () => {
     expect(prescription.printed_at).not.toBeNull();
     const items = await db.prescription_items.toArray();
     expect(runOutItems([prescription], items, prescription.patient_id, TODAY).map((row) => row.item.name)).toEqual(["Amlodipine 5mg"]);
+  });
+});
+
+describe("seedPhaseTwoDemo: specialty forms", () => {
+  it("puts the queue doctor on physiotherapy with two earlier sessions for ياسمين, and adds one clinic form", async () => {
+    await seedPhaseTwoDemo(db, NOW);
+    const templates = await db.specialty_templates.toArray();
+    const physio = templates.find((template) => template.key === "physiotherapy")!;
+    const queueDoctor = (await db.practitioners.toArray()).find((row) => row.specialty_id === physio.id);
+    expect(queueDoctor?.full_name).toBe("سلمى إبراهيم");
+    const yasmin = (await db.patients.toArray()).find((row) => row.full_name === "ياسمين توفيق")!;
+    const seededDay = seededVisitsDate(TODAY);
+    const answers = await earlierFormAnswers(db, yasmin.id, physio.id, seededDay);
+    expect(answers.pain).toEqual([
+      { day: addDaysToClinicDay(seededDay, -14), value: 7 },
+      { day: addDaysToClinicDay(seededDay, -7), value: 5 },
+    ]);
+    const clinic = templates.filter((template) => template.org_id !== null);
+    expect(clinic.map((template) => template.name)).toEqual(["جلدية"]);
+    const definition = (await db.form_definitions.toArray()).find((row) => row.template_id === clinic[0].id)!;
+    expect(validateDefinition(definition.schema, { system: false })).toBeNull();
+    expect(await db.sync_ops.count()).toBe(0);
+  });
+});
+
+describe("seedPhaseTwoDemo: specialty forms on the seed's own day", () => {
+  it("places ياسمين's earlier sessions after a queue the seed put on one of their days", async () => {
+    const day = addDaysToClinicDay(seededVisitsDate(TODAY), -7);
+    const queueDoctorId = (await db.practitioners.toArray()).find((row) => row.full_name === "سلمى إبراهيم")!.id;
+    // As the e2e build's seed does when its pinned day is a week back.
+    const queueVisit = (await db.visits.toArray()).find((row) => row.practitioner_id === queueDoctorId)!;
+    await db.visits.add({ ...queueVisit, id: crypto.randomUUID(), visit_date: day, position: 1 });
+    await seedPhaseTwoDemo(db, NOW);
+    const onDay = await db.visits.where("[practitioner_id+visit_date]").equals([queueDoctorId, day]).toArray();
+    expect(onDay.map((row) => row.position).sort()).toEqual([1, 2]);
+    expect(await db.follow_ups.count()).toBe(3);
   });
 });

@@ -149,6 +149,27 @@ function apiRouteInventory(): array
         'GET api/sync/pull' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => $reads('/api/sync/pull')],
         'GET api/sync/bootstrap' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => $reads('/api/sync/bootstrap')],
         'POST api/staff' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => null],
+        // A clinic's own forms (P6): another clinic's owner publishing into or
+        // archiving A's template is not_found and changes nothing.
+        'POST api/forms' => [
+            'body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                $template = inventoryClinicForm($orgA);
+                $test->withToken($orgB['token'])->postJson('/api/forms', [
+                    'template_id' => $template, 'definition_id' => (string) Str::uuid(), 'name' => 'نموذج تاني',
+                    'schema' => ['version' => 2, 'fields' => [['key' => 'note', 'label' => 'ملاحظة', 'type' => 'text']]],
+                ])->assertNotFound();
+                expect(test()->fx()->table('form_definitions')->where('template_id', $template)->count())->toBe(1);
+            },
+        ],
+        'POST api/forms/{template}/archive' => [
+            'body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                $template = inventoryClinicForm($orgA);
+                $test->withToken($orgB['token'])->postJson('/api/forms/'.$template.'/archive')->assertNotFound();
+                expect(test()->fx()->table('specialty_templates')->where('id', $template)->value('archived_at'))->toBeNull();
+            },
+        ],
         'POST api/audit/push' => ['body' => ['rows' => []], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => null],
         'GET api/audit/pull' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => $reads('/api/audit/pull')],
         // Identity (A1). Resetting a password and revoking a credential need a
@@ -240,5 +261,18 @@ test('a valid token of another organization never reads or writes its rows', fun
         $checked++;
     }
 
-    expect($checked)->toBe(9);
+    // Nine routes, and P6's two form routes.
+    expect($checked)->toBe(11);
 });
+
+/** A form A's owner published, through the endpoint. */
+function inventoryClinicForm(array $orgA): string
+{
+    $template = (string) Str::uuid();
+    test()->withToken($orgA['token'])->postJson('/api/forms', [
+        'template_id' => $template, 'definition_id' => (string) Str::uuid(), 'name' => 'نموذج العيادة',
+        'schema' => ['version' => 2, 'fields' => [['key' => 'note', 'label' => 'ملاحظة', 'type' => 'text']]],
+    ])->assertCreated();
+
+    return $template;
+}

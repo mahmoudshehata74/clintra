@@ -6,8 +6,10 @@ import { VisitSource } from "../domain/visitSource";
 import { ScheduleMode } from "../domain/scheduleMode";
 import { VisitStatus } from "../domain/visitStatus";
 import type { ClintraDatabase } from "./database";
+import { CONTRACT_FORM_DEFINITIONS, CONTRACT_SPECIALTY_TEMPLATES } from "./contractReferenceData";
 import { buildDemoPrescriptions } from "./demoPrescriptions";
 import { buildWeeklyHistory } from "./demoWeeklyHistory";
+import { seededVisitsDate } from "./seed";
 import { findGeneralFormDefinition } from "./visitForm";
 import {
   CarePlanItemStatus,
@@ -217,6 +219,65 @@ export async function seedPhaseTwoDemo(db: ClintraDatabase, now: Date = new Date
           chronic_conditions: row.conditions, current_medications: row.medications, updated_by: owner.id, updated_at: createdAt, rev: 1,
         })),
       );
+
+      // P6: the queue doctor fills the physiotherapy form; ياسمين (her in-room patient on the seed's day) had two
+      // sessions with her before it, so that visit's form shows how pain and movement went. And one form of the
+      // clinic's own.
+      const physio = CONTRACT_SPECIALTY_TEMPLATES.find((template) => template.key === "physiotherapy");
+      const physioForm = physio && CONTRACT_FORM_DEFINITIONS.find((definition) => definition.template_id === physio.id && definition.is_current);
+      const yasmin = (await db.patients.toArray()).find((row) => row.full_name === "ياسمين توفيق");
+      if (physio && physioForm && yasmin && queueDoctorId && queueDoctorId !== practitioner.id) {
+        await db.specialty_templates.put(physio);
+        await db.form_definitions.put(physioForm);
+        await db.practitioners.update(queueDoctorId, { specialty_id: physio.id });
+        const sessions = [
+          { days: 14, pain: 7, bend: 85, straighten: -15, power: 3 },
+          { days: 7, pain: 5, bend: 95, straighten: -10, power: 3 },
+        ];
+        for (const session of sessions) {
+          // A queue visit: no time slot, so no unique_scheduled_at; after that day's own queue (the seed's day can be
+          // one of these), below the weekly history's positions.
+          const day = addDaysToClinicDay(seededVisitsDate(today), -session.days);
+          const taken = await db.visits.where("[practitioner_id+visit_date]").equals([queueDoctorId, day]).toArray();
+          const position = taken.filter((row) => row.position < 100).reduce((last, row) => Math.max(last, row.position), 0) + 1;
+          const { unique_scheduled_at: _slot, ...earlier } = visit(yasmin.id, day, {
+            practitioner_id: queueDoctorId, scheduled_at: null, position, service_id: services[1].id,
+          });
+          void _slot;
+          await db.visits.add(earlier);
+          await db.visit_form_data.add({
+            id: id(), visit_id: earlier.id, form_definition_id: physioForm.id, rev: 1,
+            data: {
+              pain: session.pain,
+              range_of_motion: [
+                { label: "ثني الركبة", side: "right", value: session.bend },
+                { label: "فرد الركبة", side: "right", value: session.straighten },
+              ],
+              muscle_power: [{ label: "العضلة الرباعية", side: "right", value: session.power }],
+              done: ["تمارين تقوية", "موجات فوق صوتية"],
+              home_exercises: "رفع الساق مفرودة 3 × 10، مرتين في اليوم",
+            },
+          });
+        }
+      }
+      const clinicFormId = id();
+      await db.specialty_templates.add({
+        id: clinicFormId, org_id: organization.id, key: `clinic_${clinicFormId.replace(/-/g, "")}`, name: "جلدية", generation: "none",
+        default_count: null, gap_days: null, resource_type: null, pricing_mode: "per_item", stall_days: null, unit_label: "زيارة",
+        provider_label: "دكتور", archived_at: null, rev: 1,
+      });
+      await db.form_definitions.add({
+        id: id(), template_id: clinicFormId, version: 1, is_current: true, rev: 1,
+        schema: {
+          version: 2,
+          fields: [
+            { key: "f_site0001", label: "موضع الإصابة", type: "text" },
+            { key: "f_skin0001", label: "نوع البشرة", type: "choice", options: ["دهنية", "جافة", "مختلطة", "حساسة"] },
+            { key: "f_sevr0001", label: "شدة الحالة", type: "scale", compare: true, lowerIsBetter: true },
+            { key: "f_done0001", label: "العلاج اللي اتعمل", type: "multi", options: ["ليزر", "تقشير", "حقن"] },
+          ],
+        },
+      });
     },
   );
 }
