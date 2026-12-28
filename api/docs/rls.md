@@ -2193,3 +2193,40 @@ allergies" with one listed (`clinical_profile_invalid`), and in an enforced orga
 (`permission_denied`). `updated_by` is an `ACTOR_COLUMNS` claim. The table is in `SupportAccess::CLINICAL_ENTITIES`.
 The general form's vitals-only rule for the front desk now lists `exam`, `investigations` and `pregnancy` among the
 text keys it may only carry empty. `tests/Feature/Rls/ClinicalProfilesTest.php`.
+
+## Attachments
+
+`attachments` (`2026_09_12_000096_create_attachments_tables.php`) is a synced
+table built as every one now is: a client-made uuid, composite keys to the
+row's organization (branch, patient, visit, creator, remover), `rev`, ENABLE
+and FORCE RLS with one organization-wide policy for USING and WITH CHECK.
+`clintra_app` holds `SELECT`, `INSERT` and the `UPDATE` of `title`, `kind`,
+`taken_on`, `removed_at` and `removed_by`; no `DELETE`.
+`SyncOpApplier`'s attachment rule refuses a delete
+(`attachment_immutable`), a row that is not well formed or a removal undone
+(`attachment_invalid`), a visit of another patient (`attachment_invalid`),
+a creator or remover not of the clinic or not the proven person, and in an
+enforced clinic a change by anyone but the uploader or an owner
+(`permission_denied`). `title` is a clinical column for a support session
+(`SupportAccess::CLINICAL_COLUMNS`).
+
+`attachment_files` holds the bytes, FORCE RLS on `org_id = current_org()`;
+`clintra_app` may `INSERT` and `UPDATE (thumb)` only. The endpoints run on
+the request's RLS-bound connection: a row of another clinic is invisible
+(404). An upload needs the acting member to be the row's creator; the file
+must match the row's size and sha256 and its type read from its first
+bytes; a second upload of the same bytes is accepted, different bytes are
+`attachment_exists`; a clinic over its quota (`attachments.quota_bytes`,
+`ATTACHMENTS_QUOTA_BYTES`, 2 GB by default, counted from the recorded sizes
+of stored files under an advisory lock per clinic) is `quota_exceeded`. A
+download needs clinical reading (owner, practitioner, a member linked to a
+practitioner, or `clinical.view`) or being the uploader, and is sent with
+`nosniff`, `private, no-store` and `Content-Disposition: attachment`; a
+support session is refused (403). `tests/Feature/Rls/AttachmentsTest.php`
+covers each rule.
+
+The panel reads a clinic's usage through
+`platform.admin_org_attachment_usage` (`2026_09_12_000097`), owned by
+`clintra_admin_stats`, which holds `SELECT` of `attachments (id, org_id,
+size_bytes)` and `attachment_files (attachment_id, org_id)` only — never a
+byte of a file.

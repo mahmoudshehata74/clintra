@@ -1615,3 +1615,46 @@ empty.
 
 Server: `2026_09_12_000093_add_clinical_profiles_and_visit_fields.php`; pull carries the profiles, the bootstrap sends
 those of the window's patients (stage 14). Policy: `org_id = current_org()` for USING and WITH CHECK.
+
+## v36 additions
+
+### Attachments (phases 2 and 4, P7)
+
+`docs/design-phase-2-4.md`, P7; screen 29. Dexie skips v35 (P6's v35 changed
+no store) so the version matches this section.
+
+`attachments` (synced, `2026_09_12_000096`): a patient's file's metadata.
+
+| Column | Type | Null | Meaning |
+|---|---|---|---|
+| `id` | uuid | no | made on the device |
+| `org_id`, `location_id`, `patient_id` | uuid | no | composite keys to the organization |
+| `visit_id` | uuid | yes | the visit it was added from, of the same patient |
+| `kind` | text | no | `photo`, `xray`, `lab`, `report`, `other` |
+| `title` | text | no | trimmed, 1 to 120 characters; a support session receives null |
+| `taken_on` | date | no | not after today on the device |
+| `mime` | text | no | `image/jpeg`, `image/png`, `image/webp`, `application/pdf` |
+| `size_bytes` | integer | no | 1 byte to 8 MB |
+| `sha256` | text | no | lower-case hex of the file |
+| `width`, `height` | integer | yes | both or neither |
+| `has_thumb` | boolean | no | a thumbnail follows the file |
+| `created_by`, `created_at` | uuid, timestamptz | no | who added it, when |
+| `removed_at`, `removed_by` | timestamptz, uuid | yes | both or neither; never undone |
+| `rev` | integer | no | `enforce_row_rev()` |
+
+Only `title`, `kind`, `taken_on` and the removal columns change; a row is
+never deleted. RLS: `org_id = current_org()` (organization-wide, like the
+patient).
+
+`attachment_files` (never synced, never in a bootstrap): `attachment_id`
+(primary key, composite key to `attachments`), `org_id`, `content bytea`
+(1 byte to 8 MB), `thumb bytea` (at most 60 KB), `uploaded_at`. Written and
+read only by `PUT`/`GET /api/attachments/{id}/file|thumb`
+(`AttachmentFileController` behind `AttachmentStore`); `clintra_app` may
+insert a row and add its thumbnail, never change or delete the bytes.
+
+On the device, `attachment_blobs` (local only): `id` (`<attachment
+id>:file|thumb`), `attachment_id`, `part`, `blob`, `size`, `state`
+(`waiting`, `uploaded`, `refused`), `refusal`, `used_at`. A waiting or
+refused copy is never dropped; uploaded copies are a cache of 200 MB, the
+least recently used dropped first.

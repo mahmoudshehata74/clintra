@@ -295,6 +295,21 @@ never evicted and survives reloads. Uploads run one at a time after the
 metadata is accepted and resume after a reload. The front desk may add an
 attachment and sees its title, kind and date, not its content.
 
+Decisions taken while building it:
+
+- Attachments are organization-wide like the patient (RLS on the clinic
+  only); `location_id` records the branch that added one.
+- A file waits on the device until its row's create is accepted; then
+  files go up one at a time, a thumbnail after its file. A refusal keeps
+  the bytes, marked refused and openable from the sync review, and is
+  never retried; an unreachable server leaves it waiting.
+- Images are redrawn as JPEG (EXIF orientation applied, then dropped). The
+  quota counts the recorded sizes of stored files; thumbnails are left out.
+- A member changes or removes only an attachment they added (an owner any);
+  the server holds it in an enforced clinic.
+- `title` is withheld from a support session; the bytes are never sent to
+  one.
+
 ## P8 Pre-visit summary and timeline (screens 23, 18)
 
 `web/src/domain/previsitSummary.ts` gathers facts from the record since the
