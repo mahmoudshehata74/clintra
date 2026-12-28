@@ -27,6 +27,8 @@ function errorLine(error: unknown): string {
       return C.errorTooLong;
     case ClinicalProfileError.NotPractitioner:
       return C.errorNotPractitioner;
+    case ClinicalProfileError.Stale:
+      return C.errorStale;
     default:
       return C.errorFailed;
   }
@@ -39,6 +41,8 @@ function EntryList({
   placeholder,
   entries,
   onChange,
+  draft,
+  onDraftChange,
   disabled = false,
 }: {
   label: string;
@@ -46,9 +50,12 @@ function EntryList({
   placeholder: string;
   entries: string[];
   onChange: (entries: string[]) => void;
+  /** What is typed and not yet added: the sheet's save adds it too. */
+  draft: string;
+  onDraftChange: (draft: string) => void;
   disabled?: boolean;
 }) {
-  const [draft, setDraft] = useState("");
+  const setDraft = onDraftChange;
   function add() {
     if (draft.trim() !== "") {
       onChange([...entries, draft.trim()]);
@@ -99,6 +106,8 @@ function EntryList({
  */
 export default function ClinicalProfileSheet({ patientId, profile, onDismiss }: ClinicalProfileSheetProps) {
   const [allergies, setAllergies] = useState<string[]>(profile?.allergies ?? []);
+  const [allergyDraft, setAllergyDraft] = useState("");
+  const [conditionDraft, setConditionDraft] = useState("");
   const [noneKnown, setNoneKnown] = useState(profile?.no_known_allergies ?? false);
   const [conditions, setConditions] = useState<string[]>(profile?.chronic_conditions ?? []);
   const [medications, setMedications] = useState<ProfileMedication[]>(profile?.current_medications ?? []);
@@ -112,7 +121,19 @@ export default function ClinicalProfileSheet({ patientId, profile, onDismiss }: 
     setError(null);
     setIsSaving(true);
     try {
-      await saveClinicalProfile(db, patientId, { allergies, noKnownAllergies: noneKnown, chronicConditions: conditions, medications });
+      // An entry typed and not yet added with "أضف" is saved too, never dropped.
+      const typedMedication = medName.trim() === "" ? [] : [{ name: medName, dose: medDose.trim() === "" ? null : medDose }];
+      await saveClinicalProfile(
+        db,
+        patientId,
+        {
+          allergies: [...allergies, allergyDraft],
+          noKnownAllergies: noneKnown,
+          chronicConditions: [...conditions, conditionDraft],
+          medications: [...medications, ...typedMedication],
+        },
+        profile?.rev ?? null,
+      );
       onDismiss();
     } catch (caught) {
       setError(errorLine(caught));
@@ -140,6 +161,8 @@ export default function ClinicalProfileSheet({ patientId, profile, onDismiss }: 
             placeholder={C.allergyPlaceholder}
             entries={allergies}
             onChange={setAllergies}
+            draft={allergyDraft}
+            onDraftChange={setAllergyDraft}
             disabled={noneKnown}
           />
           <div>
@@ -147,14 +170,35 @@ export default function ClinicalProfileSheet({ patientId, profile, onDismiss }: 
               {C.noneKnownToggle}
             </ToggleChip>
           </div>
-          <EntryList label={C.conditionsLabel} idPrefix="profile-condition" placeholder={C.conditionPlaceholder} entries={conditions} onChange={setConditions} />
+          <EntryList label={C.conditionsLabel} idPrefix="profile-condition" placeholder={C.conditionPlaceholder} entries={conditions} onChange={setConditions} draft={conditionDraft} onDraftChange={setConditionDraft} />
           <div className="flex flex-col gap-2">
             <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
               <Field label={C.medicationsLabel} id="profile-medication-name">
-                <TextInput dir="ltr" value={medName} placeholder={C.medicationNamePlaceholder} onChange={(event) => setMedName(event.target.value)} />
+                <TextInput
+                  dir="ltr"
+                  value={medName}
+                  placeholder={C.medicationNamePlaceholder}
+                  onChange={(event) => setMedName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      addMedication();
+                    }
+                  }}
+                />
               </Field>
               <Field label={C.medicationDosePlaceholder} id="profile-medication-dose">
-                <TextInput value={medDose} placeholder={C.medicationDosePlaceholder} onChange={(event) => setMedDose(event.target.value)} />
+                <TextInput
+                  value={medDose}
+                  placeholder={C.medicationDosePlaceholder}
+                  onChange={(event) => setMedDose(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      addMedication();
+                    }
+                  }}
+                />
               </Field>
             </div>
             <div className="flex flex-wrap gap-1.5">

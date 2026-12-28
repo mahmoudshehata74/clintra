@@ -52,6 +52,15 @@ describe("saveClinicalProfile", () => {
     expect((await db.sync_ops.toArray()).filter((op) => op.entity === "patient_clinical_profiles")).toHaveLength(2);
   });
 
+  it("refuses an editor opened on an older profile, or on none when one has arrived since, writing nothing", async () => {
+    const created = await saveClinicalProfile(db, patient.id, INPUT, null);
+    await writesNothing(() => saveClinicalProfile(db, patient.id, { ...INPUT, allergies: [] }, null), ClinicalProfileError.Stale);
+    await saveClinicalProfile(db, patient.id, { ...INPUT, chronicConditions: ["سكر"] }, created.rev);
+    const stored = (await db.patient_clinical_profiles.get(created.id))!;
+    await db.patient_clinical_profiles.update(created.id, { rev: stored.rev + 1 });
+    await writesNothing(() => saveClinicalProfile(db, patient.id, { ...INPUT, allergies: [] }, stored.rev), ClinicalProfileError.Stale);
+  });
+
   it("writes nothing for an unchanged profile", async () => {
     await saveClinicalProfile(db, patient.id, INPUT);
     const before = await counts();

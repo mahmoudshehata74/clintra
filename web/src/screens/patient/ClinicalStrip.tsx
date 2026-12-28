@@ -4,6 +4,7 @@ import Button from "../../components/ui/Button";
 import { db } from "../../db/database";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { clinicalStrip } from "../../domain/clinicalProfile";
+import { isSupportMode } from "../../auth/supportMode";
 import ClinicalProfileSheet from "./ClinicalProfileSheet";
 import { clinicalProfileStrings as C } from "./strings";
 
@@ -24,7 +25,17 @@ interface ClinicalStripProps {
  */
 export default function ClinicalStrip({ patientId, canEdit, placement = "band" }: ClinicalStripProps) {
   const [isEditing, setIsEditing] = useState(false);
-  const profile = useLiveQuery(() => db.patient_clinical_profiles.where("patient_id").equals(patientId).first(), [patientId]);
+  // Wrapped, so "still loading" (undefined) is never read as "no profile" (null): an editor opened in that
+  // instant would save empty lists over the stored ones.
+  const loaded = useLiveQuery(
+    async () => ({ profile: (await db.patient_clinical_profiles.where("patient_id").equals(patientId).first()) ?? null }),
+    [patientId],
+  );
+  if (loaded === undefined || isSupportMode()) {
+    // Loading; or a support session, which never receives profiles, so cannot say none was recorded.
+    return null;
+  }
+  const profile = loaded.profile;
   const strip = clinicalStrip(profile ?? undefined);
   const alert = strip.state === "allergies";
   const shape =

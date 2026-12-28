@@ -67,7 +67,9 @@ return new class extends Migration
                 updated_by uuid NOT NULL,
                 updated_at timestamptz NOT NULL,
                 rev integer NOT NULL DEFAULT 1,
-                CONSTRAINT patient_clinical_profiles_patient_id_unique UNIQUE (patient_id),
+                -- One per patient, held within the organization: another clinic cannot learn by a refused insert
+                -- whether a patient id it does not own has a profile.
+                CONSTRAINT patient_clinical_profiles_patient_id_unique UNIQUE (patient_id, org_id),
                 CONSTRAINT patient_clinical_profiles_patient_id_foreign FOREIGN KEY (patient_id, org_id)
                     REFERENCES patients (id, org_id) ON DELETE RESTRICT,
                 CONSTRAINT patient_clinical_profiles_updated_by_foreign FOREIGN KEY (updated_by, org_id)

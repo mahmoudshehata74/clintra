@@ -286,6 +286,17 @@ export function describeDisplacedContent(review: SyncReview, patientNames: Reado
       return describeVisitLine(row, patientNames);
     case "day_state":
       return `تأخير ${row.delay_minutes as number} دقيقة`;
+    case "patient_clinical_profiles": {
+      // What this device had and the server's row replaced, so the doctor can enter it again.
+      const list = (value: unknown) => (Array.isArray(value) ? value : []);
+      const medications = list(row.current_medications).map((medication) => (medication as { name: string }).name);
+      const parts = [
+        list(row.allergies).length > 0 ? `حساسية: ${list(row.allergies).join("، ")}` : null,
+        list(row.chronic_conditions).length > 0 ? `أمراض مزمنة: ${list(row.chronic_conditions).join("، ")}` : null,
+        medications.length > 0 ? `أدوية حالية: ${medications.join("، ")}` : null,
+      ].filter((part) => part !== null);
+      return parts.length > 0 ? parts.join(" · ") : "من غير بيانات";
+    }
     case "cash_close":
       return `المحصّل ${formatPiastresForDisplay(row.total_collected as Piastres)}`;
     default:

@@ -8,6 +8,8 @@ import {
   openVisitSheet,
   OWNER_NAME,
   OWNER_PIN,
+  PATIENTS,
+  putRows,
   readStore,
   reloadAs,
   rxSection,
@@ -81,11 +83,34 @@ test("the visit takes exam, investigations and pregnancy where it is asked, and 
   expect(forms.some((form) => form.data.exam === "شحوب في الجلد" && form.data.investigations === "Hb 9")).toBe(true);
 });
 
+test("a patient recorded female, of the age, is asked حمل, and the answer holds after a reload", async ({ page }) => {
+  await karimInRoom(page);
+  await syncSettled(page);
+  const patients = await readStore<Record<string, unknown> & { full_name: string }>(page, "patients");
+  const karim = patients.find((patient) => patient.full_name === PATIENTS.karim)!;
+  await putRows(page, [{ store: "patients", value: { ...karim, gender: "female", birth_year: 1992 } }]);
+  await reloadAs(page, OWNER);
+  const workspace = await openVisitSheet(page);
+  const pregnancy = workspace.getByRole("group", { name: VISIT.pregnancyLabel, exact: true });
+  await pregnancy.getByRole("button", { name: VISIT.pregnancyNo, exact: true }).click();
+  await expect(pregnancy.getByRole("button", { name: VISIT.pregnancyNo, exact: true })).toHaveAttribute("aria-pressed", "true");
+  await closeSheet(workspace);
+  await syncSettled(page);
+  await reloadAs(page, OWNER);
+  const again = await openVisitSheet(page);
+  await expect(again.getByRole("group", { name: VISIT.pregnancyLabel, exact: true }).getByRole("button", { name: VISIT.pregnancyNo, exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+  const forms = await readStore<StoredForm>(page, "visit_form_data");
+  expect(forms.some((form) => form.data.pregnancy === "no")).toBe(true);
+});
+
 test("the front desk sees neither the strip nor the new fields", async ({ page }) => {
   await karimInRoom(page);
   await syncSettled(page);
   await reloadAs(page, DESK);
   const workspace = await openVisitSheet(page);
+  // The sheet has loaded its patient before anything is counted as absent.
+  await expect(workspace).toContainText(PATIENTS.karim);
   await expect(strip(workspace)).toHaveCount(0);
   await expect(workspace.getByLabel(VISIT.examLabel, { exact: true })).toHaveCount(0);
 });

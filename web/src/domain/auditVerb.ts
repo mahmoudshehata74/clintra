@@ -50,11 +50,15 @@ const VISIT_FORM_FIELDS: readonly VisitFormFieldConfig[] = [
   { key: "complaint", createVerb: "سجّل شكوى", updateVerb: "عدّل شكوى" },
   { key: "exam", createVerb: "سجّل الفحص", updateVerb: "عدّل الفحص" },
   { key: "investigations", createVerb: "سجّل نتايج التحاليل", updateVerb: "عدّل نتايج التحاليل" },
-  { key: "pregnancy", createVerb: "سجّل الحمل", updateVerb: "عدّل الحمل" },
+  // The question, never a state: "سجّل الحمل" would read as a pregnancy to anyone in the audit log.
+  { key: "pregnancy", createVerb: "جاوب سؤال الحمل", updateVerb: "عدّل إجابة الحمل" },
   { key: "diagnosis", createVerb: "سجّل تشخيص", updateVerb: "عدّل تشخيص" },
 ];
 
 const VISIT_FORM_EXCERPT_MAX_LENGTH = 40;
+
+/** "حمل"'s stored answers as the visit reads them (screens/visit/strings.ts). */
+const PREGNANCY_ANSWERS: Readonly<Record<string, string>> = { yes: "أيوه", no: "لأ", unknown: "مش معروف" };
 
 function excerptOf(value: string): string {
   return value.length > VISIT_FORM_EXCERPT_MAX_LENGTH
@@ -83,7 +87,8 @@ export function describeVisitFormChange(row: AuditVerbRow): VisitFormChange | un
     const before = dataFieldOf(row.before, field.key);
     const after = dataFieldOf(row.after, field.key);
     if (after !== before) {
-      return { verb: before === "" ? field.createVerb : field.updateVerb, excerpt: excerptOf(after) };
+      const shown = field.key === "pregnancy" ? (PREGNANCY_ANSWERS[after] ?? "") : after;
+      return { verb: before === "" ? field.createVerb : field.updateVerb, excerpt: excerptOf(shown) };
     }
   }
   for (const field of VITAL_FIELDS) {

@@ -148,6 +148,16 @@ describe("clinical corrections", () => {
   });
 });
 
+describe("describeDisplacedContent: a clinical profile", () => {
+  it("lists what the replaced profile held, so the doctor can enter it again", () => {
+    const review = makeReview({
+      entity: "patient_clinical_profiles", reason: "displaced_by_server",
+      payload: { row: { allergies: ["سلفا"], chronic_conditions: [], current_medications: [{ name: "Metformin 500mg", dose: null }] }, children: [] },
+    });
+    expect(describeDisplacedContent(review, new Map())).toBe("حساسية: سلفا · أدوية حالية: Metformin 500mg");
+  });
+});
+
 describe("describeReviewFieldDiffs", () => {
   it("returns only the fields that actually differ, formatted as strings", () => {
     const mine = { id: "1", full_name: "منى", phone: "+201000000000", note: null };

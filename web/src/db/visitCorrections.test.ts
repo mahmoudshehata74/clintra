@@ -118,6 +118,20 @@ describe("correctVisitForm", () => {
     expect(revision.previous_data).toEqual(before.data);
     expect(revision.new_data).toEqual(after.data);
   });
+  it("corrects the exam, investigations and pregnancy, and a correction naming only the first two keeps them", async () => {
+    const visit = await makeVisit(VisitStatus.InRoom);
+    await saveVisitFormField(db, visit.id, "complaint", "تعب");
+    await saveVisitFormField(db, visit.id, "exam", "شحوب");
+    await db.visits.update(visit.id, { status: VisitStatus.Completed });
+    const definition = await findGeneralFormDefinition(db);
+
+    const revision = await correctVisitForm(db, visit.id, { complaint: "تعب", diagnosis: "", exam: " شحوب وهزال ", investigations: "Hb 9", pregnancy: "no" }, REASON);
+    expect(revision.new_data).toMatchObject({ exam: "شحوب وهزال", investigations: "Hb 9", pregnancy: "no" });
+    await correctVisitForm(db, visit.id, { complaint: "تعب شديد", diagnosis: "" }, REASON);
+    expect((await findVisitFormData(db, visit.id, definition.id))!.data).toMatchObject({ complaint: "تعب شديد", exam: "شحوب وهزال", investigations: "Hb 9", pregnancy: "no" });
+    await expect(correctVisitForm(db, visit.id, { complaint: "تعب شديد", diagnosis: "", exam: "شحوب وهزال" }, REASON)).rejects.toThrow(CorrectionError.Unchanged);
+  });
+
   it("writes the revision then the form update, one group in that order, and the form holds the corrected text", async () => {
     const visit = await completedVisitWithForm();
     const definition = await findGeneralFormDefinition(db);

@@ -128,5 +128,6 @@ export const clinicalProfileStrings = {
   errorTooMany: "كتير: 20 حساسية، و20 مرض، و30 دوا بالكتير",
   errorTooLong: "سطر طويل، 200 حرف بالكتير",
   errorNotPractitioner: "البيانات الطبية بيكتبها الدكتور بس",
+  errorStale: "البيانات اتغيّرت من جهاز تاني، اقفلها وافتحها تاني",
   errorFailed: "ما اتحفظش، جرّب تاني",
 } as const;

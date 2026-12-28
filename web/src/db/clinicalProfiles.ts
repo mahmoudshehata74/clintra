@@ -20,6 +20,8 @@ export const ClinicalProfileError = {
   AllergiesConflict: "clinical_profile_allergies_conflict",
   TooMany: "clinical_profile_too_many",
   TooLong: "clinical_profile_too_long",
+  /** The profile changed (another device's pull) after the editor opened on it. */
+  Stale: "clinical_profile_stale",
 } as const;
 
 export interface ClinicalProfileInput {
@@ -52,7 +54,13 @@ function cleanMedications(medications: readonly ProfileMedication[]): ProfileMed
  * each other. Only a practitioner writes it — any practitioner of the clinic
  * who sees the patient. Writes nothing when the profile is unchanged.
  */
-export async function saveClinicalProfile(db: ClintraDatabase, patientId: string, input: ClinicalProfileInput): Promise<PatientClinicalProfile> {
+export async function saveClinicalProfile(
+  db: ClintraDatabase,
+  patientId: string,
+  input: ClinicalProfileInput,
+  /** The profile's rev when the editor opened on it, or null when there was none: a different one now refuses (Stale). */
+  openedRev?: number | null,
+): Promise<PatientClinicalProfile> {
   const actor = await resolveActingMembership(db);
   if (actor.practitioner_id === null) {
     throw new Error(ClinicalProfileError.NotPractitioner);
@@ -77,6 +85,9 @@ export async function saveClinicalProfile(db: ClintraDatabase, patientId: string
       throw new Error(ClinicalProfileError.PatientNotFound);
     }
     const before = await db.patient_clinical_profiles.where("patient_id").equals(patientId).first();
+    if (openedRev !== undefined && (before?.rev ?? null) !== openedRev) {
+      throw new Error(ClinicalProfileError.Stale);
+    }
     const fields = {
       allergies,
       no_known_allergies: input.noKnownAllergies,
