@@ -239,8 +239,9 @@ write_env_once "$SECRETS/api-cli.env" clintra "$api_common
 LOG_PATH=$BASE/shared/api/storage/logs/cli.log
 DB_OWNER_USERNAME=clintra_owner
 DB_OWNER_PASSWORD=$OWNER_PASSWORD"
-# The worker's own: its login, and the review provider's key, which the owner adds here (deploy/README.md).
-write_env_once "$SECRETS/api-worker.env" clintra "$api_common
+# The worker's own: its login (not the API pool's), and the review provider's key, which the owner adds here
+# (deploy/README.md).
+write_env_once "$SECRETS/api-worker.env" clintra "$(grep -v '^DB_PASSWORD=' <<<"$api_common")
 LOG_PATH=$BASE/shared/api/storage/logs/worker.log
 DB_WORKER_PASSWORD=$WORKER_PASSWORD
 REVIEW_PROVIDER_KEY="

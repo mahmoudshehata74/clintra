@@ -534,27 +534,41 @@ test('clinic detail shows the review assistant off, its cap and this month\'s us
     expect(trim($xpath->query('//*[@data-review-mode]')->item(0)->textContent))->toBe('مقفول')
         ->and($xpath->query('//input[@name="mode"][@value="off"][@checked]')->length)->toBe(1)
         ->and($xpath->query('//input[@name="monthly_cap"]')->item(0)->getAttribute('value'))->toBe('500')
-        ->and(trim(preg_replace('/\s+/u', ' ', $xpath->query('//*[@data-review-usage]')->item(0)->textContent)))->toBe('استخدام الشهر ده: 0 من 500 · 0 توكن')
+        ->and(trim(preg_replace('/\s+/u', ' ', $xpath->query('//*[@data-review-usage]')->item(0)->textContent)))
+            ->toBe('استخدام الشهر ده: '.['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'][(int) now('Africa/Cairo')->format('n') - 1].' · 0 من 500 · 0 توكن')
         ->and(trim($xpath->query('//*[@data-review-settings]//label[input[@data-review-confirmed]]')->item(0)->textContent))->toBe('دكتور راجع نتيجة الاختبار، والعيادة وافقت كتابةً')
         ->and($xpath->query('//form[@action="'.route('panel.review-settings', ['org' => $this->fixture['org']]).'"]//input[@name="otp"]')->length)->toBe(1);
 });
 
-test('turning the review assistant on needs the code and the confirmation, and each change is logged (P10)', function () {
+test('turning the review assistant on needs the code and the confirmation (P10)', function () {
     panelFixtureCommand('clinic', $this->fixture['id']);
+    reviewSettings(['otp' => panelFixtureCommand('wrong-otp', $this->fixture['id'])['otp'], 'mode' => 'silent', 'monthly_cap' => '300', 'confirmed' => '1'])
+        ->assertSessionHasErrors(['auth' => 'كود التحقق مش صح أو اتستخدم قبل كده']);
     reviewSettings(['otp' => panelOtp($this->fixture), 'mode' => 'silent', 'monthly_cap' => '300'])
         ->assertRedirect()->assertSessionHasErrors(['auth' => 'قبل الفتح: علّم إن دكتور راجع نتيجة الاختبار والعيادة وافقت كتابةً']);
     expect(trim(reviewSection()->query('//*[@data-review-mode]')->item(0)->textContent))->toBe('مقفول');
-    reviewSettings(['otp' => panelFixtureCommand('wrong-otp', $this->fixture['id'])['otp'], 'mode' => 'silent', 'monthly_cap' => '300', 'confirmed' => '1'])
-        ->assertSessionHasErrors(['auth' => 'كود التحقق مش صح أو اتستخدم قبل كده']);
 
     reviewSettings(['otp' => panelOtp($this->fixture, 1), 'mode' => 'silent', 'monthly_cap' => '300', 'confirmed' => '1'])
         ->assertRedirect()->assertSessionHas('notice', 'اتحفظت إعدادات المساعد');
     $xpath = reviewSection();
     expect(trim($xpath->query('//*[@data-review-mode]')->item(0)->textContent))->toBe('صامت')
-        ->and($xpath->query('//input[@name="monthly_cap"]')->item(0)->getAttribute('value'))->toBe('300');
-    // Off again needs no confirmation.
-    reviewSettings(['otp' => panelOtp($this->fixture, 2), 'mode' => 'off', 'monthly_cap' => '300'])->assertSessionHas('notice');
+        ->and($xpath->query('//input[@name="monthly_cap"]')->item(0)->getAttribute('value'))->toBe('300')
+        ->and($xpath->query('//*[@data-review-confirmed-done]')->length)->toBe(1);
+});
+
+test('a clinic already on changes its mode or cap without the confirmation again (P10)', function () {
+    panelFixtureCommand('clinic', $this->fixture['id']);
+    reviewSettings(['otp' => panelOtp($this->fixture), 'mode' => 'silent', 'monthly_cap' => '300', 'confirmed' => '1'])->assertSessionHas('notice');
+    reviewSettings(['otp' => panelOtp($this->fixture, 1), 'mode' => 'visible', 'monthly_cap' => '200'])->assertSessionHas('notice');
+    $xpath = reviewSection();
+    expect(trim($xpath->query('//*[@data-review-mode]')->item(0)->textContent))->toBe('ظاهر')
+        ->and($xpath->query('//input[@name="monthly_cap"]')->item(0)->getAttribute('value'))->toBe('200');
+});
+
+test('turning the review assistant off needs no confirmation, and each change is logged (P10)', function () {
+    panelFixtureCommand('clinic', $this->fixture['id']);
+    reviewSettings(['otp' => panelOtp($this->fixture), 'mode' => 'visible', 'monthly_cap' => '300', 'confirmed' => '1'])->assertSessionHas('notice');
+    reviewSettings(['otp' => panelOtp($this->fixture, 1), 'mode' => 'off', 'monthly_cap' => '300'])->assertSessionHas('notice');
     expect(trim(reviewSection()->query('//*[@data-review-mode]')->item(0)->textContent))->toBe('مقفول');
-    $log = clinicPage('/panel/admin-log?org_id='.$this->fixture['org'].'&action=org.review_settings')->assertOk();
-    $log->assertSee('إعدادات مساعد الـAI');
+    clinicPage('/panel/admin-log?org_id='.$this->fixture['org'].'&action=org.review_settings')->assertOk()->assertSee('إعدادات مساعد الـAI');
 });

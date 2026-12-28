@@ -12,7 +12,8 @@ use Throwable;
  * provider with no transaction open, check the answer, and store it through
  * review_finish(). A 429, a 5xx or an answer the checker refused is tried
  * once more; a second failure, or any other, ends the review as failed with
- * its named reason. A cancelled or expired review is not written over.
+ * its named reason. A cancelled or expired review is not written over (its
+ * tokens are still counted). The kill switch (REVIEW_ENABLED) holds here too.
  * Nothing here logs, and no input, answer or name leaves in an exception.
  */
 class ReviewWorker
@@ -47,6 +48,10 @@ class ReviewWorker
         $provider = $this->provider((string) ($claimed['provider'] ?? ''));
         if ($input === null || preg_match('/^v[0-9]+$/', $version) !== 1 || ! is_file(resource_path("reviews/{$version}/system.txt"))) {
             return ['status' => 'failed', 'failure' => 'invalid_job'];
+        }
+        // The kill switch holds the worker too: a review queued before it was thrown is never sent.
+        if (! config('reviews.enabled')) {
+            return ['status' => 'failed', 'failure' => 'disabled'];
         }
         if ($provider === null || ! $provider->available()) {
             return ['status' => 'failed', 'failure' => 'unavailable'];
@@ -85,7 +90,8 @@ class ReviewWorker
     private function provider(string $name): ?ReviewProvider
     {
         return match ($name) {
-            'fake' => new FakeReviewProvider,
+            // The deterministic provider never answers a real clinic.
+            'fake' => app()->environment('local', 'testing') ? new FakeReviewProvider : null,
             'anthropic' => new AnthropicReviewProvider($this->http, config('reviews.key'), config('reviews.model'),
                 (int) config('reviews.max_tokens'), (string) config('reviews.base_url'), (string) config('reviews.api_version'),
                 (int) config('reviews.timeout_seconds')),

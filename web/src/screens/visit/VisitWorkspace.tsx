@@ -451,6 +451,7 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
             visitOpen={OPEN_STATUSES.has(visit.status)}
             complaint={data.values.complaint ?? ""}
             diagnosis={data.values.diagnosis ?? ""}
+            pendingSaves={pendingSaves}
           />
         </div>
       )}

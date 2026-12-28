@@ -6,6 +6,7 @@ use App\Support\Identity\Identity;
 use App\Support\Reviews\ReviewInputSource;
 use App\Support\Sync\SupportAccess;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -95,7 +96,8 @@ class ReviewController extends Controller
                 return $this->refused('not_ready', 'اكتب الشكوى وتشخيصك المبدئي الأول.', Response::HTTP_UNPROCESSABLE_ENTITY);
             }
             $settings = $this->clinicSettings();
-            DB::table('visit_reviews')->insert([
+            try {
+                DB::table('visit_reviews')->insert([
                 'id' => $id, 'org_id' => $row->org_id, 'location_id' => $row->location_id, 'visit_id' => $row->id,
                 'patient_id' => $row->patient_id, 'practitioner_id' => $row->practitioner_id,
                 'requested_by' => $actor['membership_id'], 'mode' => $settings['mode'], 'status' => 'queued',
@@ -103,7 +105,11 @@ class ReviewController extends Controller
                 'input_hash' => ReviewInputSource::hash($input),
                 'provider' => (string) config('reviews.provider'),
                 'prompt_version' => (string) config('reviews.prompt_version'),
-            ]);
+                ]);
+            } catch (QueryException $e) {
+                // Never with the bound values: they hold the scrubbed clinical input.
+                throw new \RuntimeException('The review could not be stored (SQLSTATE '.$e->getCode().').');
+            }
 
             return response()->json(['review' => $this->view(DB::table('visit_reviews')->where('id', $id)->first(), $row)], Response::HTTP_ACCEPTED);
         });
@@ -264,7 +270,8 @@ class ReviewController extends Controller
         }
 
         return match (config('reviews.provider')) {
-            'fake' => null,
+            // The deterministic provider never answers a real clinic.
+            'fake' => app()->environment('local', 'testing') ? null : 'no_provider',
             'anthropic' => is_string(config('reviews.model')) && config('reviews.model') !== '' ? null : 'no_model',
             default => 'no_provider',
         };
@@ -299,11 +306,16 @@ class ReviewController extends Controller
         if ($row === null) {
             return [$this->notFound(), null];
         }
+        // A review is seen with its visit: a member whose scope hides the visit finds neither.
+        $visit = DB::table('visits')->where('id', $row->visit_id)->first();
+        if ($visit === null) {
+            return [$this->notFound(), null];
+        }
         if (! $this->readsClinical($request, $this->actor($request))) {
             return [$this->refused('permission_denied', 'مش مسموح لك تشوف المراجعات', Response::HTTP_FORBIDDEN), null];
         }
 
-        return [$row, DB::table('visits')->where('id', $row->visit_id)->first()];
+        return [$row, $visit];
     }
 
     /** @return array{0: object|JsonResponse, 1: ?object, 2: ?array} a review of the acting practitioner's own visit, and the actor */
@@ -317,6 +329,9 @@ class ReviewController extends Controller
             return [$this->notFound(), null, null];
         }
         $visit = DB::table('visits')->where('id', $row->visit_id)->first();
+        if ($visit === null) {
+            return [$this->notFound(), null, null];
+        }
         $actor = is_string($claim) && Str::isUuid($claim) ? $this->claimedActor($request, strtolower($claim)) : null;
         if ($actor === null || ! $this->isVisitPractitioner($request, $actor, $visit)) {
             return [$this->refused('permission_denied', 'المراجعة لدكتور الزيارة بس', Response::HTTP_FORBIDDEN), null, null];

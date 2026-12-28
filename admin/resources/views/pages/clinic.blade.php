@@ -106,11 +106,17 @@
                             <p class="hint">صامت: المراجعة بتظهر بعد قفل الزيارة، والدكتور يقيّمها. ظاهر: بتظهر للدكتور أثناء الكشف.</p>
                         </fieldset>
                         <label class="field" for="review-cap">الحد الشهري<input class="in" id="review-cap" name="monthly_cap" type="number" inputmode="numeric" min="0" max="100000" required value="{{ $reviewUsage['monthly_cap'] }}"><span class="hint">مراجعات للعيادة كلها</span></label>
-                        <p data-review-usage>استخدام الشهر ده: <bdi dir="ltr">{{ $reviewUsage['month_count'] }}</bdi> من <bdi dir="ltr">{{ $reviewUsage['monthly_cap'] }}</bdi> · <bdi dir="ltr">{{ number_format($reviewUsage['month_tokens']) }}</bdi> توكن</p>
+                        @php($reviewMonths = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'])
+                        <p data-review-usage>استخدام الشهر ده: {{ $reviewMonths[(int) (new DateTimeImmutable('now', new DateTimeZone('Africa/Cairo')))->format('n') - 1] }} · <bdi dir="ltr">{{ $reviewUsage['month_count'] }}</bdi> من <bdi dir="ltr">{{ $reviewUsage['monthly_cap'] }}</bdi> · <bdi dir="ltr">{{ number_format($reviewUsage['month_tokens']) }}</bdi> توكن</p>
                         <fieldset class="field"><legend>قبل الفتح</legend>
-                            <label><input type="checkbox" name="confirmed" value="1" data-review-confirmed> دكتور راجع نتيجة الاختبار، والعيادة وافقت كتابةً</label>
+                            @if ($reviewUsage['mode'] === 'off')
+                                <label><input type="checkbox" name="confirmed" value="1" data-review-confirmed> دكتور راجع نتيجة الاختبار، والعيادة وافقت كتابةً</label>
+                            @else
+                                <p data-review-confirmed-done>دكتور راجع نتيجة الاختبار، والعيادة وافقت كتابةً — <strong>اتعمل</strong></p>
+                            @endif
                         </fieldset>
                         <button class="run" type="button" data-open-step-up>احفظ</button>
+                        <p class="hint">محتاج كود التحقق</p>
                         <x-step-up id="review-step-up" />
                     </form>
                 </section>

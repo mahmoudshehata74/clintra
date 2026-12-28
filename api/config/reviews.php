@@ -10,7 +10,8 @@
  */
 return [
     'enabled' => (bool) env('REVIEW_ENABLED', false),
-    'provider' => env('REVIEW_PROVIDER', 'fake'),
+    // No default: `fake` answers only in a local or testing environment (ReviewController, ReviewWorker).
+    'provider' => env('REVIEW_PROVIDER'),
     'model' => env('REVIEW_MODEL'),
     'key' => env('REVIEW_PROVIDER_KEY'),
     'max_tokens' => (int) env('REVIEW_MAX_TOKENS', 2000),

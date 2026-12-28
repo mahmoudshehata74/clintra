@@ -158,7 +158,8 @@ return new class extends Migration
             END;
             $$;
 
-            -- The worker's answer for a running review: done with its checked result, or failed with a named reason.
+            -- The worker's answer for a running review: done with its checked result, or failed with a named reason. A review
+            -- cancelled or expired meanwhile is not written over, but the tokens the call spent are still counted.
             CREATE FUNCTION review_finish(p_id uuid, p jsonb) RETURNS jsonb
             LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
             BEGIN
@@ -167,6 +168,11 @@ return new class extends Migration
                     OR (p->>'status' = 'failed' AND coalesce(p->>'failure', '') !~ '^[a-z_]{1,40}$') THEN
                     RETURN jsonb_build_object('ok', false, 'reason', 'invalid_payload');
                 END IF;
+                UPDATE visit_reviews SET
+                    input_tokens = input_tokens + coalesce((p->>'input_tokens')::integer, 0),
+                    output_tokens = output_tokens + coalesce((p->>'output_tokens')::integer, 0)
+                WHERE id = p_id AND status IN ('cancelled', 'expired');
+                IF FOUND THEN RETURN jsonb_build_object('ok', false); END IF;
                 UPDATE visit_reviews SET
                     status = p->>'status',
                     result = CASE WHEN p->>'status' = 'done' THEN p->'result' END,
@@ -190,7 +196,7 @@ return new class extends Migration
         $this->adminActions(true);
         DB::unprepared(<<<'SQL'
             GRANT SELECT (id) ON organizations TO clintra_admin_features;
-            GRANT SELECT (org_id), INSERT (org_id, mode, monthly_cap, updated_at), UPDATE (mode, monthly_cap, updated_at)
+            GRANT SELECT (org_id, mode), INSERT (org_id, mode, monthly_cap, updated_at), UPDATE (mode, monthly_cap, updated_at)
                 ON clinic_review_settings TO clintra_admin_features;
             GRANT SELECT (id, ip, user_agent) ON platform.admin_sessions TO clintra_admin_features;
             GRANT USAGE ON SCHEMA platform TO clintra_admin_features;
@@ -199,7 +205,8 @@ return new class extends Migration
             GRANT CREATE ON SCHEMA platform TO clintra_admin_features;
             SET ROLE clintra_admin_features;
 
-            -- The panel's switch: step-up, the confirmation phrase to turn it on, the admin log. Never content.
+            -- The panel's switch: step-up, the confirmation to turn an off clinic on (a clinic already on changes its mode
+            -- or cap without it), the admin log. Never content.
             CREATE FUNCTION platform.admin_set_review_settings(p_session uuid, p_otp text, p_org uuid, p_mode text,
                 p_cap integer, p_confirmed boolean, p_log_id uuid) RETURNS jsonb
             LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, platform, pg_temp AS $$
@@ -207,17 +214,19 @@ return new class extends Migration
                 v_state jsonb := platform.admin_session_actor(p_session, p_otp, true);
                 v_admin uuid := (v_state->>'admin_user_id')::uuid;
                 v_refusal text := v_state->>'reason';
-                v_ip inet; v_agent text; v_org uuid;
+                v_ip inet; v_agent text; v_org uuid; v_current text;
             BEGIN
                 IF v_admin IS NOT NULL THEN
                     SELECT ip, user_agent INTO v_ip, v_agent FROM platform.admin_sessions WHERE id = p_session;
                 END IF;
                 SELECT id INTO v_org FROM organizations WHERE id = p_org;
+                SELECT mode INTO v_current FROM clinic_review_settings WHERE org_id = p_org;
                 IF v_refusal IS NULL THEN
                     IF v_org IS NULL THEN v_refusal := 'not_found';
                     ELSIF p_mode IS NULL OR p_mode NOT IN ('off', 'silent', 'visible') OR p_cap IS NULL OR p_cap NOT BETWEEN 0 AND 100000 THEN
                         v_refusal := 'invalid_payload';
-                    ELSIF p_mode <> 'off' AND p_confirmed IS NOT TRUE THEN v_refusal := 'confirmation_required';
+                    ELSIF p_mode <> 'off' AND coalesce(v_current, 'off') = 'off' AND p_confirmed IS NOT TRUE THEN
+                        v_refusal := 'confirmation_required';
                     ELSE
                         INSERT INTO clinic_review_settings (org_id, mode, monthly_cap, updated_at) VALUES (p_org, p_mode, p_cap, now())
                         ON CONFLICT (org_id) DO UPDATE SET mode = EXCLUDED.mode, monthly_cap = EXCLUDED.monthly_cap, updated_at = now();

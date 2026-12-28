@@ -132,7 +132,7 @@ function featureRoleExpectations(string $role): array
             'executes' => ['platform.admin_log_write', 'platform.admin_session_actor'], 'privileges' => $sorted([
                 ...$columns('admin_sessions', 'SELECT', ['id', 'ip', 'user_agent'], 'platform'),
                 ...$columns('clinic_review_settings', 'INSERT', ['mode', 'monthly_cap', 'org_id', 'updated_at']),
-                'public.clinic_review_settings.org_id:SELECT',
+                ...$columns('clinic_review_settings', 'SELECT', ['mode', 'org_id']),
                 ...$columns('clinic_review_settings', 'UPDATE', ['mode', 'monthly_cap', 'updated_at']),
                 'public.organizations.id:SELECT',
             ])];

@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { reviewStrings as R } from "../src/visitReview/reviewModel";
 import { visitWorkspaceStrings as V } from "../src/screens/visit/strings";
 import { shotDirectory } from "./browserArtifacts";
-import { karimInRoom, openVisitSheet, putRows, readStore, reloadAs, S, OWNER_NAME, OWNER_PIN, syncSettled } from "./support";
+import { closeSheet, karimInRoom, openVisitSheet, putRows, readStore, reloadAs, S, OWNER_NAME, OWNER_PIN, syncSettled } from "./support";
 
 // The visit review (AI.md; screens 23 and 30) on the demo clinic: no server
 // is reached — the demo transport plays the canned answer ("مثال جاهز"), or
@@ -106,7 +106,7 @@ for (const [scenario, expected] of [["offline", "offline"], ["unavailable", "off
   });
 }
 
-test("a running review can be cancelled, gives up after 90 s, and is found again after leaving the visit", async ({ page }, info) => {
+test("a running review can be cancelled, and gives up after 90 s", async ({ page }, info) => {
   const sheet = await openKarim(page, "slow");
   const panel = panelOf(sheet);
   await writeForm(sheet, "كحة من أسبوع", "نزلة برد");
@@ -123,6 +123,41 @@ test("a running review can be cancelled, gives up after 90 s, and is found again
   await expect(panel).toHaveAttribute("data-review-panel", "timed_out");
   await expect(panel).toContainText(R.timedOut);
   await expect(panel.getByRole("button", { name: R.tryAgain })).toBeVisible();
+});
+
+test("a finished review is found again after leaving the visit and coming back", async ({ page }) => {
+  const sheet = await openKarim(page);
+  await writeForm(sheet, "تعب وخمول", "أنيميا");
+  await panelOf(sheet).getByRole("button", { name: R.go }).click();
+  await expect(panelOf(sheet)).toHaveAttribute("data-review-panel", "result");
+  await closeSheet(sheet);
+  const again = await openVisitSheet(page);
+  await expect(panelOf(again)).toHaveAttribute("data-review-panel", "result");
+  await expect(panelOf(again).locator("[data-suggestion='0']")).toContainText("قصور الغدة الدرقية");
+});
+
+test("polls that go unanswered (the connection dropped) still end after 90 s with another try", async ({ page }) => {
+  const sheet = await openKarim(page, "poll_offline");
+  const panel = panelOf(sheet);
+  await writeForm(sheet, "كحة من أسبوع", "نزلة برد");
+  await panel.getByRole("button", { name: R.go }).click();
+  await expect(panel).toHaveAttribute("data-review-panel", "running");
+  await page.clock.fastForward(91_000);
+  await expect(panel).toHaveAttribute("data-review-panel", "timed_out");
+  await expect(panel.getByRole("button", { name: R.tryAgain })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: V.closeVisit })).toBeEnabled();
+});
+
+test("a suggestion added while the diagnosis is still being typed keeps what was typed", async ({ page }) => {
+  const sheet = await openKarim(page);
+  await writeForm(sheet, "تعب وخمول", "أنيميا");
+  const panel = panelOf(sheet);
+  await panel.getByRole("button", { name: R.go }).click();
+  await expect(panel).toHaveAttribute("data-review-panel", "result");
+  const diagnosis = sheet.getByPlaceholder(S.visitFormDiagnosisPlaceholder);
+  await diagnosis.fill("أنيميا وضعف عام");
+  await panel.locator("[data-suggestion='0']").getByRole("button", { name: R.addToDiagnosis }).click();
+  await expect(diagnosis).toHaveValue("أنيميا وضعف عام، قصور الغدة الدرقية");
 });
 
 test("consent is asked once per patient; a refusal is shown and can be changed", async ({ page }, info) => {

@@ -461,3 +461,104 @@ test('a full run logs no clinical text, name, phone or key', function () {
         expect(str_contains($text, $secret))->toBeFalse($secret);
     }
 });
+
+function vrPushProfile(string $token, array $row, string $action = 'create', ?int $baseRev = null): array
+{
+    $op = ['op_id' => (string) Str::uuid(), 'entity' => 'patient_clinical_profiles', 'entity_id' => $row['id'], 'action' => $action,
+        'payload' => $row, 'created_at' => now()->toIso8601String()];
+    if ($baseRev !== null) {
+        $op['base_rev'] = $baseRev;
+    }
+
+    return test()->withToken($token)->postJson('/api/sync/push', ['ops' => [$op]])->assertOk()->json('results.0');
+}
+
+test('the consent is pushed with the profile, set together, by a member of the clinic, and never cleared back to none', function () {
+    $clinic = vrClinic(['consent' => null]);
+    $token = $clinic['credential']['token'];
+    $row = ['id' => (string) Str::uuid(), 'org_id' => $clinic['orgId'], 'patient_id' => $clinic['patientId'], 'allergies' => [],
+        'no_known_allergies' => false, 'chronic_conditions' => [], 'current_medications' => [], 'updated_by' => $clinic['doctorId'],
+        'updated_at' => now()->toIso8601String(), 'review_consent' => 'yes', 'review_consent_by' => $clinic['doctorId'],
+        'review_consent_at' => now()->toIso8601String()];
+
+    foreach ([['review_consent_by' => null], ['review_consent_at' => null], ['review_consent' => 'maybe'], ['review_consent_at' => 'soon']] as $broken) {
+        expect(vrPushProfile($token, array_merge($row, $broken)))->toMatchArray(['status' => 'rejected', 'reason' => 'clinical_profile_invalid']);
+    }
+    expect(vrPushProfile($token, array_merge($row, ['review_consent_by' => (string) Str::uuid()]))['reason'])->toBe('actor_not_in_org');
+    expect(vrPushProfile($token, $row)['status'])->toBe('accepted');
+    expect($this->fx()->table('patient_clinical_profiles')->where('id', $row['id'])->value('review_consent'))->toBe('yes');
+
+    $cleared = vrPushProfile($token, array_merge($row, ['review_consent' => null, 'review_consent_by' => null, 'review_consent_at' => null]), 'update', 1);
+    expect([$cleared['status'], $cleared['reason']])->toBe(['rejected', 'clinical_profile_invalid']);
+    expect(vrPushProfile($token, array_merge($row, ['review_consent' => 'no', 'review_consent_at' => now()->toIso8601String()]), 'update', 1)['status'])
+        ->toBe('accepted');
+    // And the request reads it.
+    vrRequest($clinic)->assertStatus(409)->assertJsonPath('error', 'consent_refused');
+});
+
+test('in an enforced clinic the consent is claimed by the proven doctor', function () {
+    config(['reviews.enabled' => true, 'reviews.provider' => 'fake']);
+    $org = IdentityHarness::org(enforced: true);
+    $this->cleanupFirst(fn () => vrForget($org['orgId']));
+    $template = $this->makeSpecialtyTemplate(null);
+    $practitioner = $this->makePractitioner($org['orgId'], $template, 'doctor');
+    $doctorId = IdentityHarness::member($org, 'practitioner', ['clinical.view'], null, null, ['practitioner_id' => $practitioner]);
+    $doctor = IdentityHarness::credential($org, $doctorId);
+    $otherId = IdentityHarness::member($org, 'practitioner', ['clinical.view'], null, null,
+        ['practitioner_id' => $this->makePractitioner($org['orgId'], $template, 'other')]);
+    $patient = $this->makePatient($org['orgId'], 'سلمى حسن');
+    $row = ['id' => (string) Str::uuid(), 'org_id' => $org['orgId'], 'patient_id' => $patient, 'allergies' => [], 'no_known_allergies' => false,
+        'chronic_conditions' => [], 'current_medications' => [], 'updated_by' => $doctorId, 'updated_at' => now()->toIso8601String(),
+        'review_consent' => 'yes', 'review_consent_by' => $otherId, 'review_consent_at' => now()->toIso8601String()];
+    $op = fn (array $payload) => IdentityHarness::signOp($org, ['op_id' => (string) Str::uuid(), 'entity' => 'patient_clinical_profiles',
+        'entity_id' => $payload['id'], 'action' => 'create', 'payload' => $payload, 'created_at' => now()->toIso8601String()], $doctor);
+
+    IdentityHarness::send($org, 'POST', '/api/sync/push', ['ops' => [$op($row)]])->assertJsonPath('results.0.reason', 'actor_mismatch');
+    IdentityHarness::send($org, 'POST', '/api/sync/push', ['ops' => [$op(array_merge($row, ['review_consent_by' => $doctorId]))]])
+        ->assertJsonPath('results.0.status', 'accepted');
+});
+
+test('the deterministic provider never answers outside a local or testing environment', function () {
+    $clinic = vrClinic();
+    app()->detectEnvironment(fn () => 'production');
+    try {
+        vrRequest($clinic)->assertStatus(503)->assertJsonPath('error', 'review_unavailable');
+    } finally {
+        app()->detectEnvironment(fn () => 'testing');
+    }
+});
+
+test('the kill switch holds the worker: a review queued before it is thrown is never sent', function () {
+    $clinic = vrClinic();
+    $id = (string) Str::uuid();
+    vrRequest($clinic, $id)->assertStatus(202);
+    config(['reviews.enabled' => false]);
+    vrWork();
+    expect([vrStored($id)->status, vrStored($id)->failure, vrStored($id)->input_tokens])->toBe(['failed', 'disabled', 0]);
+});
+
+test('a review cancelled during the call still counts the tokens the call spent', function () {
+    $clinic = vrClinic();
+    $id = (string) Str::uuid();
+    vrRequest($clinic, $id)->assertStatus(202);
+    DB::connection('pgsql_worker')->selectOne('SELECT review_claim() AS job');
+    $this->withToken($clinic['credential']['token'])->postJson("/api/reviews/{$id}/cancel", ['by' => $clinic['doctorId']])->assertOk();
+    DB::connection('pgsql_worker')->selectOne('SELECT review_finish(?::uuid, ?::jsonb) AS r',
+        [$id, json_encode(['status' => 'done', 'result' => ['enough_info' => true], 'input_tokens' => 120, 'output_tokens' => 40])]);
+    expect([vrStored($id)->status, vrStored($id)->input_tokens, vrStored($id)->output_tokens, vrStored($id)->result])->toBe(['cancelled', 120, 40, null]);
+});
+
+test('a member whose scope hides the visit finds neither it nor its review', function () {
+    $clinic = vrClinic();
+    $id = (string) Str::uuid();
+    vrRequest($clinic, $id)->assertStatus(202);
+    vrWork();
+    $location = $this->makeLocation($clinic['orgId'], 'other branch');
+    $scoped = $this->makeMembership($this->makeUser('scoped'), $clinic['orgId'], ['role' => 'owner', 'location_scope' => 'listed']);
+    $this->makeMembershipLocation($scoped, $location);
+    $device = $this->makeDevice($clinic['orgId'], $location, $scoped);
+    $token = (new App\Models\Device(['id' => $device]))->createToken('scoped', ['membership:'.$scoped])->plainTextToken;
+    $this->withToken($token)->getJson("/api/reviews/{$id}")->assertNotFound();
+    $this->withToken($token)->postJson("/api/reviews/{$id}/marks", ['id' => (string) Str::uuid(), 'item' => null, 'mark' => 'useful', 'marked_by' => $scoped])
+        ->assertNotFound();
+});

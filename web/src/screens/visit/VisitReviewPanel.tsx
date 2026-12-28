@@ -4,7 +4,7 @@ import Button from "../../components/ui/Button";
 import { saveReviewConsent } from "../../db/clinicalProfiles";
 import { db } from "../../db/database";
 import { useLiveQuery } from "../../db/useLiveQuery";
-import { saveVisitFormField } from "../../db/visitForm";
+import { findGeneralFormDefinition, findVisitFormData, readVisitFormValues, saveVisitFormField } from "../../db/visitForm";
 import type { Visit } from "../../db/types";
 import { appendDiagnosis, reviewPanelState, reviewStrings as S, suggestionMarks, type ReviewPanelState } from "../../visitReview/reviewModel";
 import { demoScenarioActive, type ReviewResult, type VisitReview } from "../../visitReview/reviewTransport";
@@ -19,6 +19,8 @@ interface VisitReviewPanelProps {
   /** What the form holds now: the button is live once both are written. */
   complaint: string;
   diagnosis: string;
+  /** The form's saves still in flight: "أضف للتشخيص" waits for them, so it appends to what was typed. */
+  pendingSaves: Set<Promise<boolean>>;
 }
 
 /**
@@ -28,7 +30,7 @@ interface VisitReviewPanelProps {
  * doctor's tap — and every failure leaves the form, the prescription and
  * "إنهاء الزيارة" working. Nothing shows while the clinic's mode is off.
  */
-export default function VisitReviewPanel({ visit, practitionerMemberId, readsClinical, visitOpen, complaint, diagnosis }: VisitReviewPanelProps) {
+export default function VisitReviewPanel({ visit, practitionerMemberId, readsClinical, visitOpen, complaint, diagnosis, pendingSaves }: VisitReviewPanelProps) {
   const enabled = readsClinical && (practitionerMemberId !== null || !visitOpen);
   const handle = useVisitReview(visit.id, practitionerMemberId, enabled, visitOpen);
   const consent = useLiveQuery(async () => (await db.patient_clinical_profiles.where("patient_id").equals(visit.patient_id).first())?.review_consent ?? null,
@@ -68,7 +70,10 @@ export default function VisitReviewPanel({ visit, practitionerMemberId, readsCli
   }
 
   async function addToDiagnosis(index: number, name: string) {
-    await saveVisitFormField(db, visit.id, "diagnosis", appendDiagnosis(diagnosis, name));
+    // The diagnosis field's own save (its blur, from this very tap) lands first; the name is appended to what it stored.
+    await Promise.all(pendingSaves);
+    const stored = readVisitFormValues(await findVisitFormData(db, visit.id, (await findGeneralFormDefinition(db)).id)).diagnosis ?? "";
+    await saveVisitFormField(db, visit.id, "diagnosis", appendDiagnosis(stored, name));
     await handle.mark(index, "added");
   }
 

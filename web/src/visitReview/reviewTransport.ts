@@ -172,8 +172,8 @@ const DEMO_THIN: ReviewResult = {
 /**
  * Which of screen 30's states the demo plays (sessionStorage
  * "clintra.demoReview"), so each can be seen without a server: "offline",
- * "unavailable", "cap", "silent", "slow" (never finishes), "failed",
- * "red_flag", "thin", "changed". None is the canned answer. Read only by the
+ * "unavailable", "cap", "silent", "slow" (never finishes), "poll_offline"
+ * (no poll is answered), "failed", "red_flag", "thin", "changed". None is the canned answer. Read only by the
  * demo transport, which only a device without a token uses.
  */
 function demoScenario(): string | null {
@@ -223,6 +223,10 @@ export class DemoReviewTransport implements ReviewTransport {
   }
 
   async get(id: string): Promise<ReviewCall<VisitReview>> {
+    // The connection dropping while a review runs: every poll goes unanswered.
+    if (demoScenario() === "poll_offline") {
+      return { kind: "offline" };
+    }
     const review = this.reviews.get(id);
     if (!review) {
       return { kind: "refused", error: "not_found" };

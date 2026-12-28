@@ -230,10 +230,11 @@ logs in as `clintra_worker` with the job functions. Laravel's own queue is
 not used.
 
 The visit review (AI.md) stays off everywhere until both are set: in
-`/etc/clintra/secrets/api-http.env` and `api-cli.env`, `REVIEW_ENABLED=true`
-and `REVIEW_MODEL=<model>`; in `/etc/clintra/secrets/api-worker.env` (root and
-`clintra` only, the only file holding it) `REVIEW_PROVIDER_KEY=<key>` and the
-same `REVIEW_MODEL`. Then each clinic is turned on from the panel. Hosts
+`/etc/clintra/secrets/api-http.env`, `api-cli.env` and `api-worker.env`,
+`REVIEW_ENABLED=true` and `REVIEW_MODEL=<model>`; in
+`/etc/clintra/secrets/api-worker.env` alone (root and `clintra` only)
+`REVIEW_PROVIDER_KEY=<key>`. `REVIEW_ENABLED=false` in any of them is the kill
+switch: the API asks nothing and the worker sends nothing it still holds. Then each clinic is turned on from the panel. Hosts
 bootstrapped before this kit have no `api-worker.env` and no `REVIEW_*`
 lines: create the file as bootstrap.sh does (mode 640, `root:clintra`) and
 add the lines by hand, then deploy.

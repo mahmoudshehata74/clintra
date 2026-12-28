@@ -1985,7 +1985,8 @@ class SyncOpApplier
      *   with its `review_consent_by` and `review_consent_at` set exactly when
      *   it is (`clinical_profile_invalid`); a consent the op changes is
      *   claimed by the acting person, as an actor column is
-     *   (`actor_mismatch`, `actor_not_in_org`).
+     *   (`actor_mismatch`, `actor_not_in_org`). A recorded answer is never
+     *   cleared back to none.
      *
      * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
      */
@@ -2019,7 +2020,9 @@ class SyncOpApplier
             && $this->isMedicationList($row['current_medications'] ?? [])
             && is_bool($noKnown) && ! ($noKnown && ($row['allergies'] ?? []) !== []);
         $consent = $row['review_consent'] ?? null;
-        $valid = $valid && ($consent === null || in_array($consent, SyncableTables::REVIEW_CONSENT_VALUES, true))
+        // A recorded answer changes between yes and no, never back to none.
+        $valid = $valid && ($consent !== null || ($stored->review_consent ?? null) === null)
+            && ($consent === null || in_array($consent, SyncableTables::REVIEW_CONSENT_VALUES, true))
             && ($consent === null) === (($row['review_consent_by'] ?? null) === null)
             && ($consent === null) === (($row['review_consent_at'] ?? null) === null)
             && ($consent === null || $this->isTimestamp($row['review_consent_at']));

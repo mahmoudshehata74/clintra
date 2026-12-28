@@ -79,23 +79,34 @@ export function useVisitReview(visitId: string, memberId: string | null, enabled
     };
   }, [enabled, visitId, attempt, visitOpen]);
 
-  // Polling while it runs.
-  const running = review !== null && (review.status === "queued" || review.status === "running");
+  // A silent answer is asked again from the moment the visit is closed on this device (before the polling below runs).
   useEffect(() => {
-    if (!transport || !review || !running || timedOut) return;
+    if (!visitOpen) pollStart.current = null;
+  }, [visitOpen]);
+
+  // Polling while it runs, and while a silent answer waits for the closed visit to reach the server: every 2 s
+  // whatever each poll answers, until 90 s have passed. A review the server no longer shows has failed.
+  const reviewId = review?.id ?? null;
+  const running = review !== null && (review.status === "queued" || review.status === "running");
+  const awaitingRelease = review !== null && !visitOpen && review.held_until_completed;
+  useEffect(() => {
+    if (!transport || reviewId === null || (!running && !awaitingRelease) || timedOut) return;
     pollStart.current ??= Date.now();
-    const timer = setTimeout(async () => {
+    const timer = setInterval(async () => {
       if (pollStart.current !== null && Date.now() - pollStart.current >= POLL_LIMIT_MS) {
-        setTimedOut(true);
+        clearInterval(timer);
+        if (running) setTimedOut(true);
         return;
       }
-      const next = await transport.get(review.id);
+      const next = await transport.get(reviewId);
       if (next.kind === "ok") {
         setReview(next.value);
+      } else if (next.kind === "refused") {
+        setReview((current) => (current && current.id === reviewId ? { ...current, status: "failed", failure: next.error } : current));
       }
     }, POLL_MS);
-    return () => clearTimeout(timer);
-  }, [transport, review, running, timedOut]);
+    return () => clearInterval(timer);
+  }, [transport, reviewId, running, awaitingRelease, timedOut]);
 
   const request = useCallback(async () => {
     if (!transport || !memberId || busy) return;
