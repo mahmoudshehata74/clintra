@@ -293,13 +293,13 @@ function ResultView({ review, result, readOnly, onAdd, onDismiss, onAgain, busy 
 const RANK_LOOK = {
   must_exclude: "bg-danger-wash text-danger",
   likely: "bg-copper-wash text-copper-ink",
-  possible: "bg-field text-faint",
+  possible: "bg-field text-muted",
 } as const;
 
 function GoButton({ children, className = "", ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type="button" {...props}
-      className={`min-h-11 w-full cursor-pointer appearance-none rounded-card border-0 bg-copper p-2.5 font-[inherit] text-[13px] font-bold text-on-copper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper disabled:cursor-default disabled:border disabled:border-rule disabled:bg-field disabled:text-faint ${className}`}>
+      className={`min-h-11 w-full cursor-pointer appearance-none rounded-card border-0 bg-copper p-2.5 font-[inherit] text-[13px] font-bold text-on-copper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper disabled:cursor-default disabled:border disabled:border-rule disabled:bg-field disabled:text-muted ${className}`}>
       {children}
     </button>
   );
