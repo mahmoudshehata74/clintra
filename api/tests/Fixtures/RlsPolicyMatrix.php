@@ -31,6 +31,12 @@ return [
         'actor_membership_id' => ['memberships', true, true],
         'org_id' => ['organizations', true, false],
     ],
+    'auto_messages' => [
+        'location_id' => ['locations', true, true],
+        'org_id' => ['organizations', true, false],
+        'patient_id' => ['patients', true, true],
+        'visit_id' => ['visits', true, true],
+    ],
     'care_plan_items' => [
         'care_plan_id' => ['care_plans', true, false],
         'depends_on_item_id' => ['care_plan_items', false, false],
@@ -47,6 +53,9 @@ return [
     'cash_close' => [
         'closed_by' => ['memberships', true, false],
         'location_id' => ['locations', true, false],
+    ],
+    'clinic_message_settings' => [
+        'org_id' => ['organizations', true, false],
     ],
     'clinic_review_settings' => [
         'org_id' => ['organizations', true, false],
@@ -219,6 +228,16 @@ return [
         'device_id' => ['device', true, true],
         'org_id' => ['organizations', true, false],
         'visit_form_data_id' => ['visit_form_data', true, false],
+        'visit_id' => ['visits', true, true],
+    ],
+    'visit_links' => [
+        'created_by' => ['memberships', true, true],
+        'org_id' => ['organizations', true, false],
+        'visit_id' => ['visits', true, true],
+    ],
+    'visit_responses' => [
+        'link_id' => ['visit_links', false, true],
+        'org_id' => ['organizations', true, false],
         'visit_id' => ['visits', true, true],
     ],
     'visit_review_marks' => [

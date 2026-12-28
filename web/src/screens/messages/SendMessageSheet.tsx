@@ -15,6 +15,7 @@ import { formatEgyptianPhoneForDisplay } from "../../domain/phone";
 import Sheet from "../day/Sheet";
 import SheetHeader from "../day/SheetHeader";
 import { initialMessageText, missingValuesWarning, templateValuesForVisit } from "./messagesModel";
+import { publicLinkBase } from "../../domain/visitLink";
 import { messagesStrings as T } from "./strings";
 
 /**
@@ -130,6 +131,8 @@ export default function SendMessageSheet({ visitId, start, onDismiss }: SendMess
     );
   }
 
+  // Where links are available (a public address configured), the message carries its confirmation link (P9).
+  const linkBase = publicLinkBase();
   const text =
     edited?.key === templateKey
       ? edited.text
@@ -137,6 +140,7 @@ export default function SendMessageSheet({ visitId, start, onDismiss }: SendMess
           templateKey,
           effectiveBody(templateKey, data.overrides.get(templateKey)),
           templateKey === start?.templateKey ? { ...data.values, ...start.values } : data.values,
+          linkBase !== null && visitId !== null,
         );
   const warning = missingValuesWarning(text);
   const patient = data.patient;
@@ -155,6 +159,7 @@ export default function SendMessageSheet({ visitId, start, onDismiss }: SendMess
         templateKey,
         channel,
         body: text,
+        linkBase,
       });
       if (channel === MessageChannel.WhatsApp) {
         window.open(link, "_blank", "noopener");

@@ -24,6 +24,10 @@ export const messagesStrings = {
 
   // `.msg-sent`
   recentHeading: "آخر الرسائل",
+  /** The automatic messages (P9). */
+  autoHeading: "الرسايل الأوتوماتيك",
+  autoTag: "تلقائي",
+  autoStatus: { queued: "مستنية", sent: "اتبعتت", delivered: "وصلت", read: "اتقرت", failed: "ماتبعتتش", skipped: "اتلغت" },
   recentEmpty: "لسه مفيش رسائل",
   statusOpened: "اتفتحت",
   statusSent: "اتبعتت",

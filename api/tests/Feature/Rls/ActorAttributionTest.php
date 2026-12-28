@@ -76,6 +76,7 @@ function forgetActorRows(string $orgId): void
     $fx->table('messages')->where('org_id', $orgId)->delete();
     $fx->table('message_templates')->where('org_id', $orgId)->delete();
     $fx->table('cash_close')->whereIn('location_id', $locationIds)->delete();
+    $fx->table('visit_links')->where('org_id', $orgId)->delete();
     $fx->table('visits')->where('org_id', $orgId)->delete();
 }
 
@@ -155,6 +156,20 @@ function actorCreateOps(string $table, array $fixture, ?string $claim): array
             'payload' => ['id' => $id, 'org_id' => $credential['orgId'], 'patient_id' => $fixture['patientId'], 'allergies' => ['بنسلين'],
                 'no_known_allergies' => false, 'chronic_conditions' => [], 'current_medications' => [],
                 'updated_by' => $credential['membershipId'], 'updated_at' => now()->toIso8601String()],
+            'created_at' => now()->toIso8601String(),
+        ], $column, $claim)];
+    }
+
+    if ($table === 'visit_links') {
+        // A link of a visit pushed in the same batch (P9), ending with that visit's day.
+        $visit = actorVisitOp($fixture, $credential['membershipId']);
+        $id = (string) Str::uuid();
+
+        return [$visit, withClaim([
+            'op_id' => (string) Str::uuid(), 'entity' => 'visit_links', 'entity_id' => $id, 'action' => 'create',
+            'payload' => ['id' => $id, 'org_id' => $credential['orgId'], 'visit_id' => $visit['entity_id'], 'token_hash' => hash('sha256', $id),
+                'expires_at' => Illuminate\Support\Carbon::parse($visit['payload']['visit_date'], 'Africa/Cairo')->endOfDay()->toIso8601String(),
+                'created_by' => $credential['membershipId'], 'created_at' => now()->toIso8601String()],
             'created_at' => now()->toIso8601String(),
         ], $column, $claim)];
     }

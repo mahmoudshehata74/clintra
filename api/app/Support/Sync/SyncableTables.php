@@ -26,16 +26,18 @@ class SyncableTables
         'message_templates', 'messages', 'patient_clinical_profiles', 'patients', 'payments',
         'practitioner_locations', 'practitioners', 'prescription_items', 'prescription_templates', 'prescriptions',
         'schedule_exceptions', 'schedules',
-        'service_price_overrides', 'services', 'visit_form_data', 'visit_form_revisions', 'visits',
+        'service_price_overrides', 'services', 'visit_form_data', 'visit_form_revisions', 'visit_links', 'visits',
     ];
 
     /**
      * Tables a device pulls but never pushes (docs/design-phase-2-4.md, P6):
      * a clinic's own specialty forms, written only by publish_form() and
-     * archive_form() (FormsController) with null-device ledger rows. A push
-     * naming one is refused like any table not in NAMES.
+     * archive_form() (FormsController) with null-device ledger rows; and the
+     * answers to a confirmation link (P9), written only by link_respond() and
+     * the WhatsApp webhook. A push naming one is refused like any table not
+     * in NAMES.
      */
-    public const PULL_ONLY = ['form_definitions', 'specialty_templates'];
+    public const PULL_ONLY = ['auto_messages', 'form_definitions', 'specialty_templates', 'visit_responses'];
 
     /**
      * Tables whose payload carries a direct `org_id` column — checked
@@ -48,7 +50,7 @@ class SyncableTables
      * etc.) and surfaces as a generic `failed` — see
      * SyncPushController::isRlsRefusal().
      */
-    public const DIRECT_ORG_ID_TABLES = ['attachments', 'care_plans', 'follow_ups', 'invoices', 'memberships', 'message_templates', 'messages', 'patient_clinical_profiles', 'patients', 'practitioners', 'prescription_templates', 'prescriptions', 'services', 'visit_form_revisions', 'visits'];
+    public const DIRECT_ORG_ID_TABLES = ['attachments', 'care_plans', 'follow_ups', 'invoices', 'memberships', 'message_templates', 'messages', 'patient_clinical_profiles', 'patients', 'practitioners', 'prescription_templates', 'prescriptions', 'services', 'visit_form_revisions', 'visit_links', 'visits'];
 
     /**
      * table => the payload column naming the acting membership: the person
@@ -69,6 +71,7 @@ class SyncableTables
         'prescription_templates' => 'created_by',
         'prescriptions' => 'created_by',
         'visit_form_revisions' => 'corrected_by',
+        'visit_links' => 'created_by',
         'visits' => 'created_by',
     ];
 

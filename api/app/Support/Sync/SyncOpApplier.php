@@ -210,6 +210,12 @@ class SyncOpApplier
             return $attachmentRule;
         }
 
+        $visitLinkRule = $this->applyVisitLinkRule($op, $table, $currentOrgId, $membershipId);
+
+        if ($visitLinkRule !== null) {
+            return $visitLinkRule;
+        }
+
         $prescriptionTemplateRule = $this->applyPrescriptionTemplateRule($op, $table);
 
         if ($prescriptionTemplateRule !== null) {
@@ -1534,6 +1540,40 @@ class SyncOpApplier
         $ongoing = array_key_exists('is_ongoing', $payload) ? $payload['is_ongoing'] : ($stored === null ? false : (bool) $stored->is_ongoing);
 
         return $this->isDuration($days === null ? null : $days, $ongoing) ? null : $this->rejected($op, 'prescription_item_invalid');
+    }
+
+    /**
+     * The confirmation link rule (visit_links, SPEC P9 A): a link is made once
+     * and never changed or deleted (`visit_link_immutable`); its token hash is
+     * lower-case sha256 hex, it ends no later than the end of its visit's day
+     * in Cairo (and after it was made), and its visit is one still to come
+     * (`visit_link_invalid`); who made it is held as an actor column.
+     *
+     * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
+     */
+    private function applyVisitLinkRule(array $op, string $table, string $orgId, string $membershipId): ?array
+    {
+        if ($table !== 'visit_links') {
+            return null;
+        }
+        if ($op['action'] !== 'create') {
+            return $this->rejected($op, 'visit_link_immutable');
+        }
+        $row = is_array($op['payload'] ?? null) ? $op['payload'] : [];
+        $visitId = $row['visit_id'] ?? null;
+        $visit = is_string($visitId) && Str::isUuid($visitId) ? DB::table('visits')->where('id', $visitId)->first(['visit_date', 'status']) : null;
+        $valid = $visit !== null && in_array($visit->status, ['booked', 'confirmed'], true)
+            && is_string($row['token_hash'] ?? null) && preg_match('/^[0-9a-f]{64}$/', $row['token_hash']) === 1
+            && $this->isTimestamp($row['expires_at'] ?? null) && $this->isTimestamp($row['created_at'] ?? null)
+            && Carbon::parse($row['expires_at'])->lte(Carbon::parse($visit->visit_date, 'Africa/Cairo')->endOfDay())
+            && Carbon::parse($row['expires_at'])->gt(Carbon::parse($row['created_at']));
+        if (! $valid) {
+            return $this->rejected($op, 'visit_link_invalid');
+        }
+
+        // Who made it is an actor column (SyncableTables::ACTOR_COLUMNS): filled with the acting member when left out,
+        // refused when it names someone outside the clinic, as every actor claim is.
+        return null;
     }
 
     /**

@@ -216,6 +216,9 @@ export const dayScreenStrings = {
   // A visit left outside the doctor's hours by a schedule exception (a
   // closed date, or new hours for the date): kept, never cancelled.
   outsideHoursRowBadge: "خارج مواعيد العمل",
+  /** The visit's latest answer to its confirmation link (P9). */
+  responseComingBadge: "أكّد من اللينك",
+  responsePostponeBadge: "عايزين يأجّلوا",
   dayClosedByException: "اليوم ده إجازة للطبيب",
   // A closure's optional reason, after the closed-day line on the day
   // screen and tomorrow's sheet and under the closure in settings, e.g.

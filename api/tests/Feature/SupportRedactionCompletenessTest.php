@@ -24,6 +24,8 @@ const SUPPORT_NOT_CLINICAL = [
     'payments.receipt_number',
     // A file's fingerprint: says nothing of its content.
     'attachments.sha256',
+    // A confirmation link's token hash (P9): not clinical, and never the token itself.
+    'visit_links.token_hash',
 ];
 
 test('every text or JSON column of a synced table is classified for support sessions', function () {

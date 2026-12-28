@@ -61,6 +61,8 @@ import CashCloseSheet from "./CashCloseSheet";
 import DayCloseSummaryPrint from "./DayCloseSummaryPrint";
 import { computeDayCounters } from "./dayCounters";
 import { computeDaySlotsSlab } from "./daySlotsSlab";
+import { latestResponses } from "../../domain/visitResponses";
+import type { VisitResponseKind } from "../../db/types";
 import DaySlab from "./DaySlab";
 import DayTiles from "./DayTiles";
 import DaySheet from "./DaySheet";
@@ -109,6 +111,8 @@ interface DynamicData {
   formDataVisitIds: Set<string>;
   /** Today's non-void invoices at the selected location — the slab's money tiles, scoped exactly as cash-close's own total is. */
   invoicesAtLocationToday: Invoice[];
+  /** Each visit's latest answer to its confirmation link (P9; domain/visitResponses.ts). */
+  responseByVisitId: Map<string, VisitResponseKind>;
 }
 
 const NO_EXCEPTIONS: ScheduleException[] = [];
@@ -122,6 +126,7 @@ const EMPTY_DYNAMIC_DATA: DynamicData = {
   actorLabelByVisitId: new Map(),
   formDataVisitIds: new Set(),
   invoicesAtLocationToday: [],
+  responseByVisitId: new Map(),
 };
 
 // The undo action stays available for five minutes after any of the writes
@@ -441,6 +446,8 @@ export default function DayScreen({
         }
       }
       const formDataVisitIds = new Set(formDataRows.map((row) => row.visit_id));
+      const responseByVisitId = latestResponses(await db.visit_responses.where("visit_id").anyOf(visits.map((visit) => visit.id)).toArray(),
+        new Map(visits.map((visit) => [visit.id, visit.created_at])));
       const invoicesAtLocationToday = invoicesAtLocation.filter(
         (invoice) => todayInCairo(new Date(invoice.issued_at)) === today,
       );
@@ -474,6 +481,7 @@ export default function DayScreen({
         actorLabelByVisitId,
         formDataVisitIds,
         invoicesAtLocationToday,
+        responseByVisitId,
       };
     }, [staticData, practitionersToShow, today, selectedLocationId]) ?? EMPTY_DYNAMIC_DATA;
 
@@ -1120,6 +1128,7 @@ export default function DayScreen({
               avgConsultMinutes={dynamicData.dayStateByPractitionerId.get(practitioner.id)?.avg_consult_minutes ?? null}
               actorLabelByVisitId={dynamicData.actorLabelByVisitId}
               formDataVisitIds={dynamicData.formDataVisitIds}
+              responseByVisitId={dynamicData.responseByVisitId}
               advancingVisitIds={advancingVisitIds}
               today={today}
               onTapEmptySlot={

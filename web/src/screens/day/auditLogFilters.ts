@@ -24,6 +24,7 @@ const ENTITY_GROUP: Partial<Record<string, AuditGroup>> = {
   follow_ups: "visits",
   patient_clinical_profiles: "visits",
   attachments: "visits",
+  visit_links: "visits",
   patients: "visits",
   messages: "visits",
   invoices: "invoices",

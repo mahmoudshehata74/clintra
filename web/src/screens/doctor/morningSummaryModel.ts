@@ -1,3 +1,4 @@
+import type { VisitResponseKind } from "../../db/types";
 import { InvoiceStatus, type Invoice, type Visit } from "../../db/types";
 import { arabicCount, type ArabicCountForms } from "../../domain/arabicText";
 import { formatWeekdayDayMonth } from "../../domain/displayDate";
@@ -46,11 +47,13 @@ export interface MorningSources {
   followUps: Pick<FollowUpsModel, "overdue" | "stalled">;
   /** Open rows in the sync review (sync_review.needs_review). */
   syncReviews: number;
+  /** Each visit's latest answer to its confirmation link (P9; domain/visitResponses.ts). */
+  responseByVisitId?: ReadonlyMap<string, VisitResponseKind>;
   access: MorningAccess;
   now: Date;
 }
 
-export type MorningLineKind = "missing_diagnosis" | "overdue_follow_ups" | "stalled_plans" | "owed_invoices" | "sync_review";
+export type MorningLineKind = "missing_diagnosis" | "overdue_follow_ups" | "stalled_plans" | "owed_invoices" | "sync_review" | "postpone_requests";
 
 export interface MorningLine {
   kind: MorningLineKind;
@@ -58,7 +61,7 @@ export interface MorningLine {
   title: string;
   detail: string | null;
   action: string;
-  /** missing_diagnosis: the oldest such visit, which "كمّله" opens. */
+  /** missing_diagnosis: the oldest such visit, which "كمّله" opens; postpone_requests: the earliest one, which "شوفهم" shows. */
   visitId?: string;
 }
 
@@ -200,6 +203,19 @@ export function buildMorningSummary(sources: MorningSources): MorningSummary {
         action: M.see,
       });
     }
+  }
+  // Patients who asked from the link to move their appointment today or tomorrow (P9): the front desk calls them.
+  const tomorrow = addDaysToClinicDay(today, 1);
+  const postponing = data.visits
+    .filter((visit) => visit.org_id === orgId && (visit.visit_date === today || visit.visit_date === tomorrow)
+      && (visit.status === VisitStatus.Booked || visit.status === VisitStatus.Confirmed)
+      && (access.practitionerId === null || visit.practitioner_id === access.practitionerId)
+      && (access.locationId === null || visit.location_id === access.locationId)
+      && sources.responseByVisitId?.get(visit.id) === "postpone")
+    .sort((a, b) => (a.visit_date + (a.scheduled_at ?? "")).localeCompare(b.visit_date + (b.scheduled_at ?? "")));
+  if (postponing.length > 0) {
+    lines.push({ kind: "postpone_requests", count: postponing.length, title: M.postponeRequests, detail: M.postponeRequestsDetail,
+      action: M.see, visitId: postponing[0].id });
   }
   if (sources.syncReviews > 0) {
     lines.push({ kind: "sync_review", count: sources.syncReviews, title: M.syncReview, detail: null, action: M.review });

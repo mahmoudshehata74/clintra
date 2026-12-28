@@ -1,3 +1,6 @@
+import { findMessageTemplate } from "../../domain/messageTemplates";
+import type { AutoMessage } from "../../db/types";
+import { autoMessagesAsSent, autoStatusLabel, recentAutoMessages } from "./messagesModel";
 import { useState } from "react";
 import PageMain from "../../components/PageMain";
 import Ltr from "../../components/Ltr";
@@ -42,6 +45,8 @@ interface RecentRow {
 interface MessagesData {
   overrides: Map<string, MessageTemplate>;
   recent: RecentRow[];
+  /** The automatic messages (P9), newest first, as "تلقائي" rows. */
+  automatic: { message: AutoMessage; patientName: string | undefined }[];
   suggested: SuggestedMessage[];
 }
 
@@ -66,7 +71,7 @@ export default function MessagesScreen({ membership }: MessagesScreenProps) {
   const isOwner = useIdentityAccess().allows("messages.send", membership.role === Role.Owner);
 
   const data = useLiveQuery<MessagesData>(async () => {
-    const [overrides, messages, links, visits, allPatients, invoices, carePlanItems, followUps] = await Promise.all([
+    const [overrides, messages, links, visits, allPatients, invoices, carePlanItems, followUps, autoMessages] = await Promise.all([
       db.message_templates.toArray(),
       db.messages.toArray(),
       db.membership_locations.toArray(),
@@ -75,6 +80,7 @@ export default function MessagesScreen({ membership }: MessagesScreenProps) {
       db.invoices.toArray(),
       db.care_plan_items.toArray(),
       db.follow_ups.toArray(),
+      db.auto_messages.toArray(),
     ]);
     const listedLocationIds = new Set(
       links.filter((link) => link.membership_id === membership.id).map((link) => link.location_id),
@@ -85,13 +91,15 @@ export default function MessagesScreen({ membership }: MessagesScreenProps) {
     return {
       overrides: new Map(overrides.map((override) => [override.key, override])),
       recent: recent.map((message) => ({ message, patientName: patientsById.get(message.patient_id)?.full_name })),
+      automatic: recentAutoMessages(autoMessages, access).map((message) => ({ message, patientName: patientsById.get(message.patient_id)?.full_name })),
       suggested: suggestedMessages({
         visits,
         patients: allPatients,
         invoices,
         carePlanItems,
         followUps,
-        messages,
+        // What the server sent, or will, counts as sent: a suggestion never repeats it.
+        messages: [...messages, ...autoMessagesAsSent(autoMessages)],
         access,
         now: new Date(),
       }),
@@ -119,6 +127,7 @@ export default function MessagesScreen({ membership }: MessagesScreenProps) {
               />
               <SuggestedMessages rows={data.suggested} onSend={setSending} />
               <RecentMessages rows={data.recent} />
+              <AutomaticMessages rows={data.automatic} />
             </div>
           </div>
         </Card>
@@ -459,3 +468,29 @@ function splitRecipient(patientName: string | undefined, phone: string): [string
   return separator === -1 ? ["", line] : [line.slice(0, separator + 3), line.slice(separator + 3)];
 }
 import { useIdentityAccess } from "../../auth/permissions";
+
+/** The automatic messages (P9): "تلقائي", whom, which template, and how far it got. Read only. */
+function AutomaticMessages({ rows }: { rows: MessagesData["automatic"] }) {
+  if (rows.length === 0) {
+    return null;
+  }
+  return (
+    <section aria-labelledby="auto-messages-heading" className="mt-4" data-auto-messages>
+      <h2 id="auto-messages-heading" className="mb-2 px-1 text-[11px] font-bold tracking-[0.05em] text-muted">
+        {T.autoHeading}
+      </h2>
+      <ul>
+        {rows.map(({ message, patientName }) => (
+          <li key={message.id} className="mb-1.5 grid grid-cols-[auto_1fr_auto] items-center gap-2.5 rounded-control border border-rule bg-card px-3 py-2.5">
+            <span className="rounded-chip bg-copper-wash px-1.5 py-0.5 text-[10px] font-bold text-copper-ink">{T.autoTag}</span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-semibold text-text">{patientName ?? ""}</div>
+              <div className="mt-px truncate text-[10.5px] text-muted">{findMessageTemplate(message.template_key)?.name ?? ""}</div>
+            </div>
+            <span className="text-[10.5px] font-semibold text-muted">{autoStatusLabel(message)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

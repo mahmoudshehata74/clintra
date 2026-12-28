@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\Messages\MessageWorker;
 use App\Support\Reviews\ReviewWorker;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -20,22 +21,22 @@ use Throwable;
  */
 class Work extends Command
 {
-    protected $signature = 'clintra:work {queue : reviews} {--once} {--selftest} {--idle=2 : seconds to wait when the queue is empty}';
+    protected $signature = 'clintra:work {queue : reviews or messages} {--once} {--selftest} {--idle=2 : seconds to wait when the queue is empty}';
 
     protected $description = 'Run the background worker for one queue';
 
     private bool $stopping = false;
 
-    public function handle(ReviewWorker $reviews): int
+    public function handle(ReviewWorker $reviews, MessageWorker $messages): int
     {
         $queue = (string) $this->argument('queue');
-        if ($queue !== 'reviews') {
+        if (! in_array($queue, ['reviews', 'messages'], true)) {
             $this->error('Unknown queue');
 
             return self::INVALID;
         }
         if ($this->option('selftest')) {
-            return $this->selftest();
+            return $this->selftest($queue);
         }
         if (function_exists('pcntl_async_signals')) {
             pcntl_async_signals(true);
@@ -45,7 +46,7 @@ class Work extends Command
         $idle = max(1, (int) $this->option('idle'));
         while (! $this->stopping) {
             try {
-                $handled = $reviews->runOnce();
+                $handled = $queue === 'reviews' ? $reviews->runOnce() : $messages->runOnce();
             } catch (Throwable $e) {
                 // The class only: a message could carry a query's values.
                 $this->error('Worker step failed: '.$e::class);
@@ -62,12 +63,14 @@ class Work extends Command
         return self::SUCCESS;
     }
 
-    private function selftest(): int
+    private function selftest(string $queue): int
     {
         $db = DB::connection('pgsql_worker');
         $user = $db->selectOne('SELECT current_user AS name')->name;
-        $functions = $db->selectOne(
-            "SELECT has_function_privilege('review_claim()', 'EXECUTE') AND has_function_privilege('review_finish(uuid, jsonb)', 'EXECUTE') AS ok"
+        $functions = $db->selectOne($queue === 'reviews'
+            ? "SELECT has_function_privilege('review_claim()', 'EXECUTE') AND has_function_privilege('review_finish(uuid, jsonb)', 'EXECUTE') AS ok"
+            : "SELECT has_function_privilege('messages_enqueue(timestamptz)', 'EXECUTE') AND has_function_privilege('messages_claim(timestamptz, text)', 'EXECUTE')"
+                ." AND has_function_privilege('messages_finish(uuid, jsonb)', 'EXECUTE') AS ok"
         )->ok;
         if ($user !== 'clintra_worker' || ! $functions) {
             $this->error('Worker selftest failed');

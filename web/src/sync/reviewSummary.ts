@@ -45,6 +45,7 @@ const ENTITY_LABELS: Record<string, string> = {
   services: "خدمة",
   visit_form_data: "نموذج الزيارة",
   visit_form_revisions: "تعديل نموذج زيارة",
+  visit_links: "لينك تأكيد",
   visits: "زيارة",
   device: "الجهاز",
 };
@@ -82,6 +83,8 @@ const REASON_LABELS: Record<string, string> = {
   conflict_visit_has_follow_up: "الزيارة دي اتحدّدلها متابعة من جهاز تاني",
   follow_up_immutable: "المتابعة مينفعش تتمسح",
   attachment_immutable: "المرفق مينفعش يتمسح، بيتشال بس",
+  visit_link_immutable: "لينك التأكيد مينفعش يتغيّر",
+  visit_link_invalid: "لينك التأكيد ماتعملش: الزيارة عدّت أو اتلغت",
   attachment_invalid: "المرفق ده مش صالح: الاسم لحد 120 حرف، والنوع صورة أو PDF لحد 8 ميجا",
   // An attachment's bytes the server refused (sync/attachmentUploader.ts): the file stays on this device.
   quota_exceeded: "مساحة المرفقات بتاعة العيادة خلصت، والملف لسه على الجهاز ده",

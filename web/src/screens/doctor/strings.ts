@@ -149,6 +149,8 @@ export const morningStrings = {
   notDoneYet: "لسه ما اتعملتش",
   owedInvoices: "مرضى عليهم فلوس من أكتر من أسبوع",
   syncReview: "حاجات مستنية مراجعة المزامنة",
+  postponeRequests: "عايزين يأجّلوا ميعادهم من اللينك",
+  postponeRequestsDetail: "النهارده أو بكرة · كلّمهم وحدّد ميعاد تاني",
   complete: "كمّله",
   see: "شوفهم",
   review: "راجعها",

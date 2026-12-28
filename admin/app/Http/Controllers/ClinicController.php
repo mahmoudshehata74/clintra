@@ -46,6 +46,16 @@ final class ClinicController
         return redirect($this->clinicUrl($org))->with('notice', 'اتحفظت إعدادات المساعد');
     }
 
+    public function messageSettings(Request $request, Platform $platform, string $org)
+    {
+        abort_unless(Str::isUuid($org), 404);
+        $result = $platform->setMessageSettings(Auth::guard('platform')->id(), $request->input('otp'), $org,
+            $request->input('enabled'), $request->input('confirmation'), $request->input('reminder'), $request->input('monthly_cap'));
+        if (! $result['ok']) return $this->refuse($request, $org, $result);
+
+        return redirect($this->clinicUrl($org))->with('notice', 'اتحفظت إعدادات الرسايل');
+    }
+
     public function addPractitioner(Request $request, Platform $platform, string $org)
     {
         abort_unless(Str::isUuid($org), 404);

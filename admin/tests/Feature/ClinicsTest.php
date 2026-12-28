@@ -572,3 +572,26 @@ test('turning the review assistant off needs no confirmation, and each change is
     expect(trim(reviewSection()->query('//*[@data-review-mode]')->item(0)->textContent))->toBe('مقفول');
     clinicPage('/panel/admin-log?org_id='.$this->fixture['org'].'&action=org.review_settings')->assertOk()->assertSee('إعدادات مساعد الـAI');
 });
+
+
+function messageSection(): DOMXPath
+{
+    return logPresentationDocument(clinicPage('/panel/clinic/'.test()->fixture['org'])->assertOk());
+}
+
+test('clinic detail shows automatic messages off by default, and turns them on with the code, logged (P9)', function () {
+    panelFixtureCommand('clinic', $this->fixture['id']);
+    $xpath = messageSection();
+    expect(trim($xpath->query('//*[@data-message-state]')->item(0)->textContent))->toBe('مقفولة')
+        ->and(trim(preg_replace('/\s+/u', ' ', $xpath->query('//*[@data-message-usage]')->item(0)->textContent)))->toBe('اتبعت الشهر ده: 0 من 300');
+    $post = fn (array $data) => $this->withSession(['platform_session_id' => $this->fixture['session']])->post('/clinics/'.$this->fixture['org'].'/messages', $data);
+    $post(['otp' => panelFixtureCommand('wrong-otp', $this->fixture['id'])['otp'], 'enabled' => '1', 'confirmation' => '1', 'reminder' => '0', 'monthly_cap' => '200'])
+        ->assertSessionHasErrors(['auth' => 'كود التحقق مش صح أو اتستخدم قبل كده']);
+    $post(['otp' => panelOtp($this->fixture), 'enabled' => '1', 'confirmation' => '1', 'reminder' => '0', 'monthly_cap' => '200'])
+        ->assertSessionHas('notice', 'اتحفظت إعدادات الرسايل');
+    $xpath = messageSection();
+    expect(trim($xpath->query('//*[@data-message-state]')->item(0)->textContent))->toBe('شغالة')
+        ->and($xpath->query('//input[@name="confirmation"][@value="1"][@checked]')->length)->toBe(1)
+        ->and($xpath->query('//input[@name="reminder"][@value="0"][@checked]')->length)->toBe(1);
+    clinicPage('/panel/admin-log?org_id='.$this->fixture['org'].'&action=org.message_settings')->assertOk()->assertSee('إعدادات الرسايل الأوتوماتيك');
+});

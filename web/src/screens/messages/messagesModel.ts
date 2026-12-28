@@ -1,3 +1,4 @@
+import type { AutoMessage } from "../../db/types";
 import type { Invoice, Location, Membership, Message, Organization, Patient, Practitioner, Prescription, PrescriptionItem, Visit } from "../../db/types";
 import { InvoiceStatus } from "../../db/types";
 import {
@@ -170,11 +171,11 @@ export function missingValuesWarning(text: string): string | null {
 }
 
 /** The send sheet's starting text for a template: its effective body, filled for the visit. */
-export function initialMessageText(templateKey: string, effectiveBody: string, values: TemplateValues): string {
+export function initialMessageText(templateKey: string, effectiveBody: string, values: TemplateValues, links = false): string {
   if (findMessageTemplate(templateKey) === undefined) {
     return "";
   }
-  return renderTemplate(effectiveBody, values).text;
+  return renderTemplate(effectiveBody, values, { links }).text;
 }
 
 export interface PrescriptionMessageSources {
@@ -246,4 +247,22 @@ export function recentMessages<M extends Message>(messages: readonly M[], access
     .filter((message) => isMessageVisible(message, access))
     .sort((a, b) => b.attempted_at.localeCompare(a.attempted_at) || b.id.localeCompare(a.id))
     .slice(0, limit);
+}
+
+/** The automatic messages the membership may see (messages' own scope), newest first, at most 20. */
+export function recentAutoMessages<M extends AutoMessage>(messages: readonly M[], access: MessageAccess, limit = RECENT_MESSAGES_LIMIT): M[] {
+  return messages.filter((message) => isMessageVisible(message, access))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
+    .slice(0, limit);
+}
+
+/** Automatic messages sent or still to go, as the suggestions read a sent message: the same template and visit. */
+export function autoMessagesAsSent(messages: readonly AutoMessage[]): Pick<Message, "patient_id" | "visit_id" | "template_key" | "attempted_at">[] {
+  return messages.filter((message) => message.status !== "failed" && message.status !== "skipped")
+    .map((message) => ({ patient_id: message.patient_id, visit_id: message.visit_id, template_key: message.template_key, attempted_at: message.created_at }));
+}
+
+/** An automatic message's state as the list reads it. */
+export function autoStatusLabel(message: Pick<AutoMessage, "status">): string {
+  return T.autoStatus[message.status];
 }

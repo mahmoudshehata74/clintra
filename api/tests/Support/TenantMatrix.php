@@ -48,7 +48,7 @@ final class TenantMatrix
 
     /** Tables whose primary key is not `id`. */
     private const KEY = ['sync_ledger' => 'op_id', 'sync_ops' => 'op_id', 'member_passwords' => 'membership_id', 'attachment_files' => 'attachment_id',
-        'clinic_review_settings' => 'org_id'];
+        'clinic_review_settings' => 'org_id', 'clinic_message_settings' => 'org_id'];
 
     /** Foreign keys that must name a new parent every time (a unique key on them). */
     private const FRESH = [
@@ -290,10 +290,15 @@ final class TenantMatrix
                 'size_bytes' => 1, 'sha256' => str_repeat('a', 64), 'created_at' => $now, 'removed_at' => $now],
             'attachment_files' => ['content' => 'matrix'],
             'clinic_review_settings' => ['mode' => 'off'],
+            'clinic_message_settings' => ['enabled' => false],
+            'auto_messages' => ['id' => $id, 'template_key' => 'booking_confirmation', 'visit_at' => $now, 'booked_at' => $now, 'status' => 'queued',
+                'created_at' => $now, 'updated_at' => $now],
             // Done, so it holds no input (the ended-review CHECK).
             'visit_reviews' => ['id' => $id, 'mode' => 'visible', 'status' => 'done', 'input_hash' => str_repeat('a', 64), 'provider' => 'fake',
                 'prompt_version' => 'v1', 'created_at' => $now],
             'visit_review_marks' => ['id' => $id, 'mark' => 'useful', 'marked_at' => $now],
+            'visit_links' => ['id' => $id, 'token_hash' => hash('sha256', $id), 'expires_at' => $now, 'created_at' => $now],
+            'visit_responses' => ['id' => $id, 'response' => 'coming', 'created_at' => $now],
             'prescription_templates' => ['id' => $id, 'name' => "matrix {$n}", 'items' => '[{"name": "x", "instructions": "y", "is_ongoing": false}]',
                 'created_at' => $now],
             'message_templates' => ['id' => $id, 'key' => ['booking_confirmation', 'appointment_reminder', 'post_visit_followup',

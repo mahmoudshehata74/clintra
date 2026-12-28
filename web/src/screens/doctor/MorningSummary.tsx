@@ -1,3 +1,4 @@
+import { latestResponses } from "../../domain/visitResponses";
 import { useEffect, useState } from "react";
 import { useIdentityAccess } from "../../auth/permissions";
 import Button from "../../components/ui/Button";
@@ -64,11 +65,11 @@ export default function MorningSummary({
     let current = true;
     void (async () => {
     const [patients, visits, invoices, invoiceItems, payments, practitioners, services, followUps, carePlans, carePlanItems, messages,
-      reviews, locationLinks, practitionerLinks, user, definition] = await Promise.all([
+      reviews, locationLinks, practitionerLinks, user, definition, responses] = await Promise.all([
       db.patients.toArray(), db.visits.toArray(), db.invoices.toArray(), db.invoice_items.toArray(), db.payments.toArray(),
       db.practitioners.toArray(), db.services.toArray(), db.follow_ups.toArray(), db.care_plans.toArray(), db.care_plan_items.toArray(),
       db.messages.toArray(), db.sync_review.toArray(), db.membership_locations.toArray(), db.membership_practitioners.toArray(),
-      db.users.get(membership.user_id), findGeneralFormDefinition(db),
+      db.users.get(membership.user_id), findGeneralFormDefinition(db), db.visit_responses.toArray(),
     ]);
     const since = addDaysToClinicDay(today, -(MISSING_DIAGNOSIS_DAYS - 1));
     const recentIds = visits
@@ -100,6 +101,7 @@ export default function MorningSummary({
       diagnosisByVisitId,
       followUps: followUpsModel,
       syncReviews: reviews.filter((review) => review.needs_review).length,
+      responseByVisitId: latestResponses(responses, new Map(visits.map((visit) => [visit.id, visit.created_at]))),
       access: { practitionerId, reportPractitionerId: fixedPractitionerId(membership), locationId, money, clinical },
       now,
     });
@@ -133,6 +135,13 @@ export default function MorningSummary({
         return;
       case "sync_review":
         window.dispatchEvent(new Event(OPEN_SYNC_REVIEW_EVENT));
+        return;
+      case "postpone_requests": {
+        // The row on the day under this card, when it is shown there; its "عايزين يأجّلوا" opens the move sheet.
+        const row = line.visitId ? document.querySelector(`[data-visit-row-id="${line.visitId}"]`) : null;
+        row?.scrollIntoView({ block: "center" });
+        return;
+      }
     }
   }
 

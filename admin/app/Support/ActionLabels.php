@@ -20,6 +20,7 @@ final class ActionLabels
         'org.disable' => 'إيقاف العيادة',
         'org.enable' => 'تشغيل العيادة',
         'org.review_settings' => 'إعدادات مساعد الـAI',
+        'org.message_settings' => 'إعدادات الرسايل الأوتوماتيك',
         'support.open' => 'دخول دعم',
         'cli.provision' => 'إنشاء عيادة (سطر الأوامر)',
         'cli.mint' => 'كود تفعيل (سطر الأوامر)',

@@ -14,6 +14,8 @@ final class Platform
         'admin_log_page' => ['uuid', 'jsonb'], 'admin_change_password' => ['jsonb'], 'admin_log_refusal' => ['jsonb'],
         'admin_org_figures' => ['uuid', 'date', 'date', 'uuid'], 'admin_org_detail' => ['uuid', 'uuid'], 'admin_org_attachment_usage' => ['uuid', 'uuid'],
         'admin_org_review_usage' => ['uuid', 'uuid'],
+        'admin_org_message_usage' => ['uuid', 'uuid'],
+        'admin_set_message_settings' => ['uuid', 'text', 'uuid', 'boolean', 'boolean', 'boolean', 'integer', 'uuid'],
         'admin_set_review_settings' => ['uuid', 'text', 'uuid', 'text', 'integer', 'boolean', 'uuid'],
         'admin_org_names' => ['uuid', 'uuid[]'], 'admin_org_list' => ['uuid'],
         'admin_set_org_disabled' => ['uuid', 'text', 'uuid', 'boolean', 'text', 'uuid'],
@@ -101,6 +103,20 @@ final class Platform
         return $this->call('admin_set_review_settings', [$session, is_string($otp) ? $otp : null, $org,
             is_string($mode) ? $mode : null, is_string($cap) && preg_match('/^[0-9]{1,6}$/D', $cap) ? (int) $cap : null,
             $confirmed === '1' ? 'true' : 'false', (string) Str::uuid()]);
+    }
+
+    /** The clinic's automatic-message switches and cap, and this month's messages sent (P9); never content. */
+    public function orgMessageUsage(string $session, string $org): array
+    {
+        return $this->call('admin_org_message_usage', [$session, $org]);
+    }
+
+    public function setMessageSettings(string $session, mixed $otp, string $org, mixed $enabled, mixed $confirmation, mixed $reminder, mixed $cap): array
+    {
+        $flag = fn (mixed $value) => match ($value) { '1' => 'true', '0' => 'false', default => null };
+
+        return $this->call('admin_set_message_settings', [$session, is_string($otp) ? $otp : null, $org, $flag($enabled), $flag($confirmation),
+            $flag($reminder), is_string($cap) && preg_match('/^[0-9]{1,6}$/D', $cap) ? (int) $cap : null, (string) Str::uuid()]);
     }
 
     public function orgDevices(string $session, string $org): array

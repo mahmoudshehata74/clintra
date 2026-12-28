@@ -360,3 +360,63 @@ describe("the sync review summary", () => {
     );
   });
 });
+
+describe("recordMessageAttempt with a confirmation link", () => {
+  it("writes a synced link of the visit, hands WhatsApp the address, and keeps the placeholder in the stored body", async () => {
+    await seedDatabase(db);
+    await signInOwner();
+    const patient = await addPatient("+201001234567");
+    // A registered device: the demo makes no link.
+    await getDeviceBinding(db);
+    await db.device.toCollection().modify({ token: "1|test-token" });
+    // A visit still to come: the seed's days are fixed, so one of its booked visits is moved to tomorrow.
+    const tomorrow = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date(Date.now() + 86_400_000));
+    const booked = (await db.visits.toArray()).find((row) => row.status === "booked")!;
+    await db.visits.update(booked.id, { visit_date: tomorrow });
+    const visit = (await db.visits.get(booked.id))!;
+    const body = "ميعادك بكرة\nأكّد من هنا: {{confirm_link}}\nشكراً";
+
+    const { message, link } = await recordMessageAttempt(db, {
+      patientId: patient.id, visitId: visit.id, templateKey: "booking_confirmation", channel: MessageChannel.WhatsApp, body,
+      linkBase: "https://app.example.com",
+    });
+
+    expect(message.body).toBe(body);
+    const [row] = await db.visit_links.toArray();
+    expect(row).toMatchObject({ visit_id: visit.id, org_id: patient.org_id });
+    expect(row.token_hash).toMatch(/^[0-9a-f]{64}$/);
+    const sent = decodeURIComponent(link.split("text=")[1] ?? "");
+    const token = /\/r\/([A-Za-z0-9_-]{22})/.exec(sent)?.[1];
+    expect(token).toBeDefined();
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+    expect([...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("")).toBe(row.token_hash);
+    expect(sent).not.toContain("{{confirm_link}}");
+    // Never the token in what the device stores or queues.
+    expect(JSON.stringify(await db.sync_ops.toArray())).not.toContain(token);
+    expect((await writesFor("visit_links")).syncOps).toHaveLength(1);
+  });
+
+  it("drops the link line, writing no link, without an address, without a visit, or for a visit already passed", async () => {
+    await seedDatabase(db);
+    await signInOwner();
+    const patient = await addPatient("+201001234567");
+    const visits = await db.visits.toArray();
+    const booked = visits.find((row) => row.status === "booked")!;
+    const done = visits.find((row) => row.status === "completed")!;
+    const body = "ميعادك\nأكّد من هنا: {{confirm_link}}\nشكراً";
+    await getDeviceBinding(db);
+    await db.device.toCollection().modify({ token: "1|test-token" });
+    for (const input of [
+      { visitId: booked.id, linkBase: null },
+      { visitId: null, linkBase: "https://app.example.com" },
+      { visitId: done.id, linkBase: "https://app.example.com" },
+    ]) {
+      const { message, link } = await recordMessageAttempt(db, {
+        patientId: patient.id, templateKey: "booking_confirmation", channel: MessageChannel.WhatsApp, body, ...input,
+      });
+      expect(message.body).toBe("ميعادك\nشكراً");
+      expect(decodeURIComponent(link)).not.toContain("confirm_link");
+    }
+    expect(await db.visit_links.count()).toBe(0);
+  });
+});

@@ -80,7 +80,8 @@ test('the worker can execute the review job functions only and holds no table or
           AND has_schema_privilege('clintra_worker',n.oid,'USAGE')
           AND has_function_privilege('clintra_worker',p.oid,'EXECUTE') ORDER BY 1
     SQL);
-    expect(array_column($reachable, 'name'))->toBe(['public.review_claim', 'public.review_finish']);
+    expect(array_column($reachable, 'name'))->toBe(['public.messages_claim', 'public.messages_enqueue', 'public.messages_finish',
+        'public.review_claim', 'public.review_finish']);
 
     $tables = $this->asOwner()->select(<<<'SQL'
         SELECT n.nspname||'.'||c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -121,16 +122,41 @@ function featureRoleExpectations(string $role): array
         return [...$tables, ...$cols];
     };
     if ($role === 'clintra_jobs') {
-        return ['functions' => ['public.review_claim', 'public.review_finish'], 'executes' => [], 'privileges' => $sorted([
+        return ['functions' => ['public.auto_message_ledger', 'public.link_page', 'public.link_respond', 'public.messages_claim', 'public.messages_enqueue',
+            'public.messages_finish', 'public.messages_webhook', 'public.review_claim', 'public.review_finish'], 'executes' => [], 'privileges' => $sorted([
+            // The automatic messages' (000100): the queue, the claim's checks, the link it makes, the webhook's answers.
+            ...$columns('auto_messages', 'INSERT', ['booked_at', 'created_at', 'id', 'location_id', 'org_id', 'patient_id', 'status', 'template_key', 'updated_at', 'visit_at', 'visit_id']),
+            ...$columns('auto_messages', 'SELECT', ['booked_at', 'claimed_at', 'created_at', 'id', 'org_id', 'patient_id', 'provider_message_id', 'rev', 'sent_at', 'status', 'template_key', 'visit_at', 'visit_id']),
+            ...$columns('auto_messages', 'UPDATE', ['claimed_at', 'provider_message_id', 'reason', 'sent_at', 'status', 'updated_at']),
+            ...$columns('clinic_message_settings', 'SELECT', ['confirmation', 'enabled', 'monthly_cap', 'org_id', 'reminder']),
+            ...$columns('patients', 'SELECT', ['messages_opt_out', 'org_id', 'rev']),
+            'public.patients.messages_opt_out:UPDATE',
+            ...$columns('practitioners', 'SELECT', ['full_name', 'id']),
+            ...$columns('visit_links', 'INSERT', ['created_at', 'created_by', 'expires_at', 'id', 'org_id', 'token_hash', 'visit_id']),
+            'public.visit_links.rev:SELECT',
+            ...$columns('visit_responses', 'INSERT', ['source_message_id']),
+            'public.visit_responses.source_message_id:SELECT',
+            ...$columns('visits', 'SELECT', ['created_by', 'patient_id', 'practitioner_id']),
+            // The link page's (000099): what it shows and the answer it writes.
+            ...$columns('locations', 'SELECT', ['id', 'name', 'phone']),
+            ...$columns('organizations', 'SELECT', ['id', 'name']),
+            ...$columns('sync_ledger', 'INSERT', ['actor_membership_id', 'applied_at', 'client_created_at', 'device_id', 'entity', 'entity_id', 'op_id', 'org_id', 'rev']),
+            ...$columns('visit_links', 'SELECT', ['created_at', 'created_by', 'expires_at', 'id', 'org_id', 'token_hash', 'visit_id']),
+            ...$columns('visit_responses', 'INSERT', ['created_at', 'id', 'link_id', 'org_id', 'response', 'visit_id']),
+            ...$columns('visit_responses', 'SELECT', ['created_at', 'id', 'response', 'visit_id']),
+            ...$columns('visits', 'SELECT', ['created_at', 'id', 'location_id', 'org_id', 'scheduled_at', 'status', 'visit_date']),
             ...$columns('patients', 'SELECT', ['full_name', 'id', 'phone']),
             ...$columns('visit_reviews', 'SELECT', ['created_at', 'id', 'input', 'input_tokens', 'output_tokens', 'patient_id', 'prompt_version', 'provider', 'status']),
             ...$columns('visit_reviews', 'UPDATE', ['failure', 'finished_at', 'input', 'input_tokens', 'model', 'output_tokens', 'result', 'started_at', 'status']),
         ])];
     }
     if ($role === 'clintra_admin_features') {
-        return ['functions' => ['platform.admin_set_review_settings'],
+        return ['functions' => ['platform.admin_set_message_settings', 'platform.admin_set_review_settings'],
             'executes' => ['platform.admin_log_write', 'platform.admin_session_actor'], 'privileges' => $sorted([
                 ...$columns('admin_sessions', 'SELECT', ['id', 'ip', 'user_agent'], 'platform'),
+                ...$columns('clinic_message_settings', 'INSERT', ['confirmation', 'enabled', 'monthly_cap', 'org_id', 'reminder', 'updated_at']),
+                'public.clinic_message_settings.org_id:SELECT',
+                ...$columns('clinic_message_settings', 'UPDATE', ['confirmation', 'enabled', 'monthly_cap', 'reminder', 'updated_at']),
                 ...$columns('clinic_review_settings', 'INSERT', ['mode', 'monthly_cap', 'org_id', 'updated_at']),
                 ...$columns('clinic_review_settings', 'SELECT', ['mode', 'org_id']),
                 ...$columns('clinic_review_settings', 'UPDATE', ['mode', 'monthly_cap', 'updated_at']),
@@ -176,8 +202,12 @@ test('the function roles own, execute and hold only what a migration gave them',
     }
 });
 
-test('the review job functions are executed by the worker only, and the settings function by the panel only', function () {
+test('the review job functions are executed by the worker only, the link page functions by the app, and the settings function by the panel only', function () {
     foreach (['review_claim()' => 'clintra_worker', 'review_finish(uuid, jsonb)' => 'clintra_worker',
+        'link_page(text)' => 'clintra_app', 'link_respond(text, text)' => 'clintra_app',
+        'messages_enqueue(timestamptz)' => 'clintra_worker', 'messages_claim(timestamptz, text)' => 'clintra_worker',
+        'messages_finish(uuid, jsonb)' => 'clintra_worker', 'messages_webhook(jsonb)' => 'clintra_app',
+        'platform.admin_set_message_settings(uuid, text, uuid, boolean, boolean, boolean, integer, uuid)' => 'clintra_admin_app',
         'platform.admin_set_review_settings(uuid, text, uuid, text, integer, boolean, uuid)' => 'clintra_admin_app'] as $signature => $grantee) {
         $grantees = array_column($this->asOwner()->select(<<<'SQL'
             SELECT DISTINCT r.rolname FROM pg_roles r WHERE has_function_privilege(r.oid, ?::regprocedure, 'EXECUTE')

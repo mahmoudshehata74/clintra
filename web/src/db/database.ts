@@ -2,7 +2,10 @@ import Dexie, { type EntityTable } from "dexie";
 import { isSupportMode, supportDatabaseName } from "../auth/supportMode";
 import { numberMarkKey } from "./deviceRegistration";
 import type {
+  AutoMessage,
   AuditLog,
+  VisitLink,
+  VisitResponse,
   RemoteAuditLog,
   CarePlan,
   CarePlanItem,
@@ -81,6 +84,9 @@ export class ClintraDatabase extends Dexie {
   patient_clinical_profiles!: EntityTable<PatientClinicalProfile, "id">;
   attachments!: EntityTable<Attachment, "id">;
   attachment_blobs!: EntityTable<AttachmentBlob, "id">;
+  visit_links!: EntityTable<VisitLink, "id">;
+  visit_responses!: EntityTable<VisitResponse, "id">;
+  auto_messages!: EntityTable<AutoMessage, "id">;
   messages!: EntityTable<Message, "id">;
   message_templates!: EntityTable<MessageTemplate, "id">;
   follow_ups!: EntityTable<FollowUp, "id">;
@@ -725,6 +731,12 @@ export class ClintraDatabase extends Dexie {
     this.version(36).stores({
       attachments: "id, patient_id, visit_id",
       attachment_blobs: "id, attachment_id, state, used_at",
+    });
+    // P9: a message's confirmation links and the answers to them (docs/schema.md's v37 additions).
+    this.version(37).stores({
+      visit_links: "id, visit_id",
+      visit_responses: "id, visit_id",
+      auto_messages: "id, visit_id, patient_id",
     });
   }
 }
