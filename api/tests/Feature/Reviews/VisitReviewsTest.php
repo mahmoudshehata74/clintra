@@ -386,6 +386,22 @@ test('the worker expires a stale review itself when it claims', function () {
     expect(vrWork())->toBe(0)->and(vrStored($id)->status)->toBe('expired');
 });
 
+test('a cancelled or expired review is finished at the database\'s now, whatever the session\'s time zone', function () {
+    $age = fn (string $id) => (float) test()->fx()->selectOne(
+        'SELECT extract(epoch FROM now() - finished_at) AS age FROM visit_reviews WHERE id = ?', [$id])->age;
+    $clinic = vrClinic();
+    $cancelled = (string) Str::uuid();
+    vrRequest($clinic, $cancelled)->assertStatus(202);
+    $this->withToken($clinic['credential']['token'])->postJson("/api/reviews/{$cancelled}/cancel", ['by' => $clinic['doctorId']])->assertOk();
+    expect(abs($age($cancelled)))->toBeLessThan(60);
+
+    $expired = (string) Str::uuid();
+    vrRequest($clinic, $expired)->assertStatus(202);
+    $this->fx()->table('visit_reviews')->where('id', $expired)->update(['created_at' => now()->subMinutes(3)->toIso8601String()]);
+    vrShow($clinic, $expired)->assertJsonPath('review.status', 'expired');
+    expect(abs($age($expired)))->toBeLessThan(60);
+});
+
 test('a cancelled review is not written over by the worker\'s answer', function () {
     $clinic = vrClinic();
     $id = (string) Str::uuid();

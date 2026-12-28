@@ -149,7 +149,7 @@ class ReviewController extends Controller
             return $row;
         }
         DB::table('visit_reviews')->where('id', $row->id)->whereIn('status', ['queued', 'running'])
-            ->update(['status' => 'cancelled', 'input' => null, 'finished_at' => now()]);
+            ->update(['status' => 'cancelled', 'input' => null, 'finished_at' => now()->toIso8601String()]);
 
         return response()->json(['review' => $this->view(DB::table('visit_reviews')->where('id', $row->id)->first(), $visit)]);
     }
@@ -221,7 +221,7 @@ class ReviewController extends Controller
         if (in_array($review->status, ['queued', 'running'], true)
             && Carbon::parse($review->created_at)->lt(now()->subSeconds((int) config('reviews.expire_after_seconds')))) {
             DB::table('visit_reviews')->where('id', $review->id)->whereIn('status', ['queued', 'running'])
-                ->update(['status' => 'expired', 'input' => null, 'finished_at' => now()]);
+                ->update(['status' => 'expired', 'input' => null, 'finished_at' => now()->toIso8601String()]);
 
             return DB::table('visit_reviews')->where('id', $review->id)->first();
         }
