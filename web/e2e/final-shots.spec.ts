@@ -9,6 +9,8 @@ import { attachmentStrings as A, patientProfileStrings as PR } from "../src/scre
 import { weeklyStrings as W } from "../src/screens/reports/strings";
 import { visitWorkspaceStrings as V } from "../src/screens/visit/strings";
 import { reviewStrings as R } from "../src/visitReview/reviewModel";
+import { morningStrings as M } from "../src/screens/doctor/strings";
+import { addDaysToClinicDay, cairoInstant, todayInCairo } from "../src/domain/time";
 import { closeSheet, gotoRealDay, karimInRoom, openDoctorDay, openProfileFromSearch, openVisitSheet, OWNER_NAME, OWNER_PIN, S, sidebar, SIDEBAR, SLOTS_DR } from "./support";
 
 // The final screenshots of phases 2 and 4 (local/build/START.md, REPORT item 5): each new screen of the running demo
@@ -41,12 +43,19 @@ test("@screenshot s21 weekly report", async ({ page }, info) => {
   await gotoRealDay(page, OWNER);
   await sidebar(page).getByRole("button", { name: SIDEBAR.navReports, exact: true }).click();
   await expect(page.getByRole("button", { name: W.tabWeekly, exact: true })).toHaveAttribute("aria-pressed", "true");
+  // The report is its own chunk, and its rows come after the week's reads.
+  await expect(page.getByText(W.rowNoShow, { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await shoot(page, 21, info.project.name);
 });
 
 test("@screenshot s22 morning summary", async ({ page }, info) => {
+  // The card is a morning's (e2e/morning-summary.spec.ts): the next Monday at 08:00, so the demo's lines all show.
+  const today = todayInCairo();
+  const monday = addDaysToClinicDay(today, ((8 - new Date(`${today}T00:00:00Z`).getUTCDay()) % 7) || 7);
+  await page.clock.install({ time: new Date(cairoInstant(monday, "08:00")) });
   await gotoRealDay(page, OWNER);
   await openDoctorDay(page);
+  await expect(page.getByRole("region", { name: M.cardLabel, exact: true }).getByRole("listitem").first()).toBeVisible();
   await shoot(page, 22, info.project.name);
 });
 
@@ -68,6 +77,14 @@ test("@screenshot s23 visit with profile, pre-visit summary and review", async (
 test("@screenshot s24 prescription", async ({ page }, info) => {
   await karimInRoom(page);
   const sheet = await openVisitSheet(page);
+  for (const [name, instructions, chip] of [["Amlodipine 5mg", "قرص مرة يوميًا", "شهر"], ["Bisoprolol 2.5mg", "قرص الصبح", "مستمر"]]) {
+    await sheet.getByRole("button", { name: V.rxAdd, exact: true }).click();
+    await sheet.getByLabel(V.rxNameLabel, { exact: true }).fill(name);
+    await sheet.getByLabel(V.rxInstructionsLabel, { exact: true }).fill(instructions);
+    await sheet.getByRole("group", { name: V.rxDurationChipsLabel, exact: true }).getByRole("button", { name: chip, exact: true }).click();
+    await sheet.getByRole("button", { name: V.rxAddConfirm, exact: true }).click();
+    await expect(sheet.getByRole("region", { name: V.rxHeading, exact: true }).getByRole("listitem").filter({ hasText: name })).toBeVisible();
+  }
   await sheet.getByRole("region", { name: V.rxHeading, exact: true }).scrollIntoViewIfNeeded();
   await shoot(page, 24, info.project.name);
 });
