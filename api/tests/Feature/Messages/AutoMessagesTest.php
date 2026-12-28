@@ -29,7 +29,7 @@ function amClinic(string $created, string $at, array $settings = ['enabled' => t
     $orgId = $credential['orgId'];
     $test->cleanupFirst(function () use ($orgId) {
         $fx = test()->fx();
-        $fx->table('sync_ledger')->where('org_id', $orgId)->whereIn('entity', ['auto_messages', 'visit_responses', 'patients'])->delete();
+        $fx->table('sync_ledger')->where('org_id', $orgId)->whereIn('entity', ['auto_messages', 'visit_links', 'visit_responses', 'patients'])->delete();
         $fx->table('visit_responses')->where('org_id', $orgId)->delete();
         $fx->table('visit_links')->where('org_id', $orgId)->delete();
         $fx->table('auto_messages')->where('org_id', $orgId)->delete();
@@ -254,8 +254,12 @@ test('the WhatsApp Cloud provider sends the approved template with body paramete
     expect((new WhatsAppCloudProvider(app(Factory::class), 'v23.0', null, 'x', []))->available())->toBeFalse();
 
     foreach ([429 => 'rate_limited', 503 => 'server', 400 => 'http'] as $code => $reason) {
-        Http::fake(['*' => Http::response(['error' => ['message' => 'no']], $code)]);
-        expect($provider->send('+201005550143', 'appointment_reminder', [])->reason)->toBe($reason);
+        // A client of its own each time: a fake's first catch-all stub would answer every later request.
+        $http = new Factory;
+        $http->fake(['*' => $http->response(['error' => ['message' => 'no']], $code)]);
+        $failing = new WhatsAppCloudProvider($http, 'v23.0', '1234567890', 'token-not-real',
+            ['booking_confirmation' => 'clintra_confirm', 'appointment_reminder' => 'clintra_remind']);
+        expect($failing->send('+201005550143', 'appointment_reminder', [])->reason)->toBe($reason);
     }
 });
 

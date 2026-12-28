@@ -47,10 +47,13 @@ function vlLink(array $clinic, array $overrides = []): array
 
 function vlPush(array $clinic, array $row, string $action = 'create'): array
 {
-    return test()->withToken($clinic['credential']['token'])->postJson('/api/sync/push', ['ops' => [[
-        'op_id' => (string) Str::uuid(), 'entity' => 'visit_links', 'entity_id' => $row['id'], 'action' => $action,
-        'payload' => $action === 'delete' ? null : $row, 'created_at' => now()->toIso8601String(), 'base_rev' => $action === 'create' ? null : 1,
-    ]]])->assertOk()->json('results.0');
+    $op = ['op_id' => (string) Str::uuid(), 'entity' => 'visit_links', 'entity_id' => $row['id'], 'action' => $action,
+        'payload' => $action === 'delete' ? null : $row, 'created_at' => now()->toIso8601String()];
+    if ($action !== 'create') {
+        $op['base_rev'] = 1;
+    }
+
+    return test()->withToken($clinic['credential']['token'])->postJson('/api/sync/push', ['ops' => [$op]])->assertOk()->json('results.0');
 }
 
 /** A link pushed and accepted: its token. */
@@ -128,7 +131,7 @@ test('an unknown, malformed or expired link, and a visit passed, cancelled or mo
     $token = vlLinked($clinic);
     foreach (['unknown' => rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='), 'malformed' => 'abc'] as $case => $other) {
         $html = $this->get("/r/{$other}")->assertOk()->getContent();
-        expect($html)->toContain('اللينك ده خلص', $case)->not->toContain('عيادة د. أحمد المصري');
+        expect($html)->toContain('اللينك ده خلص')->not->toContain('عيادة د. أحمد المصري');
     }
     foreach ([['status' => 'cancelled', 'cancel_reason' => 'patient'], ['status' => 'rescheduled', 'cancel_reason' => null]] as $change) {
         $this->fx()->table('visits')->where('id', $clinic['visitId'])->update($change);

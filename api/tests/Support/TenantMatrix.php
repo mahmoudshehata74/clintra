@@ -291,7 +291,7 @@ final class TenantMatrix
             'attachment_files' => ['content' => 'matrix'],
             'clinic_review_settings' => ['mode' => 'off'],
             'clinic_message_settings' => ['enabled' => false],
-            'auto_messages' => ['id' => $id, 'template_key' => 'booking_confirmation', 'visit_at' => $now, 'status' => 'queued',
+            'auto_messages' => ['id' => $id, 'template_key' => 'booking_confirmation', 'visit_at' => $now, 'booked_at' => $now, 'status' => 'queued',
                 'created_at' => $now, 'updated_at' => $now],
             // Done, so it holds no input (the ended-review CHECK).
             'visit_reviews' => ['id' => $id, 'mode' => 'visible', 'status' => 'done', 'input_hash' => str_repeat('a', 64), 'provider' => 'fake',
