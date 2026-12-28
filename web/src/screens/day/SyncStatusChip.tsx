@@ -5,7 +5,7 @@ import { attemptSave } from "../../components/ui/attemptSave";
 import SaveFailedLine from "../../components/ui/SaveFailedLine";
 import { db, type ClintraDatabase } from "../../db/database";
 import { markVisitCompleted } from "../../db/visitAttendance";
-import { readsClinicalText } from "../../domain/clinicalAccess";
+import { CLINICAL_ENTITIES, readsClinicalText } from "../../domain/clinicalAccess";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { DISPLACED_BY_SERVER_REASON, SERVER_UNIQUE_CONFLICT_REASON, type DisplacedPayload } from "../../sync/pullCollisions";
 import { isRefusedGroupReview } from "../../sync/syncGroups";
@@ -172,7 +172,7 @@ export default function SyncStatusChip() {
                 <p className="text-sm">{describeSyncReview(review)}</p>
                 {lostBooking && <p className="rounded-control bg-field p-2 text-xs">{lostBooking}</p>}
 
-                {access.enforced && !clinical && (lostCorrection || ["visit_form_data", "visit_form_revisions", "prescriptions", "prescription_items"].includes(review.entity)) ? (
+                {access.enforced && !clinical && (lostCorrection || CLINICAL_ENTITIES.includes(review.entity)) ? (
                   <div className="flex shrink-0 gap-2">
                     <button type="button" onClick={() => void resolve(review.id, acknowledgeReview)} className="rounded-control border border-rule px-2 py-1 text-sm">
                       {dayScreenStrings.syncReviewAcknowledgeAction}

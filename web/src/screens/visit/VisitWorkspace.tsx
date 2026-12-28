@@ -5,6 +5,8 @@ import Ltr from "../../components/Ltr";
 import { saveFailedStrings } from "../../components/strings";
 import { attemptSave } from "../../components/ui/attemptSave";
 import RxDoseText from "./RxDoseText";
+import SlashDate from "../../components/SlashDate";
+import ToggleGroup from "../../components/ui/ToggleGroup";
 import Badge from "../../components/ui/Badge";
 import Button from "../../components/ui/Button";
 import { CardFooter } from "../../components/ui/Card";
@@ -29,6 +31,12 @@ import {
 import { canCorrectVisit } from "../../db/visitCorrections";
 import { readsClinicalText } from "../../domain/clinicalAccess";
 import { readVitals, type VisitVitals } from "../../domain/vitals";
+import { DURATION_CHIPS, durationChipOf } from "../../domain/rxDuration";
+import { formatSlashDayMonth } from "../../domain/slashDate";
+import { todayInCairo } from "../../domain/time";
+import { itemValuesOf, pickLastPrescription, repeatLastPrescription } from "../../db/prescriptions";
+import { saveTemplate } from "../../db/prescriptionTemplates";
+import PrescriptionTemplatesSheet from "./PrescriptionTemplatesSheet";
 import { VisitStatus } from "../../domain/visitStatus";
 import CarePlanEntry from "../carePlan/CarePlanEntry";
 import { dayScreenStrings } from "../day/strings";
@@ -44,6 +52,7 @@ import VisitVitalsFields from "./VisitVitalsFields";
 import {
   buildVisitHistory,
   computeRxAccess,
+  addedLine,
   countPhrase,
   priorCompletedVisits,
   RX_COUNT_FORMS,
@@ -372,6 +381,8 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
         {access.isShown && (
           <RxSection
             visitId={visit.id}
+            practitionerId={actingPractitionerId}
+            canSave={access.canEdit}
             items={data.items}
             canEdit={access.canEdit}
             readOnlyLine={access.readOnlyLine}
@@ -526,6 +537,10 @@ function VisitFields({ visitId, stored, pendingSaves }: VisitFieldsProps) {
 
 interface RxSectionProps {
   visitId: string;
+  /** The signed-in member's practitioner: their saved lists ("من المحفوظة"). */
+  practitionerId: string | null;
+  /** "احفظ دي": while the prescription can be edited (once printed, reprint is its only control). */
+  canSave: boolean;
   items: PrescriptionItem[];
   canEdit: boolean;
   readOnlyLine: string | null;
@@ -544,11 +559,44 @@ type RxEditor = { kind: "add" } | { kind: "edit"; itemId: string } | null;
  * print button opens the printed prescription (screen 16) for anyone who
  * sees the section; who may issue the first print is that sheet's to say.
  */
-function RxSection({ visitId, items, canEdit, readOnlyLine, print }: RxSectionProps) {
+function RxSection({ visitId, practitionerId, canSave, items, canEdit, readOnlyLine, print }: RxSectionProps) {
   const [editor, setEditor] = useState<RxEditor>(null);
   const [isPrintOpen, setIsPrintOpen] = useState(false);
+  const [isTemplatesOpen, setIsTemplatesOpen] = useState(false);
+  const [isSaveOpen, setIsSaveOpen] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  // What "كرّر آخر وصفة", "ضيفها" or "احفظ دي" just did, or why it did nothing.
+  const [actionLine, setActionLine] = useState<{ text: string; failed: boolean } | null>(null);
   const openEditor = canEdit ? editor : null;
+  // The day of the patient's last earlier prescription with a drug: "كرّر آخر وصفة · 24 / 8".
+  const lastDay = useLiveQuery(async () => {
+    const visit = await db.visits.get(visitId);
+    if (!visit) {
+      return null;
+    }
+    const candidates = (await db.prescriptions.where("patient_id").equals(visit.patient_id).toArray()).filter(
+      (candidate) => candidate.visit_id !== visitId,
+    );
+    if (candidates.length === 0) {
+      return null;
+    }
+    const [candidateItems, candidateVisits] = await Promise.all([
+      db.prescription_items.where("prescription_id").anyOf(candidates.map((candidate) => candidate.id)).toArray(),
+      db.visits.bulkGet(candidates.map((candidate) => candidate.visit_id)),
+    ]);
+    const last = pickLastPrescription(candidates, candidateVisits, candidateItems);
+    return last ? (last.visitDate ?? todayInCairo(new Date(last.prescription.created_at))) : null;
+  }, [visitId]);
+
+  async function repeatLast() {
+    setActionLine(null);
+    try {
+      const result = await repeatLastPrescription(db, visitId);
+      setActionLine({ text: addedLine(result.items.length, result.skipped), failed: false });
+    } catch (error) {
+      setActionLine({ text: rxErrorMessage(error).message, failed: true });
+    }
+  }
 
   async function remove(itemId: string) {
     setRemoveError(null);
@@ -569,6 +617,46 @@ function RxSection({ visitId, items, canEdit, readOnlyLine, print }: RxSectionPr
           </Badge>
         )}
       </div>
+
+      {(canEdit || (canSave && items.length > 0)) && (
+        // The design's `.chips` row above the drugs.
+        <div className="mb-2.5 flex flex-wrap gap-1.5" data-support-write>
+          {canEdit && lastDay && (
+            <Button variant="secondary" size="sm" className="min-h-11" onClick={() => void repeatLast()}>
+              {`${T.rxRepeatLast} · `}
+              <SlashDate>{formatSlashDayMonth(lastDay)}</SlashDate>
+            </Button>
+          )}
+          {canEdit && practitionerId !== null && (
+            <Button variant="plain" size="sm" className="min-h-11" onClick={() => setIsTemplatesOpen(true)}>
+              {T.rxFromSaved}
+            </Button>
+          )}
+          {canSave && items.length > 0 && (
+            <Button variant="plain" size="sm" className="min-h-11" aria-expanded={isSaveOpen} onClick={() => setIsSaveOpen((open) => !open)}>
+              {T.rxSaveThis}
+            </Button>
+          )}
+        </div>
+      )}
+      {canSave && isSaveOpen && (
+        <SaveTemplateForm
+          items={items}
+          onDone={(line) => {
+            setIsSaveOpen(false);
+            setActionLine({ text: line, failed: false });
+          }}
+          onCancel={() => setIsSaveOpen(false)}
+        />
+      )}
+      <p role="status" className="empty:hidden mb-2 text-[12.5px] font-semibold text-eligible">
+        {actionLine && !actionLine.failed ? actionLine.text : null}
+      </p>
+      {actionLine?.failed && (
+        <p role="alert" className="mb-2 text-[12.5px] text-danger">
+          {actionLine.text}
+        </p>
+      )}
 
       {items.length > 0 && (
         <ul aria-label={T.rxHeading} className="flex flex-col gap-1.5">
@@ -630,7 +718,48 @@ function RxSection({ visitId, items, canEdit, readOnlyLine, print }: RxSectionPr
       {print && isPrintOpen && (
         <PrescriptionPrintSheet prescriptionId={print.prescriptionId} onDismiss={() => setIsPrintOpen(false)} />
       )}
+      {isTemplatesOpen && practitionerId !== null && (
+        <PrescriptionTemplatesSheet
+          visitId={visitId}
+          practitionerId={practitionerId}
+          onDismiss={() => setIsTemplatesOpen(false)}
+          onAdded={(line) => setActionLine({ text: line, failed: false })}
+        />
+      )}
     </section>
+  );
+}
+
+/** "احفظ دي": names the prescription's current drugs as a saved list of the doctor's. */
+function SaveTemplateForm({ items, onDone, onCancel }: { items: PrescriptionItem[]; onDone: (line: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    try {
+      await saveTemplate(db, name, items.map((item) => itemValuesOf(item)));
+      onDone(T.rxSaved);
+    } catch (caught) {
+      setError(rxErrorMessage(caught).message);
+    }
+  }
+
+  return (
+    <form data-support-write noValidate onSubmit={(event) => void save(event)} className="mb-2.5 flex flex-col gap-2 rounded-control border border-copper-line bg-card p-3">
+      <Field label={T.rxSaveNameLabel} id="rx-save-template-name" error={error ?? undefined}>
+        <TextInput value={name} placeholder={T.rxSaveNamePlaceholder} onChange={(event) => setName(event.target.value)} />
+      </Field>
+      <div className="flex gap-2">
+        <Button type="submit" variant="primary" size="sm" className="min-h-11 flex-1">
+          {T.rxSaveConfirm}
+        </Button>
+        <Button variant="secondary" size="sm" className="min-h-11" onClick={onCancel}>
+          {T.rxCancel}
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -760,6 +889,14 @@ function RxItemForm({ initial, confirmLabel, onSubmit, onDone }: RxItemFormProps
           onChange={(event) => set("instructions", event.target.value)}
         />
       </Field>
+      {/* The design's duration chips: each fills the text below (and so its number of days). */}
+      <ToggleGroup
+        variant="chip"
+        label={T.rxDurationChipsLabel}
+        value={durationChipOf(draft.duration) ?? ""}
+        onChange={(label) => set("duration", label)}
+        options={DURATION_CHIPS.map((chip) => ({ value: chip.label, label: chip.label }))}
+      />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={T.rxDurationLabel} id={`${idPrefix}-duration`}>
           <TextInput

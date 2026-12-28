@@ -38,9 +38,13 @@ test('every synced table grants clintra_app UPDATE on exactly the columns device
     $migration = require database_path('migrations/2026_09_12_000088_narrow_synced_table_updates.php');
     $writable = (new ReflectionClassConstant($migration, 'WRITABLE'))->getValue();
     // Tables created after 000088 are created with their writable columns (each migration's WRITABLE).
-    foreach (['follow_ups' => '2026_09_12_000091_create_follow_ups_table.php'] as $table => $file) {
+    foreach (['follow_ups' => '2026_09_12_000091_create_follow_ups_table.php',
+        'prescription_templates' => '2026_09_12_000092_add_prescription_durations_and_templates.php'] as $table => $file) {
         $writable[$table] = (new ReflectionClassConstant(require database_path('migrations/'.$file), 'WRITABLE'))->getValue();
     }
+    // Columns added to a table after 000088 join its grant (each migration's own list).
+    $writable['prescription_items'] = [...$writable['prescription_items'], ...(new ReflectionClassConstant(
+        require database_path('migrations/2026_09_12_000092_add_prescription_durations_and_templates.php'), 'ITEM_WRITABLE'))->getValue()];
     foreach ($writable as $table => $columns) {
         $granted = collect($this->asOwner()->select(
             "SELECT column_name FROM information_schema.column_privileges
@@ -57,7 +61,8 @@ test('every synced table grants clintra_app UPDATE on exactly the columns device
     // Who recorded a row and when, and the rows a prescription, invoice or payment belongs to, stay fixed.
     foreach (['prescriptions' => ['created_by', 'created_at', 'patient_id', 'visit_id'], 'invoices' => ['patient_id', 'visit_id'],
         'invoice_items' => ['invoice_id'], 'patients' => ['created_at', 'org_id'], 'visits' => ['visit_date', 'practitioner_id', 'location_id'],
-        'follow_ups' => ['visit_id', 'patient_id', 'practitioner_id', 'location_id', 'created_by', 'created_at']] as $table => $fixed) {
+        'follow_ups' => ['visit_id', 'patient_id', 'practitioner_id', 'location_id', 'created_by', 'created_at'],
+        'prescription_templates' => ['org_id', 'practitioner_id', 'created_by', 'created_at']] as $table => $fixed) {
         expect(array_intersect($fixed, $writable[$table]))->toBe([], $table);
     }
 });

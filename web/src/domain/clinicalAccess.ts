@@ -1,5 +1,19 @@
 import { Role } from "./role";
 
+/**
+ * The tables whose rows are clinical as a whole: a support session never
+ * receives them, and a member who does not read clinical text is shown none
+ * of their content (the sync review offers only "تمام"). The server's own
+ * list is SupportAccess::CLINICAL_ENTITIES; a test holds the two equal.
+ */
+export const CLINICAL_ENTITIES: readonly string[] = [
+  "visit_form_data",
+  "visit_form_revisions",
+  "prescriptions",
+  "prescription_items",
+  "prescription_templates",
+];
+
 /** The part of a membership that decides whether it reads a patient's clinical text. */
 export interface ClinicalReader {
   role: Role;

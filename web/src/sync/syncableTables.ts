@@ -24,6 +24,7 @@ export const SYNCABLE_TABLES = [
   "practitioner_locations",
   "practitioners",
   "prescription_items",
+  "prescription_templates",
   "prescriptions",
   "schedule_exceptions",
   "schedules",

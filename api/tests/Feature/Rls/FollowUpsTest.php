@@ -403,7 +403,8 @@ test('the bootstrap sends the window\'s follow-ups and the recently due open one
     expect($sent)->toContain($inWindow['id'], $openOldId);
     expect($sent)->not->toContain($closedOldId)->not->toContain($tooOldId)->not->toContain($foreignRow['id']);
     bootstrapPull($credential['token'], '12:')->assertOk();
-    bootstrapPull($credential['token'], '13:')->assertStatus(422);
+    // Stage 13 (saved prescription lists) came after it; the cursor past the last stage is refused.
+    bootstrapPull($credential['token'], '14:')->assertStatus(422);
 });
 
 test('in an enforced clinic another doctor, an owner with no practitioner, and the front desk reopening are refused', function () {

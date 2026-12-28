@@ -71,6 +71,7 @@ function forgetActorRows(string $orgId): void
     $fx->table('payments')->whereIn('invoice_id', $invoiceIds)->delete();
     $fx->table('invoices')->whereIn('id', $invoiceIds)->delete();
     $fx->table('prescriptions')->where('org_id', $orgId)->delete();
+    $fx->table('prescription_templates')->where('org_id', $orgId)->delete();
     $fx->table('messages')->where('org_id', $orgId)->delete();
     $fx->table('message_templates')->where('org_id', $orgId)->delete();
     $fx->table('cash_close')->whereIn('location_id', $locationIds)->delete();
@@ -143,6 +144,11 @@ function actorCreateOps(string $table, array $fixture, ?string $claim): array
 
     if ($table === 'message_templates') {
         return [withClaim(templateOp(templateRow($credential)), $column, $claim)];
+    }
+
+    if ($table === 'prescription_templates') {
+        // A saved prescription list (PrescriptionTemplatesTest.php's rxListRow): the practitioner's own.
+        return [withClaim(rxListOp(rxListRow(['credential' => $credential, 'practitionerId' => $fixture['practitionerId']])), $column, $claim)];
     }
 
     $id = (string) Str::uuid();

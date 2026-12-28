@@ -25,6 +25,7 @@ trait RlsFixtures
         'audit_log',
         'sync_ledger',
         'follow_ups',
+        'prescription_templates',
         'visits',
         'day_state',
         'membership_locations',
