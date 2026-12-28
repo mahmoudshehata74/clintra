@@ -232,9 +232,19 @@ SCHEDULER_CONFIGURED=true
 ISOLATION_PROBE_ENABLED=false
 REVIEW_ENABLED=false
 REVIEW_PROVIDER=anthropic
-REVIEW_MODEL="
+REVIEW_MODEL=
+MESSAGES_ENABLED=false
+MESSAGES_PROVIDER=whatsapp_cloud
+MESSAGES_LINK_BASE=https://$APP_HOST
+WHATSAPP_GRAPH_VERSION=
+WHATSAPP_PHONE_NUMBER_ID=
+WHATSAPP_TEMPLATE_CONFIRMATION=
+WHATSAPP_TEMPLATE_REMINDER="
+# The webhook (P9) reads Meta's app secret and verify token in the API pool; the owner adds them (deploy/README.md).
 write_env_once "$SECRETS/api-http.env" clintra-api "$api_common
-LOG_PATH=$BASE/shared/api/storage/logs/http.log"
+LOG_PATH=$BASE/shared/api/storage/logs/http.log
+WHATSAPP_APP_SECRET=
+WHATSAPP_VERIFY_TOKEN="
 write_env_once "$SECRETS/api-cli.env" clintra "$api_common
 LOG_PATH=$BASE/shared/api/storage/logs/cli.log
 DB_OWNER_USERNAME=clintra_owner
@@ -244,7 +254,8 @@ DB_OWNER_PASSWORD=$OWNER_PASSWORD"
 write_env_once "$SECRETS/api-worker.env" clintra "$(grep -v '^DB_PASSWORD=' <<<"$api_common")
 LOG_PATH=$BASE/shared/api/storage/logs/worker.log
 DB_WORKER_PASSWORD=$WORKER_PASSWORD
-REVIEW_PROVIDER_KEY="
+REVIEW_PROVIDER_KEY=
+WHATSAPP_TOKEN="
 admin_common="APP_ENV=production
 APP_DEBUG=false
 APP_KEY=$ADMIN_KEY
@@ -482,7 +493,7 @@ if [[ $drill == 0 ]]; then
     done
 fi
 # Started by the first deploy, once a release is there to run.
-systemctl enable clintra-worker@reviews.service
+systemctl enable clintra-worker@reviews.service clintra-worker@messages.service
 printf '%s\n' "$config_hash" >/etc/clintra/.bootstrapped
 chmod 600 /etc/clintra/.bootstrapped
 if [[ $drill == 1 ]]; then

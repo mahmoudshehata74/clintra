@@ -2301,3 +2301,15 @@ come from `platform.admin_org_review_usage`, owned by clintra_admin_stats,
 which reads counts and tokens, never content.
 `tests/Feature/Reviews/VisitReviewsTest.php` and
 `tests/Feature/Rls/FeatureRolesTest.php` cover each rule.
+
+## Confirmation links and automatic messages
+
+`visit_links`, `visit_responses`, `clinic_message_settings` and `auto_messages` are FORCE RLS on
+`org_id = current_org()` (2026_09_12_000099, 000100). clintra_app inserts links and never changes one; it only reads
+answers, settings and automatic messages. The public link page runs as clintra_app with no clinic: it reaches a link
+only through `link_page()` / `link_respond()`, and the webhook only through `messages_webhook()`, all owned by
+clintra_jobs (BYPASSRLS), which hold exactly the columns those bodies use (FeatureRolesTest). The worker, as
+clintra_worker, can only execute `messages_enqueue()`, `messages_claim()` and `messages_finish()`. Every server write
+of a pulled row has a null-device ledger row. The panel's switch is `platform.admin_set_message_settings`
+(clintra_admin_features, step-up, admin log `org.message_settings`); its figures `platform.admin_org_message_usage`
+(clintra_admin_stats). `tests/Feature/Links` and `tests/Feature/Messages` cover each rule.

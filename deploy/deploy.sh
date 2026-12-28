@@ -144,7 +144,7 @@ mv -Tf "$BASE/.current-next" "$BASE/current"
 switched=1
 if [[ -n $old ]]; then ln -sfn "$old" "$BASE/previous"; fi
 sudo systemctl reload php8.3-fpm
-sudo systemctl restart clintra-worker@reviews.service
+sudo systemctl restart clintra-worker@reviews.service clintra-worker@messages.service
 api_cli "$release" clintra:preflight
 # After the switch, when the live release sends the key with every call: seeds written before N-8 are in clear.
 admin_cli "$release" panel:encrypt-totp-seeds

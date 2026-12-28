@@ -1722,3 +1722,27 @@ synced, read over HTTP (`ReviewController`); Dexie's schema is unchanged.
 `patient_clinical_profiles` gains `review_consent` (`yes`, `no` or null),
 `review_consent_by` and `review_consent_at`, set together, synced and audited
 with the rest of the row; the device's stored rows gain the optional columns.
+
+## v37 additions
+
+### Confirmation links and automatic messages (phases 2 and 4, P9)
+
+SPEC, P9; screens 31 and 32.
+
+- `visit_links` (synced, `2026_09_12_000099`): `id`, `org_id`, `visit_id`, `token_hash` (lower-case sha256 hex of a
+  128-bit base64url token, unique), `expires_at` (the end of the visit's day in Cairo), `created_by`, `created_at`,
+  `rev`. Made once by the device that opens the message (or by the messages worker); never changed. The token is only
+  in the text handed to WhatsApp.
+- `visit_responses` (pull-only): `id`, `org_id`, `visit_id`, `link_id` (null for a WhatsApp button reply),
+  `response` (`coming` | `postpone`), `created_at`, `source_message_id` (a reply's own WhatsApp id, unique), `rev`. The
+  latest one wins. Written only by `link_respond()` and `messages_webhook()`.
+- `patients.messages_opt_out` (boolean, default false, synced): no automatic messages.
+- `clinic_message_settings` (server only, `2026_09_12_000100`): `org_id`, `enabled`, `confirmation`, `reminder`,
+  `monthly_cap` (default 300), `updated_at`; written from the panel.
+- `auto_messages` (pull-only): `id`, `org_id`, `location_id`, `visit_id`, `patient_id`, `template_key`
+  (`booking_confirmation` | `appointment_reminder`), `visit_at`, `status` (`queued` | `sent` | `delivered` | `read` |
+  `failed` | `skipped`), `reason`, `provider_message_id`, `claimed_at`, `sent_at`, `created_at`, `updated_at`, `rev`;
+  unique (`visit_id`, `template_key`, `visit_at`). No body and no phone.
+
+Dexie v37 adds the stores `visit_links` (`id, visit_id`), `visit_responses` (`id, visit_id`) and `auto_messages`
+(`id, visit_id, patient_id`).
