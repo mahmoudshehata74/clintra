@@ -11,7 +11,13 @@ export type AttachmentPart = "file" | "thumb";
  * refused for good with the server's reason (kept for the sync review),
  * or not reached (try again later; nothing is dropped).
  */
-export type UploadResult = { kind: "stored" } | { kind: "refused"; reason: string } | { kind: "later" };
+export type UploadResult =
+  | { kind: "stored" }
+  | { kind: "refused"; reason: string }
+  /** The server was not reached: nothing else will go either, so the run stops. */
+  | { kind: "later" }
+  /** The server answered but not for this file now (not found for whoever is signed in, a rate limit): the next ones still go. */
+  | { kind: "skipped" };
 
 export type DownloadResult = { kind: "found"; blob: Blob } | { kind: "denied" } | { kind: "missing" } | { kind: "later" };
 
@@ -62,7 +68,10 @@ export class HttpAttachmentTransport implements AttachmentTransport {
     }
     // The refusal's code only: the message is shown from the device's own words.
     const error = await response.json().then((json: { error?: unknown }) => (typeof json.error === "string" ? json.error : ""), () => "");
-    return FINAL_REFUSALS.has(error) ? { kind: "refused", reason: error } : { kind: "later" };
+    if (FINAL_REFUSALS.has(error)) {
+      return { kind: "refused", reason: error };
+    }
+    return response.status >= 500 ? { kind: "later" } : { kind: "skipped" };
   }
 
   async download(attachmentId: string, part: AttachmentPart): Promise<DownloadResult> {

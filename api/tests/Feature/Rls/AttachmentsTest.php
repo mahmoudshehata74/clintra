@@ -198,12 +198,13 @@ test('another clinic, another member and a support session cannot reach the byte
     $this->withToken($other['token'])->get("/api/attachments/{$row['id']}/file")->assertNotFound();
     putAttachment($other['token'], $row['id'], 'file', $bytes)->assertNotFound();
 
-    // A second member of the same clinic who did not upload it may neither put bytes nor, without clinical access, read them.
+    // A second member's device of the same clinic, unenforced: it may send the bytes of a row of its clinic (the
+    // PIN-signed person wrote it), but without clinical access it reads none.
     $assistantId = $this->makeMembership($this->makeUser('assistant'), $fixture['orgId'], ['role' => 'assistant']);
     $deviceId = $this->makeDevice($fixture['orgId'], $fixture['credential']['locationId'], $assistantId);
     $assistantToken = (new Device(['id' => $deviceId]))->createToken('assistant-device', ['membership:'.$assistantId])->plainTextToken;
     $this->withToken($assistantToken)->get("/api/attachments/{$row['id']}/file")->assertForbidden();
-    putAttachment($assistantToken, $row['id'], 'thumb', attachmentBytes('jpeg', 500))->assertNotFound();
+    putAttachment($assistantToken, $row['id'], 'thumb', attachmentBytes('jpeg', 500))->assertOk();
 
     $this->fx()->table('device')->where('id', $deviceId)->update(['kind' => 'support', 'include_clinical' => true]);
     $this->withToken($assistantToken)->get("/api/attachments/{$row['id']}/file")->assertForbidden();
@@ -274,4 +275,45 @@ test('a new device\'s bootstrap brings the metadata of the window\'s patients\' 
     expect($rows->first()['payload'])->not->toHaveKey('content');
     bootstrapPull($token, '17:')->assertOk();
     bootstrapPull($token, '18:')->assertStatus(422);
+});
+
+/** A raw-body request in an enforced clinic, with the device's and the person's proofs over the bytes. */
+function enforcedRaw(array $org, array $credential, string $method, string $uri, string $bytes)
+{
+    test()->flushHeaders();
+    $headers = ['X-Clintra-Device-Proof' => IdentityHarness::deviceProof($org['deviceKey'], $method, $uri, $bytes),
+        'X-Clintra-Person-Proof' => IdentityHarness::personProof($credential, $method, $uri, $bytes)];
+
+    return test()->withToken($org['token'])->withHeaders($headers)->call($method, $uri, [], [], [],
+        ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json'], $bytes);
+}
+
+test('in an enforced clinic only who added it sends its bytes, and only an owner or a holder of clinical.view reads them', function () {
+    $org = IdentityHarness::org(enforced: true);
+    $patient = $this->makePatient($org['orgId'], 'سلمى حسن');
+    $fixture = ['credential' => ['locationId' => $org['locationId'], 'membershipId' => $org['ownerId']], 'orgId' => $org['orgId'], 'patientId' => $patient];
+    $this->cleanupFirst(function () use ($org) {
+        test()->fx()->table('attachment_files')->where('org_id', $org['orgId'])->delete();
+        test()->fx()->table('audit_log')->where('org_id', $org['orgId'])->where('entity', 'attachments')->delete();
+        test()->fx()->table('sync_ledger')->where('org_id', $org['orgId'])->where('entity', 'attachments')->delete();
+        test()->fx()->table('attachments')->where('org_id', $org['orgId'])->delete();
+    });
+    $deskId = IdentityHarness::member($org, 'assistant', []);
+    $desk = IdentityHarness::credential($org, $deskId);
+    $other = IdentityHarness::credential($org, IdentityHarness::member($org, 'assistant', []));
+    $doctor = IdentityHarness::credential($org, IdentityHarness::member($org, 'practitioner', []));
+    $reader = IdentityHarness::credential($org, IdentityHarness::member($org, 'assistant', ['clinical.view']));
+    $bytes = attachmentBytes();
+    $row = attachmentRow($fixture, $bytes, ['created_by' => $deskId]);
+    $op = ['op_id' => (string) Str::uuid(), 'entity' => 'attachments', 'entity_id' => $row['id'], 'action' => 'create',
+        'payload' => $row, 'created_at' => now()->toIso8601String()];
+    IdentityHarness::send($org, 'POST', '/api/sync/push', ['ops' => [IdentityHarness::signOp($org, $op, $desk)]])
+        ->assertJsonPath('results.0.status', 'accepted');
+
+    enforcedRaw($org, $other, 'PUT', "/api/attachments/{$row['id']}/file", $bytes)->assertNotFound();
+    enforcedRaw($org, $desk, 'PUT', "/api/attachments/{$row['id']}/file", $bytes)->assertCreated();
+    // The uploader reads their own; a doctor without clinical.view does not (the device's rule); a holder of it does.
+    expect(enforcedRaw($org, $desk, 'GET', "/api/attachments/{$row['id']}/file", '')->getContent())->toBe($bytes);
+    enforcedRaw($org, $doctor, 'GET', "/api/attachments/{$row['id']}/file", '')->assertForbidden();
+    expect(enforcedRaw($org, $reader, 'GET', "/api/attachments/{$row['id']}/file", '')->getContent())->toBe($bytes);
 });

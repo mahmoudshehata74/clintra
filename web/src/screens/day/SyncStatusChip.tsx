@@ -109,7 +109,8 @@ export default function SyncStatusChip() {
   }, []);
   const [openVisitId, setOpenVisitId] = useState<string | null>(null);
   const access = useIdentityAccess();
-  const clinical = access.allows("clinical.view", readsClinicalText(useGuardedActingMembership()));
+  const actingMembership = useGuardedActingMembership();
+  const clinical = access.allows("clinical.view", readsClinicalText(actingMembership));
   const { advance, isCoolingDown, advanceError } = useVisitAdvance();
 
   const reviewRows =
@@ -207,7 +208,12 @@ export default function SyncStatusChip() {
                     </div>
                   </>
                 ) : isUploadReview(review) ? (
-                  <RefusedUploadActions blobId={review.op_id.slice(UPLOAD_REVIEW_PREFIX.length)} onDone={() => void resolve(review.id, acknowledgeReview)} />
+                  <RefusedUploadActions
+                    blobId={review.op_id.slice(UPLOAD_REVIEW_PREFIX.length)}
+                    // The content is clinical: who reads clinical text, or who added it, opens it; others close the line only.
+                    canOpen={clinical || (review.payload as { created_by?: string } | null)?.created_by === actingMembership?.id}
+                    onDone={() => void resolve(review.id, acknowledgeReview)}
+                  />
                 ) : isRefusedGroupReview(review) ? (
                   <div className="flex shrink-0 gap-2">
                     <button
@@ -369,7 +375,7 @@ import { useIdentityAccess } from "../../auth/permissions";
  * (sync/attachmentUploader.ts keeps it, refused, never dropped) — "افتح الملف"
  * saves a copy, "تمام" closes the line and keeps the file.
  */
-function RefusedUploadActions({ blobId, onDone }: { blobId: string; onDone: () => void }) {
+function RefusedUploadActions({ blobId, canOpen, onDone }: { blobId: string; canOpen: boolean; onDone: () => void }) {
   const blob = useLiveQuery(() => db.attachment_blobs.get(blobId), [blobId]);
 
   function save() {
@@ -384,7 +390,7 @@ function RefusedUploadActions({ blobId, onDone }: { blobId: string; onDone: () =
 
   return (
     <div className="flex shrink-0 gap-2">
-      {blob && (
+      {blob && canOpen && (
         <button type="button" onClick={save} className="rounded-control border border-rule px-2 py-1 text-sm">
           {dayScreenStrings.syncReviewOpenFile}
         </button>

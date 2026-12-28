@@ -127,7 +127,7 @@ describe("uploadWaitingAttachments", () => {
     expect(review).toMatchObject({ entity: "attachments", entity_id: row.id, reason: "quota_exceeded", needs_review: true });
   });
 
-  it("does not send a file whose row the server refused", async () => {
+  it("does not send a file whose row the server refused, and keeps it refused and openable in the sync review", async () => {
     const row = await add();
     const [op] = await db.sync_ops.toArray();
     await db.sync_review.add({
@@ -137,7 +137,29 @@ describe("uploadWaitingAttachments", () => {
     const transport = scripted([]);
     await uploadWaitingAttachments(db, transport);
     expect(transport.sent).toEqual([]);
-    expect(await db.attachment_blobs.where("state").equals("waiting").count()).toBe(2);
+    expect((await db.attachment_blobs.toArray()).map((blob) => [blob.state, blob.refusal])).toEqual([
+      ["refused", "attachment_row_refused"],
+      ["refused", "attachment_row_refused"],
+    ]);
+    expect((await db.sync_review.toArray()).filter((review) => review.op_id.startsWith("upload:"))).toHaveLength(2);
+    // Never retried: the next run sends nothing and adds nothing.
+    await uploadWaitingAttachments(db, transport);
+    expect(await db.sync_review.count()).toBe(3);
+  });
+
+  it("goes on to the next file when the server will not take one now, and stops when it cannot be reached", async () => {
+    const first = await add("أولى");
+    const second = await add("تانية");
+    await db.sync_ops.toCollection().modify({ synced_at: NOW.toISOString() });
+    const transport = scripted([{ kind: "skipped" }]);
+    await uploadWaitingAttachments(db, transport);
+    // The skipped file stays waiting; the other one (and its thumbnail) went.
+    const states = new Map((await db.attachment_blobs.toArray()).map((blob) => [blob.id, blob.state]));
+    const skipped = transport.sent[0].split(":")[0];
+    const other = skipped === first.id ? second.id : first.id;
+    expect(states.get(`${skipped}:file`)).toBe("waiting");
+    expect(states.get(`${other}:file`)).toBe("uploaded");
+    expect(states.get(`${other}:thumb`)).toBe("uploaded");
   });
 });
 

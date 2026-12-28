@@ -22,6 +22,12 @@ type Readiness = "ready" | "pending" | "refused";
  * since the server takes bytes only for a row it holds.
  */
 async function metadataReadiness(db: ClintraDatabase, attachmentId: string): Promise<Readiness> {
+  // A refused create, whether its op is still queued or was since dropped from the review ("خليها كده" / "شيلها").
+  const reviews = await db.sync_review.filter((review) => review.entity === "attachments" && review.entity_id === attachmentId
+    && review.action === AuditAction.Create && !isUploadReview(review)).count();
+  if (reviews > 0 || !(await db.attachments.get(attachmentId))) {
+    return "refused";
+  }
   const ops = await db.sync_ops.filter((op) => op.entity === "attachments" && op.entity_id === attachmentId && op.action === AuditAction.Create).toArray();
   const create = ops[0];
   if (!create) {
@@ -51,6 +57,11 @@ export async function uploadWaitingAttachments(db: ClintraDatabase, transport: A
   let uploaded = 0;
   for (const blob of waiting) {
     const readiness = await metadataReadiness(db, blob.attachment_id);
+    if (readiness === "refused") {
+      // The server will never hold this row: the file stays, refused and openable from the sync review.
+      await refuse(db, blob, "attachment_row_refused", now().toISOString());
+      continue;
+    }
     if (readiness !== "ready") {
       continue;
     }
@@ -63,32 +74,40 @@ export async function uploadWaitingAttachments(db: ClintraDatabase, transport: A
     if (result.kind === "later") {
       break;
     }
+    if (result.kind === "skipped") {
+      continue;
+    }
     const at = now().toISOString();
     if (result.kind === "stored") {
       await db.attachment_blobs.update(blob.id, { state: "uploaded", used_at: at });
       uploaded++;
       continue;
     }
-    await db.transaction("rw", db.attachment_blobs, db.sync_review, db.attachments, async () => {
-      await db.attachment_blobs.update(blob.id, { state: "refused", refusal: result.reason });
-      const attachment = await db.attachments.get(blob.attachment_id);
-      await db.sync_review.add({
-        id: id(),
-        // Not an op: the upload of a row the server already holds.
-        op_id: `${UPLOAD_REVIEW_PREFIX}${blob.id}`,
-        entity: "attachments",
-        entity_id: blob.attachment_id,
-        reason: result.reason,
-        payload: { title: attachment?.title ?? null, part: blob.part },
-        needs_review: true,
-        created_at: at,
-        action: AuditAction.Create,
-        base_rev: null,
-      });
-    });
+    await refuse(db, blob, result.reason, at);
   }
   await trimUploadedCache(db);
   return uploaded;
+}
+
+/** Marks a file refused for good (never dropped, never retried) and puts it in the sync review, openable. */
+async function refuse(db: ClintraDatabase, blob: AttachmentBlob, reason: string, at: string): Promise<void> {
+  await db.transaction("rw", db.attachment_blobs, db.sync_review, db.attachments, async () => {
+    await db.attachment_blobs.update(blob.id, { state: "refused", refusal: reason });
+    const attachment = await db.attachments.get(blob.attachment_id);
+    await db.sync_review.add({
+      id: id(),
+      // Not an op: the upload of a file, named by its blob.
+      op_id: `${UPLOAD_REVIEW_PREFIX}${blob.id}`,
+      entity: "attachments",
+      entity_id: blob.attachment_id,
+      reason,
+      payload: { title: attachment?.title ?? null, part: blob.part, created_by: attachment?.created_by ?? null },
+      needs_review: true,
+      created_at: at,
+      action: AuditAction.Create,
+      base_rev: null,
+    });
+  });
 }
 
 /** Drops uploaded copies, least recently used first, until they fit the cache; never a waiting or refused one. */

@@ -1620,6 +1620,8 @@ class SyncOpApplier
             && in_array($row['mime'] ?? null, SyncableTables::ATTACHMENT_TYPES, true)
             && is_string($title) && $title === trim($title) && mb_strlen($title) >= 1 && mb_strlen($title) <= SyncableTables::ATTACHMENT_TITLE_MAX
             && is_string($row['taken_on'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $row['taken_on']) === 1
+            // Not after today in Cairo (a day of slack for a device clock ahead).
+            && $row['taken_on'] <= now('Africa/Cairo')->addDay()->toDateString()
             && is_int($size) && $size >= 1 && $size <= SyncableTables::ATTACHMENT_MAX_BYTES
             && is_string($row['sha256'] ?? null) && preg_match('/^[0-9a-f]{64}$/', $row['sha256']) === 1
             && (($width === null && $height === null) || (is_int($width) && is_int($height) && $width >= 1 && $height >= 1

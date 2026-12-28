@@ -181,7 +181,8 @@ function NewAttachmentSheet({ picked, patientId, visitId, locationId, onDone }: 
   const [kind, setKind] = useState<AttachmentKind>(AttachmentKind.Photo);
   const [title, setTitle] = useState("");
   const [takenOn, setTakenOn] = useState<string>(todayInCairo());
-  const [prepared, setPrepared] = useState<{ kind: AttachmentKind; file: PreparedFile } | null>(null);
+  // The file as prepared, and for which size it was drawn: an x-ray's 2600 px or 2000 px for anything else.
+  const [prepared, setPrepared] = useState<{ sizeClass: "xray" | "other"; file: PreparedFile } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
@@ -194,7 +195,7 @@ function NewAttachmentSheet({ picked, patientId, visitId, locationId, onDone }: 
     prepareAttachment(picked, sizeClass)
       .then((file) => {
         if (cancelled) return;
-        setPrepared({ kind: sizeClass === "xray" ? AttachmentKind.Xray : AttachmentKind.Photo, file });
+        setPrepared({ sizeClass, file });
         if (file.mime !== "application/pdf") {
           url = URL.createObjectURL(file.file);
           setPreview(url);
@@ -209,13 +210,16 @@ function NewAttachmentSheet({ picked, patientId, visitId, locationId, onDone }: 
     };
   }, [picked, sizeClass]);
 
+  // "احفظ" waits for the file drawn for the kind now picked, never one drawn for the kind before.
+  const ready = prepared !== null && prepared.sizeClass === sizeClass ? prepared : null;
+
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!prepared) return;
+    if (!ready) return;
     setSaving(true);
     setError(null);
     try {
-      await addAttachment(db, { patientId, visitId, locationId, kind, title, takenOn }, prepared.file);
+      await addAttachment(db, { patientId, visitId, locationId, kind, title, takenOn }, ready.file);
       onDone();
     } catch (caught) {
       setError(errorLine(caught));
@@ -261,7 +265,7 @@ function NewAttachmentSheet({ picked, patientId, visitId, locationId, onDone }: 
           </div>
         </SheetPanelBody>
         <SheetPanelFoot>
-          <Button type="submit" variant="primary" className="min-h-11 flex-1" disabled={!prepared || saving}>
+          <Button type="submit" variant="primary" className="min-h-11 flex-1" disabled={!ready || saving}>
             {A.save}
           </Button>
           <Button variant="secondary" className="min-h-11" onClick={onDone}>
@@ -279,6 +283,7 @@ function AttachmentViewer({ attachments, startId, onDismiss }: { attachments: At
   const [index, setIndex] = useState(() => Math.max(0, attachments.findIndex((row) => row.id === startId)));
   const [zoom, setZoom] = useState(1);
   const [confirming, setConfirming] = useState(false);
+  const [removeFailed, setRemoveFailed] = useState(false);
   const actor = useGuardedActingMembership();
   const current = attachments[Math.min(index, attachments.length - 1)];
   const file = useAttachmentFile(current?.id ?? null, "file", current !== undefined);
@@ -333,7 +338,18 @@ function AttachmentViewer({ attachments, startId, onDismiss }: { attachments: At
         )}
         {actor && canChangeAttachment(actor, current) && !isSupportMode() && (
           confirming ? (
-            <Button variant="danger" size="sm" className="ms-auto min-h-11" onClick={() => void removeAttachment(db, current.id).then(() => (attachments.length > 1 ? go(1) : onDismiss()))}>
+            <Button
+              variant="danger"
+              size="sm"
+              className="ms-auto min-h-11"
+              onClick={() =>
+                void removeAttachment(db, current.id).then(
+                  // The removed one leaves the list, so the same place now shows the next.
+                  () => (attachments.length > 1 ? setConfirming(false) : onDismiss()),
+                  () => setRemoveFailed(true),
+                )
+              }
+            >
               {A.removeYes}
             </Button>
           ) : (
@@ -342,6 +358,7 @@ function AttachmentViewer({ attachments, startId, onDismiss }: { attachments: At
         )}
       </SheetPanelFoot>
       {confirming && <p role="status" className="px-5 pb-3 text-[12.5px] text-text">{A.removeConfirm}</p>}
+      {removeFailed && <p role="alert" className="px-5 pb-3 text-[12.5px] text-danger">{A.errorFailed}</p>}
     </Sheet>,
     document.body,
   );

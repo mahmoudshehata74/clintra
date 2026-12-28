@@ -90,6 +90,7 @@ const REASON_LABELS: Record<string, string> = {
   attachment_type: "نوع الملف مش مسموح، والملف لسه على الجهاز ده",
   attachment_exists: "اترفع ملف تاني بنفس المرفق، والملف ده لسه على الجهاز ده",
   attachment_removed: "المرفق اتشال قبل ما الملف يترفع، والملف لسه على الجهاز ده",
+  attachment_row_refused: "بيانات المرفق ماتقبلتش، والملف لسه على الجهاز ده",
   prescription_template_invalid: "الروشتة المحفوظة دي مش صالحة: لازم يكون ليها اسم، ومن دوا لـ20 دوا",
   prescription_template_immutable: "الروشتة المحفوظة مينفعش تتمسح، بتتشال بس",
   conflict_template_name_taken: "فيه روشتة محفوظة تانية بنفس الاسم",

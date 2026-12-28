@@ -55,12 +55,13 @@ class AttachmentFileController extends Controller
             return $this->refused('attachment_type', 'نوع الملف مش مسموح', Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
         }
 
+        // The clinic's lock first: two uploads of one file (or two files near the quota) are decided one after the other.
+        DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['attachments_quota:'.$row->org_id]);
         // One file per row: the same bytes again (a retried upload) are accepted as they are.
         $stored = $this->store->file($row->id);
         if ($stored !== null) {
             return $stored === $bytes ? response()->json(['stored' => true]) : $this->refused('attachment_exists', 'المرفق ده اترفع قبل كده', Response::HTTP_CONFLICT);
         }
-        DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['attachments_quota:'.$row->org_id]);
         if ($this->store->usedBytes() + strlen($bytes) > (int) config('attachments.quota_bytes')) {
             return $this->refused('quota_exceeded', 'مساحة المرفقات بتاعة العيادة خلصت. كلّم فريق كلينترا', Response::HTTP_CONFLICT);
         }
@@ -85,6 +86,7 @@ class AttachmentFileController extends Controller
         if ($this->store->file($row->id) === null) {
             return $this->refused('attachment_missing', 'الملف نفسه لسه ماترفعش', Response::HTTP_CONFLICT);
         }
+        DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['attachments_quota:'.$row->org_id]);
         $stored = $this->store->thumb($row->id);
         if ($stored !== null && $stored !== $bytes) {
             return $this->refused('attachment_exists', 'المرفق ده اترفع قبل كده', Response::HTTP_CONFLICT);
@@ -114,7 +116,7 @@ class AttachmentFileController extends Controller
             return $this->notFound();
         }
         $actor = $this->actor($request);
-        if (! $this->readsClinical($actor) && strtolower((string) $row->created_by) !== strtolower($actor['membership_id'])) {
+        if (! $this->readsClinical($request, $actor) && strtolower((string) $row->created_by) !== strtolower($actor['membership_id'])) {
             return $this->refused('permission_denied', 'مش مسموح لك تفتح المرفقات', Response::HTTP_FORBIDDEN);
         }
         $bytes = $thumb ? $this->store->thumb($row->id) : $this->store->file($row->id);
@@ -138,7 +140,10 @@ class AttachmentFileController extends Controller
             return $this->refused('support_read_only', 'جلسة الدعم للقراءة بس', Response::HTTP_FORBIDDEN);
         }
         $row = Str::isUuid($attachment) ? DB::table('attachments')->where('id', strtolower($attachment))->first() : null;
-        if ($row === null || strtolower((string) $row->created_by) !== strtolower($this->actor($request)['membership_id'])) {
+        // In an enforced clinic the proven person must be who added it. Unenforced, a device of the clinic sends the
+        // bytes whoever was signed in by PIN when the row was written (the token is the owner's, as for every write).
+        if ($row === null || (Identity::enforced($request)
+            && strtolower((string) $row->created_by) !== strtolower($this->actor($request)['membership_id']))) {
             return $this->notFound();
         }
         if ($row->removed_at !== null) {
@@ -166,12 +171,18 @@ class AttachmentFileController extends Controller
     }
 
     /**
-     * domain/clinicalAccess.ts's rule on the server: an owner, a practitioner,
-     * a member linked to a practitioner, or a holder of clinical.view.
+     * The device's reading rule (web/src/auth/permissions.ts over
+     * domain/clinicalAccess.ts): in an enforced clinic an owner or a holder of
+     * clinical.view; otherwise an owner, a practitioner or a member linked to
+     * one.
      */
-    private function readsClinical(array $actor): bool
+    private function readsClinical(Request $request, array $actor): bool
     {
-        return in_array($actor['role'], ['owner', 'practitioner'], true) || in_array('clinical.view', $actor['permissions'], true)
+        if (Identity::enforced($request)) {
+            return $actor['role'] === 'owner' || in_array('clinical.view', $actor['permissions'], true);
+        }
+
+        return in_array($actor['role'], ['owner', 'practitioner'], true)
             || DB::table('memberships')->where('id', $actor['membership_id'])->whereNotNull('practitioner_id')->exists();
     }
 
