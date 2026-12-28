@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, lazy, Suspense } from "react";
 import Ltr from "../../components/Ltr";
 import PageMain from "../../components/PageMain";
 import ScrollEdgeFade from "../../components/ScrollEdgeFade";
@@ -29,7 +29,8 @@ import {
   type ReportValue,
 } from "./reportsModel";
 import { reportsStrings as T, weeklyStrings as W } from "./strings";
-import WeeklyReport from "./WeeklyReport";
+// Its own chunk (P2): loaded when the page opens on it.
+const WeeklyReport = lazy(() => import("./WeeklyReport"));
 
 interface ReportsScreenProps {
   /** The member reading: the owner picks a doctor (or all); a doctor's own membership reads only that doctor's rows. */
@@ -76,7 +77,13 @@ export default function ReportsScreen({ membership, start }: ReportsScreenProps)
           { value: "reports", label: W.tabReports },
         ]}
       />
-      {page === "weekly" ? <WeeklyReport membership={membership} /> : <RangeReports membership={membership} start={start} />}
+      {page === "weekly" ? (
+        <Suspense fallback={null}>
+          <WeeklyReport membership={membership} />
+        </Suspense>
+      ) : (
+        <RangeReports membership={membership} start={start} />
+      )}
     </PageMain>
   );
 }

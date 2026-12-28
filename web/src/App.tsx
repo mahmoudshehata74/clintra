@@ -1,5 +1,5 @@
 import { ensureContractReferenceData } from "./db/contractReferenceData";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, lazy, Suspense } from "react";
 import LockScreen from "./auth/LockScreen";
 import InitialOwnerPin from "./auth/InitialOwnerPin";
 import { OwnerSetup, OwnerSetupElsewhere } from "./auth/OwnerSetup";
@@ -40,7 +40,8 @@ import { dayScreenStrings } from "./screens/day/strings";
 import MessagesScreen from "./screens/messages/MessagesScreen";
 import { messagesStrings } from "./screens/messages/strings";
 import PatientsScreen from "./screens/patient/PatientsScreen";
-import FollowUpsScreen from "./screens/followUps/FollowUpsScreen";
+// Phases 2 and 4's pages load as chunks of their own (precached like every script, so offline as before).
+const FollowUpsScreen = lazy(() => import("./screens/followUps/FollowUpsScreen"));
 import type { FollowUpsTab } from "./screens/followUps/followUpsModel";
 import MorningSummary from "./screens/doctor/MorningSummary";
 import { owedReportRange } from "./screens/doctor/morningSummaryModel";
@@ -448,7 +449,11 @@ export default function App() {
         )}
         {isMessagesViewShown && <MessagesScreen membership={viewingMembership} />}
         {isPatientsViewShown && <PatientsScreen />}
-        {isFollowUpsViewShown && <FollowUpsScreen membership={viewingMembership} today={dayScreenToday} initialTab={followUpsTab} />}
+        {isFollowUpsViewShown && (
+          <Suspense fallback={null}>
+            <FollowUpsScreen membership={viewingMembership} today={dayScreenToday} initialTab={followUpsTab} />
+          </Suspense>
+        )}
         {isReportsViewShown && <ReportsScreen membership={viewingMembership} start={reportsStart} />}
         {isDashboardViewShown && (
           <DashboardScreen
