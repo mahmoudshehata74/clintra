@@ -1543,28 +1543,6 @@ class SyncOpApplier
     }
 
     /**
-     * The attachment rule (docs/design-phase-2-4.md, P7; docs/schema.md's v36
-     * additions). An attachment's row is its metadata; the bytes follow
-     * through the attachment endpoints once this create is accepted.
-     *
-     * - A delete is `attachment_immutable`: removing one sets removed_at and
-     *   removed_by, and its bytes stay.
-     * - The row as it would be stored must be well formed
-     *   (`attachment_invalid`): a known kind and type, a trimmed title of 1
-     *   to 120 characters, a date, a size of 1 byte to 8 MB, a sha256 in
-     *   lower-case hex, both dimensions or neither; a visit, when named, of
-     *   the same patient, read through visits' own policy. Everything but the
-     *   title, kind, date and removal is fixed after the create
-     *   (column_not_writable); a removal is not undone.
-     * - created_by on the create and removed_by on a removal name the acting
-     *   person (`actor_not_in_org`, `actor_mismatch` when enforced).
-     * - Anyone of the clinic who sees the patient may add one, the front desk
-     *   too (it never reads the bytes); in an enforced clinic only the
-     *   uploader or an owner removes one or changes it (`permission_denied`).
-     *
-     * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
-     */
-    /**
      * The confirmation link rule (visit_links, SPEC P9 A): a link is made once
      * and never changed or deleted (`visit_link_immutable`); its token hash is
      * lower-case sha256 hex, it ends no later than the end of its visit's day
@@ -1596,6 +1574,28 @@ class SyncOpApplier
         return $this->followUpActorRefusal($op, $row['created_by'] ?? null, $orgId, $membershipId);
     }
 
+    /**
+     * The attachment rule (docs/design-phase-2-4.md, P7; docs/schema.md's v36
+     * additions). An attachment's row is its metadata; the bytes follow
+     * through the attachment endpoints once this create is accepted.
+     *
+     * - A delete is `attachment_immutable`: removing one sets removed_at and
+     *   removed_by, and its bytes stay.
+     * - The row as it would be stored must be well formed
+     *   (`attachment_invalid`): a known kind and type, a trimmed title of 1
+     *   to 120 characters, a date, a size of 1 byte to 8 MB, a sha256 in
+     *   lower-case hex, both dimensions or neither; a visit, when named, of
+     *   the same patient, read through visits' own policy. Everything but the
+     *   title, kind, date and removal is fixed after the create
+     *   (column_not_writable); a removal is not undone.
+     * - created_by on the create and removed_by on a removal name the acting
+     *   person (`actor_not_in_org`, `actor_mismatch` when enforced).
+     * - Anyone of the clinic who sees the patient may add one, the front desk
+     *   too (it never reads the bytes); in an enforced clinic only the
+     *   uploader or an owner removes one or changes it (`permission_denied`).
+     *
+     * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
+     */
     private function applyAttachmentRule(array $op, string $table, string $orgId, string $membershipId): ?array
     {
         if ($table !== 'attachments') {

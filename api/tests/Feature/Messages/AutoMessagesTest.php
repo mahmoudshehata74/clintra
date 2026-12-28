@@ -258,3 +258,30 @@ test('the WhatsApp Cloud provider sends the approved template with body paramete
         expect($provider->send('+201005550143', 'appointment_reminder', [])->reason)->toBe($reason);
     }
 });
+
+
+test('a slot booked again is a new booking: its own message, and the earlier booking\'s queued one is not sent', function () {
+    $clinic = amClinic('2026-12-28 11:00', '2026-12-29 17:30');
+    amEnqueue('2026-12-28 11:05');
+    $other = $this->makePatient($clinic['orgId'], 'منى علي');
+    $this->fx()->table('patients')->where('id', $other)->update(['phone' => '+201112223334']);
+    $this->fx()->table('visits')->where('id', $clinic['visit'])->update(['patient_id' => $other,
+        'created_at' => Carbon::parse('2026-12-28 12:00', 'Africa/Cairo')->toIso8601String()]);
+    $this->travelTo(Carbon::parse('2026-12-28 12:05', 'Africa/Cairo'));
+    app(MessageWorker::class)->runOnce();
+    $rows = amRows($clinic);
+    expect(array_map(fn ($row) => [$row['patient_id'], $row['status'], $row['reason']], $rows))->toBe([
+        [$clinic['patient'], 'skipped', 'visit_changed'], [$other, 'sent', null],
+    ]);
+    expect(array_column(FakeMessageProvider::$sent, 'to'))->toBe(['+201112223334']);
+});
+
+test('a claim the worker never finished is failed as unknown, never sent twice', function () {
+    $clinic = amClinic('2026-12-28 11:00', '2026-12-29 17:30');
+    amEnqueue('2026-12-28 11:05');
+    DB::connection('pgsql_worker')->selectOne('SELECT messages_claim(?::timestamptz, ?) AS job',
+        [Carbon::parse('2026-12-28 11:06', 'Africa/Cairo')->toIso8601String(), hash('sha256', 'a-token')]);
+    $this->travelTo(Carbon::parse('2026-12-28 11:20', 'Africa/Cairo'));
+    app(MessageWorker::class)->runOnce();
+    expect([amRows($clinic)[0]['status'], amRows($clinic)[0]['reason']])->toBe(['failed', 'unknown'])->and(FakeMessageProvider::$sent)->toBe([]);
+});

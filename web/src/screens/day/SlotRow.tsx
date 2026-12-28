@@ -248,7 +248,7 @@ export default function SlotRow({
             data-support-write
             type="button"
             onClick={onPostponeMove}
-            className="min-h-8 shrink-0 rounded-chip border border-copper-line bg-copper-wash px-2 py-0.5 text-xs font-semibold text-copper-ink hover:bg-copper hover:text-on-copper"
+            className="min-h-11 shrink-0 rounded-chip border border-copper-line bg-copper-wash px-2 py-0.5 text-xs font-semibold text-copper-ink hover:bg-copper hover:text-on-copper"
           >
             {dayScreenStrings.responsePostponeBadge}
           </button>

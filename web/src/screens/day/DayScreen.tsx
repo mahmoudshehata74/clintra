@@ -446,7 +446,8 @@ export default function DayScreen({
         }
       }
       const formDataVisitIds = new Set(formDataRows.map((row) => row.visit_id));
-      const responseByVisitId = latestResponses(await db.visit_responses.where("visit_id").anyOf(visits.map((visit) => visit.id)).toArray());
+      const responseByVisitId = latestResponses(await db.visit_responses.where("visit_id").anyOf(visits.map((visit) => visit.id)).toArray(),
+        new Map(visits.map((visit) => [visit.id, visit.created_at])));
       const invoicesAtLocationToday = invoicesAtLocation.filter(
         (invoice) => todayInCairo(new Date(invoice.issued_at)) === today,
       );

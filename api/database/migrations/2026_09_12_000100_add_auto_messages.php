@@ -33,7 +33,7 @@ return new class extends Migration
     public function up(): void
     {
         foreach (['messages_enqueue(timestamptz)', 'messages_claim(timestamptz, text)', 'messages_finish(uuid, jsonb)', 'messages_webhook(jsonb)',
-            'auto_message_ledger(uuid)'] as $function) {
+            'auto_message_ledger(text, uuid)'] as $function) {
             DB::statement("DROP FUNCTION IF EXISTS {$function}");
         }
         DB::statement('DROP FUNCTION IF EXISTS platform.admin_set_message_settings(uuid, text, uuid, boolean, boolean, boolean, integer, uuid)');
@@ -58,6 +58,8 @@ return new class extends Migration
                 patient_id uuid NOT NULL,
                 template_key text NOT NULL,
                 visit_at timestamptz NOT NULL,
+                -- The visit's booking (visits.created_at, renewed when a cancelled slot is booked again): one message per booking.
+                booked_at timestamptz NOT NULL,
                 status text NOT NULL DEFAULT 'queued',
                 reason text NULL,
                 provider_message_id text NULL,
@@ -66,7 +68,7 @@ return new class extends Migration
                 created_at timestamptz NOT NULL DEFAULT now(),
                 updated_at timestamptz NOT NULL DEFAULT now(),
                 rev integer NOT NULL DEFAULT 1,
-                CONSTRAINT auto_messages_visit_kind_time_unique UNIQUE (visit_id, template_key, visit_at),
+                CONSTRAINT auto_messages_visit_kind_time_unique UNIQUE (visit_id, template_key, visit_at, booked_at),
                 CONSTRAINT auto_messages_provider_message_id_unique UNIQUE (provider_message_id),
                 CONSTRAINT auto_messages_location_id_foreign FOREIGN KEY (location_id, org_id) REFERENCES locations (id, org_id) ON DELETE RESTRICT,
                 CONSTRAINT auto_messages_visit_id_foreign FOREIGN KEY (visit_id, org_id) REFERENCES visits (id, org_id) ON DELETE RESTRICT,
@@ -94,24 +96,34 @@ return new class extends Migration
 
         DB::unprepared(<<<'SQL'
             GRANT SELECT (org_id, enabled, confirmation, reminder, monthly_cap) ON clinic_message_settings TO clintra_jobs;
-            GRANT SELECT (id, org_id, visit_id, patient_id, template_key, visit_at, status, provider_message_id, claimed_at, sent_at, rev),
-                INSERT (id, org_id, location_id, visit_id, patient_id, template_key, visit_at, status, reason, created_at, updated_at),
+            GRANT SELECT (id, org_id, visit_id, patient_id, template_key, visit_at, booked_at, status, provider_message_id, claimed_at, sent_at,
+                    created_at, rev),
+                INSERT (id, org_id, location_id, visit_id, patient_id, template_key, visit_at, booked_at, status, created_at, updated_at),
                 UPDATE (status, reason, provider_message_id, claimed_at, sent_at, updated_at)
                 ON auto_messages TO clintra_jobs;
-            GRANT SELECT (practitioner_id, created_by, created_at, patient_id) ON visits TO clintra_jobs;
+            GRANT SELECT (practitioner_id, created_by, patient_id) ON visits TO clintra_jobs;
             GRANT SELECT (id, full_name) ON practitioners TO clintra_jobs;
             GRANT SELECT (org_id, messages_opt_out, rev), UPDATE (messages_opt_out) ON patients TO clintra_jobs;
-            GRANT INSERT (id, org_id, visit_id, token_hash, expires_at, created_by, created_at) ON visit_links TO clintra_jobs;
-            GRANT SELECT (link_id, source_message_id), INSERT (source_message_id) ON visit_responses TO clintra_jobs;
+            GRANT SELECT (rev), INSERT (id, org_id, visit_id, token_hash, expires_at, created_by, created_at) ON visit_links TO clintra_jobs;
+            GRANT SELECT (source_message_id), INSERT (source_message_id) ON visit_responses TO clintra_jobs;
             GRANT CREATE ON SCHEMA public TO clintra_jobs;
             SET ROLE clintra_jobs;
 
-            -- A changed row's ledger entry, so devices pull it (the visit's creator as the actor; no device).
-            CREATE FUNCTION auto_message_ledger(p_id uuid) RETURNS void
-            LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+            -- A changed row's ledger entry, so devices pull it (the visit's creator as the actor; no device), under the
+            -- clinic's sync sequence lock as every ledger writer takes it (a pull never passes a push still open).
+            CREATE FUNCTION auto_message_ledger(p_entity text, p_id uuid) RETURNS void
+            LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+            DECLARE v_org uuid; v_rev integer; v_actor uuid;
+            BEGIN
+                IF p_entity = 'auto_messages' THEN
+                    SELECT m.org_id, m.rev, v.created_by INTO v_org, v_rev, v_actor FROM auto_messages m JOIN visits v ON v.id = m.visit_id WHERE m.id = p_id;
+                ELSE
+                    SELECT l.org_id, l.rev, l.created_by INTO v_org, v_rev, v_actor FROM visit_links l WHERE l.id = p_id;
+                END IF;
+                PERFORM pg_advisory_xact_lock(hashtextextended('sync_seq:' || v_org::text, 0));
                 INSERT INTO sync_ledger (op_id, org_id, entity, entity_id, rev, actor_membership_id, device_id, applied_at, client_created_at)
-                SELECT gen_random_uuid(), m.org_id, 'auto_messages', m.id, m.rev, v.created_by, NULL, now(), now()
-                FROM auto_messages m JOIN visits v ON v.id = m.visit_id WHERE m.id = p_id;
+                VALUES (gen_random_uuid(), v_org, p_entity, p_id, v_rev, v_actor, NULL, now(), now());
+            END;
             $$;
 
             -- What is due now, queued once per visit, kind and visit time (a moved visit is due again).
@@ -121,24 +133,25 @@ return new class extends Migration
             BEGIN
                 FOR v_row IN
                     SELECT v.id, v.org_id, v.location_id, v.patient_id, 'booking_confirmation' AS template_key,
-                        coalesce(v.scheduled_at, (v.visit_date::timestamp AT TIME ZONE 'Africa/Cairo')) AS visit_at
+                        coalesce(v.scheduled_at, (v.visit_date::timestamp AT TIME ZONE 'Africa/Cairo')) AS visit_at, v.created_at AS booked_at
                     FROM visits v JOIN clinic_message_settings s ON s.org_id = v.org_id AND s.enabled AND s.confirmation
                     WHERE v.status IN ('booked', 'confirmed') AND v.created_at <= p_now - interval '2 minutes'
                         AND v.created_at >= p_now - interval '1 day'
                         AND coalesce(v.scheduled_at, (v.visit_date::timestamp AT TIME ZONE 'Africa/Cairo')) >= p_now + interval '3 hours'
                     UNION ALL
                     SELECT v.id, v.org_id, v.location_id, v.patient_id, 'appointment_reminder',
-                        coalesce(v.scheduled_at, (v.visit_date::timestamp AT TIME ZONE 'Africa/Cairo'))
+                        coalesce(v.scheduled_at, (v.visit_date::timestamp AT TIME ZONE 'Africa/Cairo')), v.created_at
                     FROM visits v JOIN clinic_message_settings s ON s.org_id = v.org_id AND s.enabled AND s.reminder
                     WHERE v.status IN ('booked', 'confirmed') AND extract(hour FROM v_local) BETWEEN 18 AND 20
                         AND v.visit_date = (v_local::date + 1)
                 LOOP
                     v_id := gen_random_uuid();
-                    INSERT INTO auto_messages (id, org_id, location_id, visit_id, patient_id, template_key, visit_at, status, created_at, updated_at)
-                    VALUES (v_id, v_row.org_id, v_row.location_id, v_row.id, v_row.patient_id, v_row.template_key, v_row.visit_at, 'queued', p_now, p_now)
-                    ON CONFLICT (visit_id, template_key, visit_at) DO NOTHING;
+                    INSERT INTO auto_messages (id, org_id, location_id, visit_id, patient_id, template_key, visit_at, booked_at, status, created_at, updated_at)
+                    VALUES (v_id, v_row.org_id, v_row.location_id, v_row.id, v_row.patient_id, v_row.template_key, v_row.visit_at, v_row.booked_at,
+                        'queued', p_now, p_now)
+                    ON CONFLICT (visit_id, template_key, visit_at, booked_at) DO NOTHING;
                     IF FOUND THEN
-                        PERFORM auto_message_ledger(v_id);
+                        PERFORM auto_message_ledger('auto_messages', v_id);
                         v_count := v_count + 1;
                     END IF;
                 END LOOP;
@@ -153,23 +166,29 @@ return new class extends Migration
             LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
             DECLARE
                 v_local timestamp := p_now AT TIME ZONE 'Africa/Cairo';
-                v_msg record; v_visit record; v_settings record; v_patient record; v_reason text; v_sent integer;
+                v_msg record; v_visit record; v_settings record; v_patient record; v_reason text; v_sent integer; v_link uuid;
             BEGIN
                 IF extract(hour FROM v_local) < 10 OR extract(hour FROM v_local) >= 21 THEN RETURN NULL; END IF;
                 IF p_token_hash IS NULL OR p_token_hash !~ '^[0-9a-f]{64}$' THEN RETURN NULL; END IF;
                 LOOP
-                    SELECT id, org_id, visit_id, patient_id, template_key, visit_at INTO v_msg FROM auto_messages
-                    WHERE status = 'queued' AND (claimed_at IS NULL OR claimed_at < p_now - interval '5 minutes')
+                    -- A claim the worker never finished (it died mid-send) may have gone out: never sent twice, it fails as unknown.
+                    FOR v_msg IN SELECT id FROM auto_messages WHERE status = 'queued' AND claimed_at < p_now - interval '5 minutes'
+                        FOR UPDATE SKIP LOCKED LOOP
+                        UPDATE auto_messages SET status = 'failed', reason = 'unknown', updated_at = p_now WHERE id = v_msg.id;
+                        PERFORM auto_message_ledger('auto_messages', v_msg.id);
+                    END LOOP;
+                    SELECT id, org_id, visit_id, patient_id, template_key, visit_at, booked_at INTO v_msg FROM auto_messages
+                    WHERE status = 'queued' AND claimed_at IS NULL
                     ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1;
                     IF NOT FOUND THEN RETURN NULL; END IF;
-                    SELECT id, status, visit_date, scheduled_at, location_id, practitioner_id, created_by INTO v_visit
+                    SELECT id, status, visit_date, scheduled_at, location_id, practitioner_id, created_by, created_at INTO v_visit
                         FROM visits WHERE id = v_msg.visit_id;
                     SELECT enabled, confirmation, reminder, monthly_cap INTO v_settings FROM clinic_message_settings WHERE org_id = v_msg.org_id;
                     SELECT phone, messages_opt_out INTO v_patient FROM patients WHERE id = v_msg.patient_id;
                     SELECT count(*) INTO v_sent FROM auto_messages WHERE org_id = v_msg.org_id AND sent_at IS NOT NULL
                         AND sent_at >= (date_trunc('month', v_local) AT TIME ZONE 'Africa/Cairo');
                     v_reason := CASE
-                        WHEN v_visit.status NOT IN ('booked', 'confirmed')
+                        WHEN v_visit.status NOT IN ('booked', 'confirmed') OR v_visit.created_at <> v_msg.booked_at
                             OR coalesce(v_visit.scheduled_at, (v_visit.visit_date::timestamp AT TIME ZONE 'Africa/Cairo')) <> v_msg.visit_at
                             THEN 'visit_changed'
                         WHEN v_settings.enabled IS NOT TRUE
@@ -184,13 +203,16 @@ return new class extends Migration
                         END;
                     IF v_reason IS NOT NULL THEN
                         UPDATE auto_messages SET status = 'skipped', reason = v_reason, updated_at = p_now WHERE id = v_msg.id;
-                        PERFORM auto_message_ledger(v_msg.id);
+                        PERFORM auto_message_ledger('auto_messages', v_msg.id);
                         CONTINUE;
                     END IF;
                     UPDATE auto_messages SET claimed_at = p_now, updated_at = p_now WHERE id = v_msg.id;
+                    v_link := gen_random_uuid();
                     INSERT INTO visit_links (id, org_id, visit_id, token_hash, expires_at, created_by, created_at)
-                    VALUES (gen_random_uuid(), v_msg.org_id, v_visit.id, p_token_hash,
+                    VALUES (v_link, v_msg.org_id, v_visit.id, p_token_hash,
                         ((v_visit.visit_date + 1)::timestamp AT TIME ZONE 'Africa/Cairo') - interval '1 millisecond', v_visit.created_by, p_now);
+                    -- Devices pull the link too (the weekly report counts it).
+                    PERFORM auto_message_ledger('visit_links', v_link);
                     RETURN jsonb_build_object('id', v_msg.id, 'template_key', v_msg.template_key, 'phone', v_patient.phone,
                         'clinic_name', (SELECT name FROM organizations WHERE id = v_msg.org_id),
                         'doctor_name', (SELECT full_name FROM practitioners WHERE id = v_visit.practitioner_id),
@@ -214,7 +236,7 @@ return new class extends Migration
                     sent_at = CASE WHEN p->>'status' = 'sent' THEN now() END, updated_at = now()
                 WHERE id = p_id AND status = 'queued' AND claimed_at IS NOT NULL;
                 IF NOT FOUND THEN RETURN jsonb_build_object('ok', false); END IF;
-                PERFORM auto_message_ledger(p_id);
+                PERFORM auto_message_ledger('auto_messages', p_id);
                 RETURN jsonb_build_object('ok', true);
             END;
             $$;
@@ -241,13 +263,14 @@ return new class extends Migration
                         ELSE
                             CONTINUE;
                         END IF;
-                        PERFORM auto_message_ledger(v_msg.id);
+                        PERFORM auto_message_ledger('auto_messages', v_msg.id);
                         v_applied := v_applied + 1;
                     END LOOP;
                     FOR v_message IN SELECT m FROM jsonb_array_elements(coalesce(v_change->'value'->'messages', '[]')) m LOOP
                         v_text := btrim(coalesce(v_message->'button'->>'text', v_message->'button'->>'payload', v_message->'text'->>'body', ''));
                         IF v_text IN ('وقف', 'STOP', 'stop') AND coalesce(v_message->>'from', '') ~ '^20[0-9]{10}$' THEN
                             FOR v_patient IN SELECT id, org_id FROM patients WHERE phone = '+' || (v_message->>'from') AND NOT messages_opt_out LOOP
+                                PERFORM pg_advisory_xact_lock(hashtextextended('sync_seq:' || v_patient.org_id::text, 0));
                                 UPDATE patients SET messages_opt_out = true WHERE id = v_patient.id;
                                 INSERT INTO sync_ledger (op_id, org_id, entity, entity_id, rev, actor_membership_id, device_id, applied_at, client_created_at)
                                 SELECT gen_random_uuid(), v_patient.org_id, 'patients', v_patient.id, (SELECT rev FROM patients WHERE id = v_patient.id),
@@ -263,6 +286,7 @@ return new class extends Migration
                             WHERE m.provider_message_id = v_message->'context'->>'id' AND v.status IN ('booked', 'confirmed');
                         CONTINUE WHEN NOT FOUND;
                         v_id := gen_random_uuid();
+                        PERFORM pg_advisory_xact_lock(hashtextextended('sync_seq:' || v_msg.org_id::text, 0));
                         INSERT INTO visit_responses (id, org_id, visit_id, link_id, response, created_at, source_message_id)
                         VALUES (v_id, v_msg.org_id, v_msg.visit_id, NULL, v_response, now(), v_message->>'id')
                         ON CONFLICT (source_message_id) DO NOTHING;
@@ -276,7 +300,7 @@ return new class extends Migration
             END;
             $$;
 
-            REVOKE EXECUTE ON FUNCTION auto_message_ledger(uuid), messages_enqueue(timestamptz), messages_claim(timestamptz, text),
+            REVOKE EXECUTE ON FUNCTION auto_message_ledger(text, uuid), messages_enqueue(timestamptz), messages_claim(timestamptz, text),
                 messages_finish(uuid, jsonb), messages_webhook(jsonb) FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION messages_enqueue(timestamptz), messages_claim(timestamptz, text), messages_finish(uuid, jsonb) TO clintra_worker;
             GRANT EXECUTE ON FUNCTION messages_webhook(jsonb) TO clintra_app;
@@ -365,12 +389,12 @@ return new class extends Migration
             DROP FUNCTION IF EXISTS messages_finish(uuid, jsonb);
             DROP FUNCTION IF EXISTS messages_claim(timestamptz, text);
             DROP FUNCTION IF EXISTS messages_enqueue(timestamptz);
-            DROP FUNCTION IF EXISTS auto_message_ledger(uuid);
-            REVOKE SELECT (link_id, source_message_id) ON visit_responses FROM clintra_jobs;
-            REVOKE INSERT (id, org_id, visit_id, token_hash, expires_at, created_by, created_at) ON visit_links FROM clintra_jobs;
+            DROP FUNCTION IF EXISTS auto_message_ledger(text, uuid);
+            REVOKE SELECT (source_message_id) ON visit_responses FROM clintra_jobs;
+            REVOKE SELECT (rev), INSERT (id, org_id, visit_id, token_hash, expires_at, created_by, created_at) ON visit_links FROM clintra_jobs;
             REVOKE SELECT (org_id, messages_opt_out, rev), UPDATE (messages_opt_out) ON patients FROM clintra_jobs;
             REVOKE SELECT (id, full_name) ON practitioners FROM clintra_jobs;
-            REVOKE SELECT (practitioner_id, created_by, created_at, patient_id) ON visits FROM clintra_jobs;
+            REVOKE SELECT (practitioner_id, created_by, patient_id) ON visits FROM clintra_jobs;
             ALTER TABLE visit_responses DROP CONSTRAINT visit_responses_source_message_id_unique, DROP COLUMN source_message_id;
             DROP TABLE auto_messages;
             DROP TABLE clinic_message_settings;

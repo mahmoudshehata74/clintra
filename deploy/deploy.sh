@@ -79,7 +79,7 @@ done
 if node -e 'process.exit(require(process.argv[1]).scripts?.build ? 0 : 1)' "$release/admin/package.json"; then
     (cd "$release/admin" && corepack pnpm install --frozen-lockfile && corepack pnpm build)
 fi
-(cd "$release/web" && corepack pnpm install --frozen-lockfile && VITE_API_BASE_URL="https://$API_HOST/api" corepack pnpm build)
+(cd "$release/web" && corepack pnpm install --frozen-lockfile && VITE_API_BASE_URL="https://$API_HOST/api" VITE_PUBLIC_LINK_BASE="https://$APP_HOST" corepack pnpm build)
 
 for app in api admin; do
     if [[ -e "$release/$app/storage" ]]; then

@@ -101,7 +101,7 @@ export default function MorningSummary({
       diagnosisByVisitId,
       followUps: followUpsModel,
       syncReviews: reviews.filter((review) => review.needs_review).length,
-      responseByVisitId: latestResponses(responses),
+      responseByVisitId: latestResponses(responses, new Map(visits.map((visit) => [visit.id, visit.created_at]))),
       access: { practitionerId, reportPractitionerId: fixedPractitionerId(membership), locationId, money, clinical },
       now,
     });

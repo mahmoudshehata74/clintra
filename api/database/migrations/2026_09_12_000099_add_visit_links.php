@@ -92,11 +92,11 @@ return new class extends Migration
         DB::statement('GRANT UPDATE ('.implode(', ', self::PATIENT_WRITABLE).') ON patients TO clintra_app');
 
         DB::unprepared(<<<'SQL'
-            GRANT SELECT (id, org_id, visit_id, token_hash, expires_at, created_by) ON visit_links TO clintra_jobs;
-            GRANT SELECT (id, org_id, location_id, status, visit_date, scheduled_at) ON visits TO clintra_jobs;
+            GRANT SELECT (id, org_id, visit_id, token_hash, expires_at, created_by, created_at) ON visit_links TO clintra_jobs;
+            GRANT SELECT (id, org_id, location_id, status, visit_date, scheduled_at, created_at) ON visits TO clintra_jobs;
             GRANT SELECT (id, name) ON organizations TO clintra_jobs;
             GRANT SELECT (id, name, phone) ON locations TO clintra_jobs;
-            GRANT SELECT (id, visit_id, response, created_at, rev), INSERT (id, org_id, visit_id, link_id, response, created_at)
+            GRANT SELECT (id, visit_id, response, created_at), INSERT (id, org_id, visit_id, link_id, response, created_at)
                 ON visit_responses TO clintra_jobs;
             GRANT INSERT (op_id, org_id, entity, entity_id, rev, actor_membership_id, device_id, applied_at, client_created_at)
                 ON sync_ledger TO clintra_jobs;
@@ -112,16 +112,18 @@ return new class extends Migration
                 IF p_token_hash IS NULL OR p_token_hash !~ '^[0-9a-f]{64}$' THEN
                     RETURN jsonb_build_object('state', 'gone');
                 END IF;
-                SELECT id, org_id, visit_id, expires_at INTO v_link FROM visit_links WHERE token_hash = p_token_hash;
+                SELECT id, org_id, visit_id, expires_at, created_at INTO v_link FROM visit_links WHERE token_hash = p_token_hash;
                 IF NOT FOUND THEN RETURN jsonb_build_object('state', 'gone'); END IF;
-                SELECT id, location_id, status, visit_date, scheduled_at INTO v_visit FROM visits WHERE id = v_link.visit_id;
+                SELECT id, location_id, status, visit_date, scheduled_at, created_at INTO v_visit FROM visits WHERE id = v_link.visit_id;
                 SELECT name INTO v_clinic FROM organizations WHERE id = v_link.org_id;
                 SELECT name, phone INTO v_branch, v_phone FROM locations WHERE id = v_visit.location_id;
-                IF v_link.expires_at <= now() OR v_visit.status NOT IN ('booked', 'confirmed')
+                -- A slot booked again for someone else keeps its visit row: a link made before the current booking is gone.
+                IF v_link.expires_at <= now() OR v_visit.status NOT IN ('booked', 'confirmed') OR v_link.created_at < v_visit.created_at
                     OR v_visit.visit_date < (now() AT TIME ZONE 'Africa/Cairo')::date THEN
                     RETURN jsonb_build_object('state', 'gone', 'clinic_name', v_clinic, 'branch_name', v_branch, 'clinic_phone', v_phone);
                 END IF;
-                SELECT response INTO v_latest FROM visit_responses WHERE visit_id = v_visit.id ORDER BY created_at DESC, id DESC LIMIT 1;
+                SELECT response INTO v_latest FROM visit_responses WHERE visit_id = v_visit.id AND created_at >= v_visit.created_at
+                    ORDER BY created_at DESC, id DESC LIMIT 1;
                 RETURN jsonb_build_object('state', 'ok', 'clinic_name', v_clinic, 'branch_name', v_branch, 'clinic_phone', v_phone,
                     'visit_date', v_visit.visit_date, 'scheduled_at', v_visit.scheduled_at, 'response', v_latest);
             END;
@@ -138,6 +140,8 @@ return new class extends Migration
                     RETURN v_page || jsonb_build_object('invalid', true);
                 END IF;
                 SELECT id, org_id, visit_id, created_by INTO v_link FROM visit_links WHERE token_hash = p_token_hash;
+                -- The clinic's sync sequence lock, as every ledger writer takes it: a pull never passes a push still open.
+                PERFORM pg_advisory_xact_lock(hashtextextended('sync_seq:' || v_link.org_id::text, 0));
                 INSERT INTO visit_responses (id, org_id, visit_id, link_id, response, created_at)
                 VALUES (v_id, v_link.org_id, v_link.visit_id, v_link.id, p_response, v_now);
                 INSERT INTO sync_ledger (op_id, org_id, entity, entity_id, rev, actor_membership_id, device_id, applied_at, client_created_at)
@@ -162,7 +166,7 @@ return new class extends Migration
                 ON sync_ledger FROM clintra_jobs;
             REVOKE SELECT (id, name, phone) ON locations FROM clintra_jobs;
             REVOKE SELECT (id, name) ON organizations FROM clintra_jobs;
-            REVOKE SELECT (id, org_id, location_id, status, visit_date, scheduled_at) ON visits FROM clintra_jobs;
+            REVOKE SELECT (id, org_id, location_id, status, visit_date, scheduled_at, created_at) ON visits FROM clintra_jobs;
             ALTER TABLE patients DROP COLUMN messages_opt_out;
             DROP TABLE visit_responses;
             DROP TABLE visit_links;

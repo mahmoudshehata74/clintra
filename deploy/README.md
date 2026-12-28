@@ -242,7 +242,7 @@ clinic phone, confirmation link. In `api-cli.env`, `api-http.env` and `api-worke
 `WHATSAPP_GRAPH_VERSION`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_CONFIRMATION`, `WHATSAPP_TEMPLATE_REMINDER`
 (`MESSAGES_LINK_BASE` is the app's address already). In `api-worker.env` alone `WHATSAPP_TOKEN`; in `api-http.env`
 alone `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN` (the webhook, `https://$API_HOST/api/webhooks/whatsapp`).
-The worker runs as `clintra-worker@messages`. Then each clinic is turned on from the panel. Then each clinic is turned on from the panel. Hosts
+The worker runs as `clintra-worker@messages`. Then each clinic is turned on from the panel.  Hosts
 bootstrapped before this kit have no `api-worker.env` and no `REVIEW_*`
 lines: create the file as bootstrap.sh does (mode 640, `root:clintra`) and
 add the lines by hand, then deploy.

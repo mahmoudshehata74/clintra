@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +50,12 @@ class WhatsAppWebhookController extends Controller
         }
         $payload = json_decode($body, true);
         if (is_array($payload)) {
-            DB::selectOne('SELECT messages_webhook(?::jsonb) AS applied', [json_encode($payload, JSON_UNESCAPED_UNICODE)]);
+            try {
+                DB::selectOne('SELECT messages_webhook(?::jsonb) AS applied', [json_encode($payload, JSON_UNESCAPED_UNICODE)]);
+            } catch (QueryException $e) {
+                // Never with its bindings: they hold the senders' phones and texts. Meta is still answered 200.
+                report(new \RuntimeException('The WhatsApp webhook could not be applied (SQLSTATE '.$e->getCode().').'));
+            }
         }
 
         return response()->json(['ok' => true]);

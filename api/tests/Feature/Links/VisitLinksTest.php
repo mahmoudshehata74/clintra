@@ -25,7 +25,8 @@ function vlClinic(array $visit = []): array
     $patient = $test->makePatient($orgId, 'سلمى حسن');
     $day = now('Africa/Cairo')->addDay()->toDateString();
     $visitId = $test->makeVisit($orgId, $credential['locationId'], $practitioner, $patient, $credential['membershipId'], array_merge([
-        'visit_date' => $day, 'scheduled_at' => $day.'T15:30:00+02:00', 'status' => 'booked',
+        // Cairo's own offset that day (summer time moves it): the page reads 3:30 م whatever the season.
+        'visit_date' => $day, 'scheduled_at' => Illuminate\Support\Carbon::parse($day.' 15:30', 'Africa/Cairo')->toIso8601String(), 'status' => 'booked',
     ], $visit));
 
     return compact('credential', 'orgId', 'practitioner', 'patient', 'day', 'visitId');
@@ -164,4 +165,17 @@ test('a fresh device gets the window\'s links and answers in its bootstrap', fun
     expect($rows->where('entity', 'visit_links'))->toHaveCount(1)->and($rows->where('entity', 'visit_responses'))->toHaveCount(1);
     bootstrapPull($clinic['credential']['token'], '19:')->assertOk();
     bootstrapPull($clinic['credential']['token'], '21:')->assertStatus(422);
+});
+
+
+test('a slot booked again for another patient leaves the earlier booking\'s link gone and its answers behind', function () {
+    $clinic = vlClinic();
+    $token = vlLinked($clinic);
+    $this->post("/r/{$token}", ['response' => 'postpone'])->assertOk();
+    // The cancelled slot booked again: the same visit row, a new patient and a new booking time.
+    $this->fx()->table('visits')->where('id', $clinic['visitId'])->update(['patient_id' => $this->makePatient($clinic['orgId'], 'منى علي'),
+        'created_at' => now()->addSecond()->toIso8601String()]);
+    expect($this->get("/r/{$token}")->getContent())->toContain('اللينك ده خلص');
+    $this->post("/r/{$token}", ['response' => 'coming'])->assertOk();
+    expect(vlResponses($clinic['visitId']))->toBe(['postpone']);
 });
