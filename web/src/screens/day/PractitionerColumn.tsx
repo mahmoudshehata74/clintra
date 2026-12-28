@@ -1,3 +1,4 @@
+import type { VisitResponseKind } from "../../db/types";
 import type { ReactNode } from "react";
 import { waitingVisits } from "../../domain/queueReorder";
 import Ltr from "../../components/Ltr";
@@ -45,6 +46,8 @@ interface PractitionerColumnProps {
   actorLabelByVisitId: ReadonlyMap<string, string>;
   /** Which visits already have a visit_form_data row — see db/visitForm.ts. Drives the completed-row empty-form hint. */
   formDataVisitIds: ReadonlySet<string>;
+  /** Each visit's latest answer to its confirmation link (P9). */
+  responseByVisitId?: ReadonlyMap<string, VisitResponseKind>;
   /** Visit ids whose primary row button is in its post-tap cooldown — see advanceCooldown.ts. */
   advancingVisitIds: ReadonlySet<string>;
   today: ClinicDay;
@@ -89,6 +92,7 @@ export default function PractitionerColumn({
   avgConsultMinutes,
   actorLabelByVisitId,
   formDataVisitIds,
+  responseByVisitId,
   advancingVisitIds,
   today,
   onTapEmptySlot,
@@ -157,6 +161,7 @@ export default function PractitionerColumn({
         avgConsultMinutes={avgConsultMinutes}
         actorLabelByVisitId={actorLabelByVisitId}
         formDataVisitIds={formDataVisitIds}
+        responseByVisitId={responseByVisitId}
         advancingVisitIds={advancingVisitIds}
         onAdvance={onAdvance}
         openMenuVisitId={openMenuVisitId}
@@ -249,6 +254,8 @@ export default function PractitionerColumn({
               disablePrimaryAction={visit ? advancingVisitIds.has(visit.id) : false}
               onOpenVisitForm={showVisitFormPill ? openVisitForm : undefined}
               showEmptyFormHint={isCompleted && visit ? !formDataVisitIds.has(visit.id) : false}
+              response={visit ? responseByVisitId?.get(visit.id) : undefined}
+              onPostponeMove={visit && menuEligible && administrable ? () => onRequestMove(visit) : undefined}
               onTapEmptySlot={
                 onTapEmptySlot && isVisuallyEmpty && emptySlotTimes?.has(time)
                   ? () => onTapEmptySlot(time)
@@ -339,6 +346,8 @@ interface QueueColumnProps {
   avgConsultMinutes: number | null;
   actorLabelByVisitId: ReadonlyMap<string, string>;
   formDataVisitIds: ReadonlySet<string>;
+  /** Each visit's latest answer to its confirmation link (P9). */
+  responseByVisitId?: ReadonlyMap<string, VisitResponseKind>;
   /** Visit ids whose primary row button is in its post-tap cooldown — see advanceCooldown.ts. */
   advancingVisitIds: ReadonlySet<string>;
   onAdvance: (visit: Visit, toStatus: VisitStatus) => void;
@@ -375,6 +384,7 @@ function QueueColumn({
   avgConsultMinutes,
   actorLabelByVisitId,
   formDataVisitIds,
+  responseByVisitId,
   advancingVisitIds,
   onAdvance,
   openMenuVisitId,
@@ -522,6 +532,7 @@ function QueueColumn({
               disablePrimaryAction={advancingVisitIds.has(visit.id)}
               onOpenVisitForm={showVisitFormPill ? openVisitForm : undefined}
               showEmptyFormHint={isCompleted && !formDataVisitIds.has(visit.id)}
+              response={responseByVisitId?.get(visit.id)}
               isOutsideHours={isClosedDate && ACTIVE_VISIT_STATUSES.has(visit.status)}
               reorder={
                 onMoveWaiting && waitingIds.includes(visit.id)

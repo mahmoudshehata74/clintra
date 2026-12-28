@@ -170,11 +170,11 @@ export function missingValuesWarning(text: string): string | null {
 }
 
 /** The send sheet's starting text for a template: its effective body, filled for the visit. */
-export function initialMessageText(templateKey: string, effectiveBody: string, values: TemplateValues): string {
+export function initialMessageText(templateKey: string, effectiveBody: string, values: TemplateValues, links = false): string {
   if (findMessageTemplate(templateKey) === undefined) {
     return "";
   }
-  return renderTemplate(effectiveBody, values).text;
+  return renderTemplate(effectiveBody, values, { links }).text;
 }
 
 export interface PrescriptionMessageSources {

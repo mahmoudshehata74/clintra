@@ -204,6 +204,11 @@ export interface Patient {
    * and not yet upgraded or pulled again — read as not archived.
    */
   archived_at?: Instant | null;
+  /**
+   * The patient asked for no automatic messages (P9): set by the front desk, or by a "وقف" reply. Absent on a row
+   * written before docs/schema.md's v37 additions — read as false.
+   */
+  messages_opt_out?: boolean;
   /** Server-assigned; see rev's own doc comment on Visit. */
   rev: number;
 }
@@ -1105,4 +1110,35 @@ export interface AttachmentBlob {
   /** Why the server refused it, kept for the sync review (the file stays openable). */
   refusal: string | null;
   used_at: Instant;
+}
+
+/**
+ * A message's confirmation link (P9, docs/schema.md's v37 additions): made by the device when it opens the message;
+ * only the token's sha256 is stored, the token itself is only in the text handed to WhatsApp. Never changed.
+ */
+export interface VisitLink {
+  id: string;
+  org_id: string;
+  visit_id: string;
+  /** Lower-case sha256 hex of the token. */
+  token_hash: string;
+  /** The end of the visit's day in Cairo. */
+  expires_at: Instant;
+  created_by: string;
+  created_at: Instant;
+  rev: number;
+}
+
+/** "هاجي" or "عايز أأجّل" (visit_responses.response). */
+export type VisitResponseKind = "coming" | "postpone";
+
+/** A patient's answer to a link or a WhatsApp button (P9): written by the server only, pulled. The latest one wins. */
+export interface VisitResponse {
+  id: string;
+  org_id: string;
+  visit_id: string;
+  link_id: string | null;
+  response: VisitResponseKind;
+  created_at: Instant;
+  rev: number;
 }

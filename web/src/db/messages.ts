@@ -1,5 +1,7 @@
 import { id } from "../domain/id";
 import { buildMessageLink } from "../domain/messageLink";
+import { CONFIRM_LINK_TOKEN, withLinkLines } from "../domain/messageTemplates";
+import { linkExpiry, linkTokenHash, linkUrl, makeLinkToken } from "../domain/visitLink";
 import {
   findMessageTemplate,
   isEditableTemplateKey,
@@ -13,7 +15,7 @@ import { resolveActingMembership } from "./actingMembership";
 import type { ClintraDatabase } from "./database";
 import { getDeviceBinding } from "./deviceRegistration";
 import { mutate } from "./mutate";
-import { AuditAction, type Membership, type Message, type MessageChannel, type MessageTemplate } from "./types";
+import { AuditAction, type Membership, type Message, type MessageChannel, type MessageTemplate, type VisitLink } from "./types";
 
 /**
  * Every refusal the message writers below can throw, as the thrown Error's
@@ -52,6 +54,11 @@ export interface RecordMessageAttemptInput {
   channel: MessageChannel;
   /** The rendered text, as the screen will hand it to WhatsApp or SMS. */
   body: string;
+  /**
+   * The public address confirmation links are made under (domain/visitLink.ts's publicLinkBase), or null where links
+   * are not available: then a line holding {{confirm_link}} is dropped from what is sent and stored.
+   */
+  linkBase?: string | null;
 }
 
 export interface RecordMessageAttemptResult {
@@ -75,12 +82,18 @@ export interface RecordMessageAttemptResult {
  *
  * Audited as "فتح رسالة واتساب" / "فتح رسالة SMS", naming the patient — never
  * the body or the phone.
+ *
+ * A body holding {{confirm_link}} for a visit still to come, with links
+ * available, gets a confirmation link (SPEC, P9 A): a new token whose sha256
+ * is written as a synced visit_links row in the same transaction; the token
+ * is only in the link handed to WhatsApp, while the stored body keeps
+ * {{confirm_link}} in its place. Otherwise the lines holding it are dropped.
  */
 export async function recordMessageAttempt(
   db: ClintraDatabase,
   input: RecordMessageAttemptInput,
 ): Promise<RecordMessageAttemptResult> {
-  const body = input.body.trim();
+  let body = input.body.trim();
   if (body === "") {
     throw new Error(MessageError.BodyRequired);
   }
@@ -90,8 +103,12 @@ export async function recordMessageAttempt(
 
   const actor = await resolveActingMembership(db);
   const device = await getDeviceBinding(db);
+  // Made before the transaction: crypto.subtle leaves Dexie's transaction zone.
+  const wantsLink = body.includes(CONFIRM_LINK_TOKEN) && (input.linkBase ?? null) !== null && (input.visitId ?? null) !== null;
+  const token = wantsLink ? makeLinkToken() : null;
+  const tokenHash = token === null ? null : await linkTokenHash(token);
 
-  return db.transaction("rw", [db.patients, db.visits, db.messages, db.audit_log, db.sync_ops], async () => {
+  return db.transaction("rw", [db.patients, db.visits, db.messages, db.visit_links, db.audit_log, db.sync_ops], async () => {
     const patient = await db.patients.get(input.patientId);
     if (!patient) {
       throw new Error(MessageError.PatientNotFound);
@@ -108,6 +125,10 @@ export async function recordMessageAttempt(
     }
 
     const now = new Date().toISOString();
+    const linked = token !== null && tokenHash !== null && visit !== undefined && (visit.status === "booked" || visit.status === "confirmed");
+    if (!linked) {
+      body = withLinkLines(body, false);
+    }
     const message: Message = {
       id: id(),
       org_id: patient.org_id,
@@ -124,7 +145,24 @@ export async function recordMessageAttempt(
       created_at: now,
       rev: 1,
     };
-    const link = buildMessageLink(message.channel, message.phone, message.body);
+    const link = buildMessageLink(message.channel, message.phone,
+      linked ? message.body.split(CONFIRM_LINK_TOKEN).join(linkUrl(input.linkBase as string, token)) : message.body);
+    if (linked) {
+      const linkRow: VisitLink = {
+        id: id(), org_id: patient.org_id, visit_id: visit.id, token_hash: tokenHash, expires_at: linkExpiry(visit.visit_date),
+        created_by: actor.id, created_at: now, rev: 1,
+      };
+      await mutate(db, {
+        table: db.visit_links,
+        entity: "visit_links",
+        entityId: linkRow.id,
+        action: AuditAction.Create,
+        before: null,
+        after: linkRow,
+        actorMembershipId: actor.id,
+        orgId: patient.org_id,
+      });
+    }
 
     const auditLogId = await mutate(db, {
       table: db.messages,

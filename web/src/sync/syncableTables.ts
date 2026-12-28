@@ -34,6 +34,7 @@ export const SYNCABLE_TABLES = [
   "services",
   "visit_form_data",
   "visit_form_revisions",
+  "visit_links",
   "visits",
 ] as const;
 
