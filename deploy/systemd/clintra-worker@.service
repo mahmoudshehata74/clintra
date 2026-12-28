@@ -1,0 +1,23 @@
+[Unit]
+Description=Clintra background worker (%i queue)
+After=postgresql.service
+
+[Service]
+# One instance per queue (clintra-worker@reviews), so a slow review never delays another queue's job.
+Type=simple
+User=clintra
+Group=clintra
+WorkingDirectory=/srv/clintra/current/api
+# The worker's own env file: the only place the review provider's key is kept (AI.md, "Provider").
+EnvironmentFile=/etc/clintra/secrets/api-worker.env
+Environment=APP_CONFIG_CACHE=/srv/clintra/current/api/bootstrap/cache/worker.php
+Environment=APP_ROUTES_CACHE=/srv/clintra/current/api/bootstrap/cache/cli-routes.php
+Environment=VIEW_COMPILED_PATH=/srv/clintra/current/api/bootstrap/cache/views-cli
+ExecStart=/usr/bin/php artisan clintra:work %i
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

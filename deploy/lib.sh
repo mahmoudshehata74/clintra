@@ -99,6 +99,16 @@ check_panel_totp_key() {
 
 # Rebuilds an app's HTTP config cache for a release (deploy.sh, and the key
 # rotation for the panel), readable by the app's PHP-FPM user only.
+# The background worker's artisan (clintra:work): its own env file, which alone holds the review provider's key.
+api_worker() {
+    local release=$1
+    shift
+    local runner=()
+    if [[ $(id -un) != clintra ]]; then runner=(sudo -u clintra); fi
+    # shellcheck disable=SC2016
+    "${runner[@]}" env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/home/clintra         APP_CONFIG_CACHE="$release/api/bootstrap/cache/worker.php"         APP_ROUTES_CACHE="$release/api/bootstrap/cache/cli-routes.php"         VIEW_COMPILED_PATH="$release/api/bootstrap/cache/views-cli"         bash -c 'umask 077; set -a; source /etc/clintra/secrets/api-worker.env; set +a; cd "$1/api"; shift; exec php artisan "$@"' bash "$release" "$@"
+}
+
 cache_http_config() {
     local release=$1 app=$2
     # shellcheck disable=SC2016

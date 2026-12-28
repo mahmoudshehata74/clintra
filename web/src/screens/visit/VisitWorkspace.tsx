@@ -53,6 +53,7 @@ import { visitWorkspaceStrings as T } from "./strings";
 import CompletedVisitFields from "./VisitCorrection";
 import VisitSpecialtyForm from "./VisitSpecialtyForm";
 import PrevisitSummaryCard from "./PrevisitSummaryCard";
+import VisitReviewPanel from "./VisitReviewPanel";
 import FollowUpChips from "./FollowUpChips";
 import VisitVitalsFields from "./VisitVitalsFields";
 import {
@@ -349,8 +350,10 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
         <PatientProfileSheet patientId={data.patient.id} initialTab={profileTab} onDismiss={() => setProfileTab(null)} />
       )}
 
-      {/* `.visit-main` */}
-      <div className="flex flex-col gap-3.5 p-5">
+      {/* `.visit-main`, and `.visit-aside` beside it when there is room (under it on a phone). */}
+      <div className="@container">
+      <div className="grid grid-cols-1 @[820px]:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="flex min-w-0 flex-col gap-3.5 p-5">
         <CarePlanEntry visit={visit} />
 
         {canReadClinical && !completed && <PrevisitSummaryCard visit={visit} onOpenAttachments={() => setProfileTab("attachments")} />}
@@ -438,11 +441,29 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
 
         <FollowUpChips visit={visit} actingPractitionerId={actingPractitionerId} />
       </div>
+      {canReadClinical && (
+        <div className="px-5 pb-5 empty:hidden @[820px]:ps-0 @[820px]:pt-5">
+          <VisitReviewPanel
+            visit={visit}
+            practitionerMemberId={actingMembership && !isSupportMode() && actingPractitionerId !== null && actingPractitionerId === visit.practitioner_id
+              ? actingMembership.id : null}
+            readsClinical={canReadClinical && !isSupportMode()}
+            visitOpen={OPEN_STATUSES.has(visit.status)}
+            complaint={data.values.complaint ?? ""}
+            diagnosis={data.values.diagnosis ?? ""}
+          />
+        </div>
+      )}
+      </div>
+      </div>
 
       {layout === "sheet" ? <div className="sticky bottom-0 z-10">{runRow}</div> : runRow}
     </>
   );
 }
+
+/** A visit the doctor may still ask a review of (AI.md, "Flow" 1). */
+const OPEN_STATUSES: ReadonlySet<string> = new Set([VisitStatus.Booked, VisitStatus.Confirmed, VisitStatus.Arrived, VisitStatus.InRoom]);
 
 // `.pt-summary .qbtn` (its 8px radius on the control token).
 const QUICK_BUTTON =

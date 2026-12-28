@@ -115,6 +115,8 @@ api_cli "$release" config:cache
 chmod 600 "$release/api/bootstrap/cache/cli.php"
 api_cli "$release" route:cache
 api_cli "$release" view:cache
+api_worker "$release" config:cache
+chmod 600 "$release/api/bootstrap/cache/worker.php"
 admin_cli "$release" config:cache
 chmod 600 "$release/admin/bootstrap/cache/cli.php"
 admin_cli "$release" route:cache
@@ -142,6 +144,7 @@ mv -Tf "$BASE/.current-next" "$BASE/current"
 switched=1
 if [[ -n $old ]]; then ln -sfn "$old" "$BASE/previous"; fi
 sudo systemctl reload php8.3-fpm
+sudo systemctl restart clintra-worker@reviews.service
 api_cli "$release" clintra:preflight
 # After the switch, when the live release sends the key with every call: seeds written before N-8 are in clear.
 admin_cli "$release" panel:encrypt-totp-seeds

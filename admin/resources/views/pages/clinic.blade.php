@@ -93,6 +93,28 @@
                     </div>
                 @empty <p>مفيش طلبات مستنية موافقة</p> @endforelse
             </section>
+            @if ($reviewUsage)
+                @php($reviewModes = ['off' => 'مقفول', 'silent' => 'صامت', 'visible' => 'ظاهر'])
+                <section class="detail-card" aria-labelledby="clinic-reviews" data-review-settings>
+                    <div class="clinic-title"><h2 id="clinic-reviews">مساعد الـAI</h2><span class="state-chip {{ $reviewUsage['mode'] === 'off' ? '' : 'state-chip-success' }}" data-review-mode>{{ $reviewModes[$reviewUsage['mode']] ?? 'مقفول' }}</span></div>
+                    <form method="post" action="{{ route('panel.review-settings', ['org'=>$clinic['id']]) }}" class="review-settings-form">
+                        @csrf
+                        <fieldset class="field"><legend>الوضع</legend>
+                            @foreach ($reviewModes as $value => $label)
+                                <label><input type="radio" name="mode" value="{{ $value }}" @checked($reviewUsage['mode'] === $value)> {{ $label }}</label>
+                            @endforeach
+                            <p class="hint">صامت: المراجعة بتظهر بعد قفل الزيارة، والدكتور يقيّمها. ظاهر: بتظهر للدكتور أثناء الكشف.</p>
+                        </fieldset>
+                        <label class="field" for="review-cap">الحد الشهري<input class="in" id="review-cap" name="monthly_cap" type="number" inputmode="numeric" min="0" max="100000" required value="{{ $reviewUsage['monthly_cap'] }}"><span class="hint">مراجعات للعيادة كلها</span></label>
+                        <p data-review-usage>استخدام الشهر ده: <bdi dir="ltr">{{ $reviewUsage['month_count'] }}</bdi> من <bdi dir="ltr">{{ $reviewUsage['monthly_cap'] }}</bdi> · <bdi dir="ltr">{{ number_format($reviewUsage['month_tokens']) }}</bdi> توكن</p>
+                        <fieldset class="field"><legend>قبل الفتح</legend>
+                            <label><input type="checkbox" name="confirmed" value="1" data-review-confirmed> دكتور راجع نتيجة الاختبار، والعيادة وافقت كتابةً</label>
+                        </fieldset>
+                        <button class="run" type="button" data-open-step-up>احفظ</button>
+                        <x-step-up id="review-step-up" />
+                    </form>
+                </section>
+            @endif
             <section class="detail-card {{ $clinic['disabled_at'] ? '' : 'danger-card' }}" aria-labelledby="clinic-action-title">
                 <h2 id="clinic-action-title">{{ $clinic['disabled_at'] ? 'تشغيل العيادة' : 'إيقاف العيادة' }}</h2>
                 <p>{{ $clinic['disabled_at'] ? 'المزامنة هترجع، وكل اللي اتسجّل على الأجهزة وقت الإيقاف هيتبعت.' : 'أجهزة العيادة هتكمّل شغل على الجهاز، والمزامنة هتقف لحد ما العيادة تتشغّل تاني. مفيش أي بيانات بتتمسح.' }}</p>

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { setActiveMembershipId } from "../auth/session";
 import { describeAuditVerb } from "../domain/auditVerb";
-import { ClinicalProfileError, saveClinicalProfile, type ClinicalProfileInput } from "./clinicalProfiles";
+import { ClinicalProfileError, saveClinicalProfile, saveReviewConsent, type ClinicalProfileInput } from "./clinicalProfiles";
 import { ClintraDatabase } from "./database";
 import { seedDatabase } from "./seed";
 import type { Membership, Patient } from "./types";
@@ -78,5 +78,27 @@ describe("saveClinicalProfile", () => {
     await writesNothing(() => saveClinicalProfile(db, "no-such-patient", INPUT), ClinicalProfileError.PatientNotFound);
     setActiveMembershipId(desk.id);
     await writesNothing(() => saveClinicalProfile(db, patient.id, INPUT), ClinicalProfileError.NotPractitioner);
+  });
+});
+
+describe("saveReviewConsent", () => {
+  it("records the patient's answer by the signed-in doctor, on the profile it creates or keeps, audited and queued", async () => {
+    const created = await saveReviewConsent(db, patient.id, "yes");
+    expect(created).toMatchObject({ patient_id: patient.id, allergies: [], no_known_allergies: false, review_consent: "yes", review_consent_by: doctor.id });
+    expect(Number.isNaN(Date.parse(created.review_consent_at ?? ""))).toBe(false);
+    await saveClinicalProfile(db, patient.id, INPUT);
+    const changed = await saveReviewConsent(db, patient.id, "no");
+    expect(changed).toMatchObject({ id: created.id, review_consent: "no", allergies: ["بنسلين"] });
+    const ops = (await db.sync_ops.toArray()).filter((op) => op.entity === "patient_clinical_profiles").sort((a, b) => a.created_at.localeCompare(b.created_at));
+    expect(ops).toHaveLength(3);
+    expect(ops.at(-1)?.payload).toMatchObject({ review_consent: "no", review_consent_by: doctor.id });
+    // The same answer again writes nothing.
+    await saveReviewConsent(db, patient.id, "no");
+    expect((await db.sync_ops.toArray()).filter((op) => op.entity === "patient_clinical_profiles")).toHaveLength(3);
+  });
+
+  it("is the doctor's to record: the front desk writes nothing", async () => {
+    setActiveMembershipId(desk.id);
+    await writesNothing(() => saveReviewConsent(db, patient.id, "yes"), ClinicalProfileError.NotPractitioner);
   });
 });

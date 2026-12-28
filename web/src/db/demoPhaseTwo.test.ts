@@ -81,6 +81,13 @@ describe("seedPhaseTwoDemo: clinical profiles", () => {
     expect(await profileOf("كريم فتحي")).toMatchObject({ allergies: ["بنسلين"], chronic_conditions: ["ضغط"], no_known_allergies: false });
     expect(await profileOf("سلوى إبراهيم")).toMatchObject({ allergies: [], no_known_allergies: true });
   });
+
+  it("records كريم's consent to the visit review, the demo's one review panel, and no one else's", async () => {
+    await seedPhaseTwoDemo(db, NOW);
+    const consented = (await db.patient_clinical_profiles.toArray()).filter((profile) => profile.review_consent === "yes");
+    const karim = (await db.patients.toArray()).find((patient) => patient.full_name === "كريم فتحي")!;
+    expect(consented.map((profile) => profile.patient_id)).toEqual([karim.id]);
+  });
 });
 
 describe("seedPhaseTwoDemo: prescriptions", () => {

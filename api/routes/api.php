@@ -9,6 +9,7 @@ use App\Http\Controllers\FormsController;
 use App\Http\Controllers\IdentityRolloutController;
 use App\Http\Controllers\InitialOwnerPinController;
 use App\Http\Controllers\OwnerSetupController;
+use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\StaffController;
 use App\Http\Controllers\StaffIdentityController;
 use App\Http\Controllers\SupportController;
@@ -66,6 +67,17 @@ Route::middleware(['membership', 'throttle:attachments', 'person:enforced'])->gr
     Route::put('/attachments/{attachment}/thumb', [AttachmentFileController::class, 'putThumb']);
     Route::get('/attachments/{attachment}/file', [AttachmentFileController::class, 'getFile']);
     Route::get('/attachments/{attachment}/thumb', [AttachmentFileController::class, 'getThumb']);
+});
+
+// The visit review (P10, AI.md), online only and never synced — see
+// App\Http\Controllers\ReviewController.
+Route::middleware(['membership', 'throttle:reviews', 'person:enforced'])->group(function () {
+    Route::get('/reviews/settings', [ReviewController::class, 'settings']);
+    Route::post('/visits/{visit}/reviews', [ReviewController::class, 'store']);
+    Route::get('/visits/{visit}/reviews', [ReviewController::class, 'index']);
+    Route::get('/reviews/{review}', [ReviewController::class, 'show']);
+    Route::post('/reviews/{review}/cancel', [ReviewController::class, 'cancel']);
+    Route::post('/reviews/{review}/marks', [ReviewController::class, 'mark']);
 });
 
 // Identity (docs/design-identity-permissions.md, 6.5, and its "A1

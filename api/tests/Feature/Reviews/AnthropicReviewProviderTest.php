@@ -39,6 +39,12 @@ test('a refusal or a cut answer is a failure, never a partial result', function 
     expect([$answer->ok, $answer->reason, $answer->text])->toBe([false, $reason, null]);
 })->with([['refusal', 'refused'], ['max_tokens', 'cut']]);
 
+test('a timeout is a failure that is not tried again: two would outlast the review (AI.md, one retry on 429, 5xx or a rejected answer)', function () {
+    Http::fake(fn () => throw new Illuminate\Http\Client\ConnectionException('timed out'));
+    $answer = anthropicProvider()->ask([], 's', []);
+    expect([$answer->ok, $answer->reason, $answer->retryable])->toBe([false, 'timeout', false]);
+});
+
 test('a 429 or a 5xx may be retried; another 4xx is a failure', function (int $status, string $reason, bool $retryable) {
     Http::fake(['*' => Http::response(['type' => 'error', 'error' => ['type' => 'x', 'message' => 'no']], $status)]);
     $answer = anthropicProvider()->ask([], 's', []);

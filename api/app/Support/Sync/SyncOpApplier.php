@@ -166,7 +166,7 @@ class SyncOpApplier
             return $this->rejected($op, 'invalid_form_value');
         }
 
-        $clinicalProfileRule = $this->applyClinicalProfileRule($op, $table);
+        $clinicalProfileRule = $this->applyClinicalProfileRule($op, $table, $currentOrgId, $membershipId);
 
         if ($clinicalProfileRule !== null) {
             return $clinicalProfileRule;
@@ -1981,10 +1981,15 @@ class SyncOpApplier
      *   (`clinical_profile_invalid`).
      * - In an enforced organization only a practitioner writes it
      *   (`permission_denied`); the front desk neither reads nor writes it.
+     * - The review consent (P10, AI.md): `review_consent` is yes, no or none,
+     *   with its `review_consent_by` and `review_consent_at` set exactly when
+     *   it is (`clinical_profile_invalid`); a consent the op changes is
+     *   claimed by the acting person, as an actor column is
+     *   (`actor_mismatch`, `actor_not_in_org`).
      *
      * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
      */
-    private function applyClinicalProfileRule(array $op, string $table): ?array
+    private function applyClinicalProfileRule(array $op, string $table, string $orgId, string $membershipId): ?array
     {
         if ($table !== 'patient_clinical_profiles') {
             return null;
@@ -2013,6 +2018,11 @@ class SyncOpApplier
             && $this->isTextList($row['chronic_conditions'] ?? [], SyncableTables::PROFILE_MAX_CONDITIONS)
             && $this->isMedicationList($row['current_medications'] ?? [])
             && is_bool($noKnown) && ! ($noKnown && ($row['allergies'] ?? []) !== []);
+        $consent = $row['review_consent'] ?? null;
+        $valid = $valid && ($consent === null || in_array($consent, SyncableTables::REVIEW_CONSENT_VALUES, true))
+            && ($consent === null) === (($row['review_consent_by'] ?? null) === null)
+            && ($consent === null) === (($row['review_consent_at'] ?? null) === null)
+            && ($consent === null || $this->isTimestamp($row['review_consent_at']));
         if (! $valid) {
             return $this->rejected($op, 'clinical_profile_invalid');
         }
@@ -2020,6 +2030,17 @@ class SyncOpApplier
         if ($this->identity !== null
             && DB::table('memberships')->where('id', $this->identity['membership_id'])->value('practitioner_id') === null) {
             return $this->rejected($op, 'permission_denied');
+        }
+
+        $consentChanged = false;
+        foreach (['review_consent', 'review_consent_by', 'review_consent_at'] as $column) {
+            if (array_key_exists($column, $payload) && ($stored === null ? $payload[$column] !== null
+                : ! $this->sameColumnValue($column, $payload[$column], $stored->{$column}))) {
+                $consentChanged = true;
+            }
+        }
+        if ($consentChanged && $consent !== null) {
+            return $this->followUpActorRefusal($op, $row['review_consent_by'], $orgId, $membershipId);
         }
 
         return null;

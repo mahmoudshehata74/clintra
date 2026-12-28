@@ -40,6 +40,10 @@ final class Clinic extends Page
     #[Locked]
     public ?array $attachmentUsage = null;
 
+    /** The review assistant's mode, cap and this month's use (P10); null when it could not be read. */
+    #[Locked]
+    public ?array $reviewUsage = null;
+
     #[Locked]
     public ?string $error = null;
 
@@ -76,6 +80,8 @@ final class Clinic extends Page
         $this->activeAdminCount = $approvals['active_admin_count'];
         $usage = $platform->orgAttachmentUsage(Auth::guard('platform')->id(), $org);
         $this->attachmentUsage = $usage['ok'] ? ['used' => (int) $usage['used_bytes'], 'quota' => (int) config('panel.attachments_quota_bytes')] : null;
+        $reviews = $platform->orgReviewUsage(Auth::guard('platform')->id(), $org);
+        $this->reviewUsage = $reviews['ok'] ? array_intersect_key($reviews, array_flip(['mode', 'monthly_cap', 'month_count', 'month_tokens'])) : null;
     }
 
     public function getHeading(): string

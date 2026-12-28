@@ -1,7 +1,5 @@
 import { getApiBaseUrl } from "../config/apiBaseUrl";
-import { getActiveMembershipId } from "../auth/session";
-import { identityClock } from "../auth/identityClient";
-import { requestProof } from "../auth/proof";
+import { deviceProofHeaders, type ProofHeaders } from "../auth/deviceProofs";
 import type { ClintraDatabase } from "../db/database";
 
 export type AttachmentPart = "file" | "thumb";
@@ -26,8 +24,6 @@ export interface AttachmentTransport {
   upload(attachmentId: string, part: AttachmentPart, blob: Blob): Promise<UploadResult>;
   download(attachmentId: string, part: AttachmentPart): Promise<DownloadResult>;
 }
-
-type ProofHeaders = (url: string, body: Uint8Array | string, method: string) => Promise<Record<string, string>>;
 
 /** The server's refusals an upload never recovers from; anything else waits and tries again. */
 const FINAL_REFUSALS = new Set(["attachment_size", "attachment_hash", "attachment_type", "attachment_exists", "attachment_removed", "quota_exceeded"]);
@@ -122,16 +118,5 @@ export async function resolveAttachmentTransport(db: ClintraDatabase): Promise<A
     return memory;
   }
   const baseUrl = getApiBaseUrl();
-  return new HttpAttachmentTransport(device.token, baseUrl, undefined, async (url, body, method) => {
-    const key = await db.device_keys.get(device.id);
-    if (!key?.bound) return {};
-    const membership = getActiveMembershipId();
-    const person = membership ? await db.credentials.where("[device_id+membership_id]").equals([device.id, membership]).first() : undefined;
-    const time = await identityClock(baseUrl);
-    const proofs: Record<string, string> = { "X-Clintra-Device-Proof": await requestProof(key.private_key, method, url, body, time) };
-    if (person && !person.must_change_password) {
-      proofs["X-Clintra-Person-Proof"] = await requestProof(person.private_key, method, url, body, time, person.id);
-    }
-    return proofs;
-  });
+  return new HttpAttachmentTransport(device.token, baseUrl, undefined, deviceProofHeaders(db, device.id, baseUrl));
 }

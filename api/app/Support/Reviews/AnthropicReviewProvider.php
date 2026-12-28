@@ -67,7 +67,7 @@ final class AnthropicReviewProvider implements ReviewProvider
                 'output_config' => ['format' => ['type' => 'json_schema', 'schema' => $schema]],
             ]);
         } catch (ConnectionException) {
-            return ProviderAnswer::failed('timeout', retryable: true);
+            return ProviderAnswer::failed('timeout');
         }
 
         $status = $response->status();

@@ -79,6 +79,11 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(60)->by('attachments:'.($request->bearerToken() ?? $request->ip()));
         });
 
+        // A review is polled every 2 s for up to 90 s (AI.md, "Flow").
+        RateLimiter::for('reviews', function (Request $request) {
+            return Limit::perMinute(90)->by('reviews:'.($request->bearerToken() ?? $request->ip()));
+        });
+
         RateLimiter::for('auth', function (Request $request) {
             return Limit::perMinutes(15, 30)->by('auth:'.($request->bearerToken() ?? $request->ip()));
         });

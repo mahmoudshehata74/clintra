@@ -1015,6 +1015,9 @@ export interface ProfileMedication {
  * medications. One per patient, clinical: practitioners write it, the front
  * desk is shown none of it. Never deleted.
  */
+/** A patient's answer to the visit review (patient_clinical_profiles.review_consent). */
+export type ReviewConsent = "yes" | "no";
+
 export interface PatientClinicalProfile {
   id: string;
   org_id: string;
@@ -1027,6 +1030,14 @@ export interface PatientClinicalProfile {
   chronic_conditions: string[];
   /** At most 30. */
   current_medications: ProfileMedication[];
+  /**
+   * The patient's answer to the visit review (AI.md): "yes", "no", or none
+   * yet; who recorded it and when, set exactly when it is. Absent on a row
+   * written before the column existed.
+   */
+  review_consent?: ReviewConsent | null;
+  review_consent_by?: string | null;
+  review_consent_at?: Instant | null;
   /** Membership id: who changed it last. */
   updated_by: string;
   updated_at: Instant;

@@ -24,7 +24,7 @@ final class FakeReviewProvider implements ReviewProvider
     public function ask(array $input, string $system, array $schema): ProviderAnswer
     {
         $complaint = (string) ($input['complaint'] ?? '');
-        foreach (['timeout' => [false, 'timeout', true], '429' => [false, 'rate_limited', true], 'refusal' => [false, 'refused', false], 'cut' => [false, 'cut', false]] as $scenario => [, $reason, $retryable]) {
+        foreach (['timeout' => [false, 'timeout', false], '429' => [false, 'rate_limited', true], 'refusal' => [false, 'refused', false], 'cut' => [false, 'cut', false]] as $scenario => [, $reason, $retryable]) {
             if (str_contains($complaint, 'fake:'.$scenario)) {
                 return ProviderAnswer::failed($reason, $retryable, 100, 0);
             }

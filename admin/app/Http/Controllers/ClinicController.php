@@ -36,6 +36,16 @@ final class ClinicController
         return redirect()->route('filament.admin.pages.clinic', ['org' => $org])->with('notice', $request->input('disabled') === '1' ? 'اتوقفت العيادة' : 'اشتغلت العيادة');
     }
 
+    public function reviewSettings(Request $request, Platform $platform, string $org)
+    {
+        abort_unless(Str::isUuid($org), 404);
+        $result = $platform->setReviewSettings(Auth::guard('platform')->id(), $request->input('otp'), $org,
+            $request->input('mode'), $request->input('monthly_cap'), $request->input('confirmed'));
+        if (! $result['ok']) return $this->refuse($request, $org, $result);
+
+        return redirect($this->clinicUrl($org))->with('notice', 'اتحفظت إعدادات المساعد');
+    }
+
     public function addPractitioner(Request $request, Platform $platform, string $org)
     {
         abort_unless(Str::isUuid($org), 404);
