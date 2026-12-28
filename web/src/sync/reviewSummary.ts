@@ -102,6 +102,7 @@ const REASON_LABELS: Record<string, string> = {
   actor_mismatch: identityStrings.actor_mismatch,
   permission_denied: identityStrings.permission_denied,
   invalid_vitals: "راجع أرقام العلامات الحيوية للزيارة",
+  form_not_for_visit: "النموذج ده مش نموذج دكتور الزيارة، أو الزيارة ليها نموذج منه قبل كده",
   permission_escalation: identityStrings.permission_escalation,
   support_read_only: "جهاز الدعم للقراءة بس، مفيش تغيير بيتحفظ منه",
 };
