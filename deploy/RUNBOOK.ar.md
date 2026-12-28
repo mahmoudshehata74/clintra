@@ -229,3 +229,17 @@ PHP-FPM وnginx وTLS والمؤقتات. بعد ذلك افتح جلسة `clint
   لو السكربت وقف في النص، المفتاح الجديد محفوظ في `/etc/clintra/secrets/panel-totp-key.pending`؛ متمسحوش قبل ما تتأكد إن اللوحة شغالة بيه.
   النسخ الاحتياطية القديمة لسه بالمفتاح القديم (واللي قبل التحديث ده من غير تشفير): لو نسخة منها اتسربت،
   اعمل `reset-totp` لكل المسؤولين.
+
+## العامل الخلفي ومميزات العيادة
+
+- العامل بيشتغل كخدمتين: `clintra-worker@reviews` (مراجعة الكشف) و`clintra-worker@messages` (الرسايل الأوتوماتيك).
+  كل نشر بيعيد تشغيلهم. للتأكد: `systemctl status clintra-worker@reviews clintra-worker@messages`، والسجل:
+  `journalctl -u clintra-worker@messages`. `selftest.sh` بيتأكد إنهم شغالين وإن العامل داخل بحساب `clintra_worker`.
+- مراجعة الكشف مقفولة لكل العيادات لحد ما: `REVIEW_ENABLED=true` و`REVIEW_MODEL` في ملفات `api-http.env` و`api-cli.env`
+  و`api-worker.env`، ومفتاح المزوّد `REVIEW_PROVIDER_KEY` في `api-worker.env` بس. بعدها كل عيادة بتتفتح من صفحتها في
+  اللوحة (كود التحقق، وتعليم إن دكتور راجع نتيجة الاختبار والعيادة وافقت كتابةً).
+- الرسايل الأوتوماتيك مقفولة لحد ما يتعمل تطبيق واتساب عند Meta ويتوافق على قالبين (تأكيد وتذكير) جسمهم بياخد ستة
+  قيم بالترتيب: العيادة، اليوم، الساعة، الدكتور، تليفون العيادة، لينك التأكيد. القيم في `deploy/README.md`. بعدها كل
+  عيادة بتتفتح من اللوحة.
+- لقفل أي واحدة فورًا لكل العيادات: `REVIEW_ENABLED=false` أو `MESSAGES_ENABLED=false` في الملفات التلاتة، وبعدين
+  `systemctl restart php8.3-fpm clintra-worker@reviews clintra-worker@messages`.

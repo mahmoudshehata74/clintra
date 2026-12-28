@@ -697,6 +697,58 @@ something scenario 18 can "pass."
 
 ---
 
+## Phases 2 and 4
+
+These five scenarios cover what phases 2 and 4 added. Run them after Scenario 18 on the same two devices.
+
+### Scenario 19 — An attachment taken offline, then synced to a second device
+
+1. Turn off Device 1's Wi-Fi. Open a patient's profile, tab "مرفقات", "صوّر بالكاميرا" (or "اختار ملف"), save it
+   as "أشعة صدر".
+2. The card shows "مستني النت"; the visit and the rest of the app work as usual.
+3. Turn Wi-Fi back on. Within a sync cycle the card loses "مستني النت".
+4. On Device 2, open the same patient: the card shows the title, kind and date; a doctor sees its thumbnail and
+   opens it. Signed in as the front desk, the card shows no thumbnail and opens nothing.
+
+Record: the time from Wi-Fi on to the card's change on Device 1, and from there to Device 2 showing it.
+
+### Scenario 20 — A follow-up overdue, then booked
+
+1. Complete a visit with "متابعة بعد: أسبوع"; move the device clock (or wait) past the due day.
+2. "المتابعات" lists it under overdue; the morning summary counts it.
+3. Book the patient from the follow-up row. On Device 2 the row leaves the overdue list and the timeline shows
+   "محجوزة".
+
+### Scenario 21 — A form published, then used on both devices
+
+1. Online, as the owner: الإعدادات ← النماذج, make a small form (two fields), publish it, and set it for a doctor.
+2. On Device 2, open that doctor's visit: the form shows under the diagnosis. Fill it, close the visit.
+3. On Device 1, open the visit: the values show read-only; the profile's timeline shows its line.
+
+### Scenario 22 — A confirmation link answered
+
+Needs `VITE_PUBLIC_LINK_BASE` built in (deploy.sh does it) and a phone with WhatsApp.
+
+1. On Device 1, book a visit for tomorrow, open "تأكيد الحجز" from the row's menu, and send it. The text WhatsApp
+   opens with has the link; the stored message (آخر الرسائل) keeps "{{confirm_link}}".
+2. Open the link on a phone: the clinic, branch, its phone, the day and the time — no patient name. Tap "عايز أأجّل".
+3. Within a sync cycle Device 2's row shows "عايزين يأجّلوا"; tapping it opens the move sheet. The morning summary
+   counts it. Nothing moved by itself.
+4. Cancel the visit; open the link again: "اللينك ده خلص" with the clinic's phone.
+
+### Scenario 23 — The assistant with the connection cut
+
+Needs the review assistant turned on for the clinic from the panel and a provider configured (or skip and record
+"not configured").
+
+1. In a visit, write the complaint and a first impression; "راجع معايا" (record the patient's answer the first time).
+2. While it says "بيراجع الكشف", turn off Wi-Fi. Within 90 s the panel offers "جرّب تاني"; the form, the
+   prescription and "قفل الزيارة" keep working.
+3. Wi-Fi on, "جرّب تاني", wait for the answer; "أضف للتشخيص" appends the name to the diagnosis.
+4. Edit the complaint: the panel says "غيّرت الكشف بعد المراجعة دي."
+
+---
+
 ## Closing
 
 ### Results
@@ -721,6 +773,11 @@ something scenario 18 can "pass."
 | 16 | Same-patient edit conflict, both actions | | |
 | 17 | Device replacement, timing + data | | |
 | 18 | Revoke lost device's token | | |
+| 19 | Attachment offline then second device | | |
+| 20 | Follow-up overdue then booked | | |
+| 21 | Form published, used on both devices | | |
+| 22 | Link answered | | |
+| 23 | Assistant with the connection cut | | |
 
 ### Hard stop vs. note for later
 

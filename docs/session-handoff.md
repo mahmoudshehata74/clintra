@@ -679,3 +679,22 @@ show the pending PIN line for that owner and pull the membership update after
 the first device sets it. A stopped doctor is removed from new operational
 choices; linked members do not see doctor screens while that link is inactive.
 Past visits and reports retain the doctor's name.
+
+## Phases 2 and 4 (December 2026)
+
+Built package by package on `build/phase-2-4-ai` (local/build/START.md's order): follow-ups (P1, screen 20), the weekly
+report and the morning summary (P2, 21–22), prescriptions repeat, saved lists and durations (P3, 24), booking all of a
+plan's sessions (P4, 25), the clinical profile and visit fields (P5), specialty forms and the form builder (P6, 26–28),
+attachments (P7, 29), the pre-visit summary and timeline rows (P8, 23), the visit review (P10, 23 and 30, AI.md), the
+confirmation link and automatic messages (P9, 31–32). Each package's choices where the spec left room are in
+local/build/DECISIONS.md and its review in local/build/reviews/.
+
+Standing rules that came with them:
+- Server-written rows devices only pull (form definitions, visit answers, automatic messages) are written by SECURITY
+  DEFINER functions owned by a feature role, with a null-device ledger row under the clinic's `sync_seq` lock.
+- Nothing clinical leaves a clinic: the review's input is scrubbed of the patient's name and phone and never logged;
+  the link page shows no patient; automatic messages store no body and no phone.
+- The worker (`clintra:work reviews|messages`) logs in as `clintra_worker`, which may only execute the job functions,
+  and calls out with no transaction open. The review assistant and automatic messages are off everywhere until the
+  panel turns a clinic on; `REVIEW_ENABLED` and `MESSAGES_ENABLED` are the kill switches.
+- The front desk sees attachments' titles, kinds and dates, never their contents, and no review.

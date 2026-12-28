@@ -9,7 +9,8 @@ import { gotoSeededDay, openBookingSheet, OWNER_NAME, OWNER_PIN, PATIENTS, reloa
  * BENCH_CHROMIUM=<chrome.exe> to drive another Chromium build) runs it on the
  * desktop project. It times the booking sheet's patient search (typing to the
  * first visible result, the 120 ms debounce included) 15 times among 5,000
- * patients, without and with 20,000 completed visits, each sample cold (see measure), and splits the in-page
+ * patients, without and with 200 attachments and 20,000 completed visits, each sample cold (see measure); with the
+ * attachments it also times opening the day (reload, sign in, the day's rows shown). It splits the in-page
  * cost into the IndexedDB reads and the name normalisation. Results go to
  * the console and to BENCH_OUT (JSON) when set.
  */
@@ -139,6 +140,25 @@ test("patient search benchmark, 5,000 patients", async ({ page, browser }) => {
 
   const few = await measure(page);
   result.fewVisits = { medianMs: median(few), samples: few, ...(await breakdown(page)) };
+
+  // Phases 2 and 4 (docs/hardening.md): 200 attachments' metadata must not slow the search or opening the day.
+  const [location] = await readStore<{ id: string }>(page, "locations");
+  const [owner] = await readStore<{ id: string }>(page, "memberships");
+  await putRows(page, "attachments", Array.from({ length: 200 }, (_, index) => ({
+    id: randomUUID(), org_id: organization.id, location_id: location.id, patient_id: patients[index].id, visit_id: null, kind: "lab",
+    title: `تحليل ${index + 1}`, taken_on: "2026-12-01", mime: "image/jpeg", size_bytes: 1000, sha256: "a".repeat(64), width: 100, height: 100,
+    has_thumb: false, created_by: owner.id, created_at: now, removed_at: null, removed_by: null, rev: 1,
+  })));
+  const withAttachments = await measure(page);
+  const dayOpen: number[] = [];
+  for (let i = 0; i < SAMPLES; i++) {
+    const start = Date.now();
+    await reloadAs(page, { name: OWNER_NAME, pin: OWNER_PIN });
+    await expect(rowFor(page, PATIENTS.mona)).toBeVisible();
+    dayOpen.push(Date.now() - start);
+  }
+  result.withAttachments = { searchMedianMs: median(withAttachments), searchSamples: withAttachments,
+    dayOpenMedianMs: median(dayOpen), dayOpenSamples: dayOpen };
 
   const [template] = await readStore<Visit>(page, "visits");
   const visits = Array.from({ length: 20_000 }, (_, index) => ({
