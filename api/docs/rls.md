@@ -2267,3 +2267,37 @@ The panel reads a clinic's usage through
 `clintra_admin_stats`, which holds `SELECT` of `attachments (id, org_id,
 size_bytes)` and `attachment_files (attachment_id, org_id)` only — never a
 byte of a file.
+
+## Visit reviews
+
+`2026_09_12_000098_add_visit_reviews.php` adds the visit review (AI.md). All
+three tables are FORCE RLS on `org_id = current_org()` and none is synced:
+
+- `clinic_review_settings` (one row per clinic; none reads as off): clintra_app
+  may only SELECT it. It is written by
+  `platform.admin_set_review_settings`, owned by clintra_admin_features, after
+  the panel's step-up; turning a clinic on needs the confirmation flag, and
+  every call writes `org.review_settings` to the admin log with the mode and
+  cap only.
+- `visit_reviews`: clintra_app INSERTs a request (ReviewController builds the
+  scrubbed input from the server's own rows) and may UPDATE only `status`,
+  `input` and `finished_at` — a cancel, or expiring a review older than two
+  minutes. The worker logs in as clintra_worker and can do nothing but
+  EXECUTE `review_claim()` and `review_finish(uuid, jsonb)`, owned by
+  clintra_jobs (BYPASSRLS, so they claim across clinics), which hold the
+  columns those bodies use and SELECT on `patients(id, full_name, phone)` for
+  the answer's scrubber check. `review_claim()` expires stale rows and takes
+  the oldest queued one `FOR UPDATE SKIP LOCKED`; `review_finish()` writes
+  only a row still `running`, so a cancelled or expired review is never
+  written over. A CHECK holds that an ended review keeps no input; its hash
+  stays.
+- `visit_review_marks`: append-only (INSERT and SELECT for clintra_app).
+
+The patient's consent is three columns of `patient_clinical_profiles`
+(`review_consent`, `review_consent_by`, `review_consent_at`), granted to
+clintra_app with that row's other writable columns and held by the applier
+(set together; the claimant is the acting member). The panel's usage figures
+come from `platform.admin_org_review_usage`, owned by clintra_admin_stats,
+which reads counts and tokens, never content.
+`tests/Feature/Reviews/VisitReviewsTest.php` and
+`tests/Feature/Rls/FeatureRolesTest.php` cover each rule.

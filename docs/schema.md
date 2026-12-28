@@ -1699,3 +1699,26 @@ id>:file|thumb`), `attachment_id`, `part`, `blob`, `size`, `state`
 (`waiting`, `uploaded`, `refused`), `refusal`, `used_at`. A waiting or
 refused copy is never dropped; uploaded copies are a cache of 200 MB, the
 least recently used dropped first.
+
+### Visit reviews (phases 2 and 4, P10)
+
+AI.md; screens 23, 30 and 32. Server-side only (`2026_09_12_000098`), never
+synced, read over HTTP (`ReviewController`); Dexie's schema is unchanged.
+
+- `clinic_review_settings`: `org_id` (primary key), `mode` (`off`, `silent`,
+  `visible`; no row is off), `monthly_cap` (default 500), `updated_at`.
+- `visit_reviews`: `id` (made on the device, so a repeated request is one
+  review), `org_id`, `location_id`, `visit_id`, `patient_id`,
+  `practitioner_id`, `requested_by` (composite keys), `mode` (`silent`,
+  `visible`), `status` (`queued`, `running`, `done`, `failed`, `cancelled`,
+  `expired`), `input jsonb` (null once the review ends), `input_hash`,
+  `result jsonb`, `failure`, `provider`, `model`, `prompt_version`,
+  `input_tokens`, `output_tokens`, `created_at`, `started_at`,
+  `finished_at`.
+- `visit_review_marks` (append-only): `id`, `org_id`, `review_id`, `item`
+  (a suggestion's index, or null), `mark` (`added`, `dismissed`, `useful`,
+  `neutral`, `wrong`), `marked_by`, `marked_at`.
+
+`patient_clinical_profiles` gains `review_consent` (`yes`, `no` or null),
+`review_consent_by` and `review_consent_at`, set together, synced and audited
+with the rest of the row; the device's stored rows gain the optional columns.
