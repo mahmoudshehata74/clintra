@@ -41,8 +41,9 @@ test('the panel can reach exactly its B6a functions and no table or column', fun
         'platform.admin_encrypt_totp_seeds', 'platform.admin_enrolment_begin', 'platform.admin_enrolment_complete', 'platform.admin_log_page', 'platform.admin_log_refusal', 'platform.admin_login', 'platform.admin_logout',
         'platform.admin_open_support_session',
         'platform.admin_org_approvals', 'platform.admin_org_attachment_usage', 'platform.admin_org_detail', 'platform.admin_org_devices', 'platform.admin_org_figures', 'platform.admin_org_list', 'platform.admin_org_names',
+        'platform.admin_org_review_usage',
         'platform.admin_provision_organization', 'platform.admin_request_code', 'platform.admin_revoke_device', 'platform.admin_set_org_disabled',
-        'platform.admin_set_practitioner_active', 'platform.admin_totp_key_check', 'platform.admin_whoami',
+        'platform.admin_set_practitioner_active', 'platform.admin_set_review_settings', 'platform.admin_totp_key_check', 'platform.admin_whoami',
     ]);
     $tables = $this->asOwner()->select(<<<'SQL'
         SELECT n.nspname,c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -90,7 +91,7 @@ test('no public or platform function exposes PUBLIC EXECUTE and crypto is schema
 });
 
 test('every auth function has the exact owner security settings and EXECUTE callers of 6.5', function () {
-    $actions = ['clintra_admin_device', 'clintra_admin_mint', 'clintra_admin_org', 'clintra_admin_provision', 'clintra_admin_stats', 'clintra_admin_support'];
+    $actions = ['clintra_admin_device', 'clintra_admin_features', 'clintra_admin_mint', 'clintra_admin_org', 'clintra_admin_provision', 'clintra_admin_stats', 'clintra_admin_support'];
     $expected = [
         'admin_whoami' => ['clintra_admin_app'], 'admin_log_page' => ['clintra_admin_app'],
         'totp_at' => [], 'admin_login' => ['clintra_admin_app'], 'admin_logout' => ['clintra_admin_app'],

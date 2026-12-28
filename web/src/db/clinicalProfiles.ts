@@ -9,7 +9,7 @@ import { id } from "../domain/id";
 import { resolveActingMembership } from "./actingMembership";
 import type { ClintraDatabase } from "./database";
 import { mutate } from "./mutate";
-import { AuditAction, type PatientClinicalProfile, type ProfileMedication } from "./types";
+import { AuditAction, type PatientClinicalProfile, type ProfileMedication, type ReviewConsent } from "./types";
 
 /** Every refusal saveClinicalProfile throws, as the error's message; each leaves nothing written. */
 export const ClinicalProfileError = {
@@ -101,6 +101,48 @@ export async function saveClinicalProfile(
     const after: PatientClinicalProfile = before
       ? { ...before, ...fields, updated_by: actor.id, updated_at: new Date().toISOString() }
       : { id: id(), org_id: patient.org_id, patient_id: patientId, ...fields, updated_by: actor.id, updated_at: new Date().toISOString(), rev: 1 };
+    await mutate(db, {
+      table: db.patient_clinical_profiles,
+      entity: "patient_clinical_profiles",
+      entityId: after.id,
+      action: before ? AuditAction.Update : AuditAction.Create,
+      before: before ?? null,
+      after,
+      actorMembershipId: actor.id,
+      orgId: patient.org_id,
+    });
+    return after;
+  });
+}
+
+/**
+ * Records the patient's answer to the visit review (AI.md, "Flow" 2): "yes"
+ * or "no" by the signed-in doctor, now — on the profile, created empty if
+ * there is none, written like the rest of that row (synced, audited). The
+ * same answer again writes nothing.
+ */
+export async function saveReviewConsent(db: ClintraDatabase, patientId: string, consent: ReviewConsent): Promise<PatientClinicalProfile> {
+  const actor = await resolveActingMembership(db);
+  if (actor.practitioner_id === null) {
+    throw new Error(ClinicalProfileError.NotPractitioner);
+  }
+  return db.transaction("rw", db.patients, db.patient_clinical_profiles, db.audit_log, db.sync_ops, async () => {
+    const patient = await db.patients.get(patientId);
+    if (!patient) {
+      throw new Error(ClinicalProfileError.PatientNotFound);
+    }
+    const before = await db.patient_clinical_profiles.where("patient_id").equals(patientId).first();
+    if (before?.review_consent === consent) {
+      return before;
+    }
+    const now = new Date().toISOString();
+    const consentFields = { review_consent: consent, review_consent_by: actor.id, review_consent_at: now };
+    const after: PatientClinicalProfile = before
+      ? { ...before, ...consentFields, updated_by: actor.id, updated_at: now }
+      : {
+          id: id(), org_id: patient.org_id, patient_id: patientId, allergies: [], no_known_allergies: false, chronic_conditions: [],
+          current_medications: [], ...consentFields, updated_by: actor.id, updated_at: now, rev: 1,
+        };
     await mutate(db, {
       table: db.patient_clinical_profiles,
       entity: "patient_clinical_profiles",

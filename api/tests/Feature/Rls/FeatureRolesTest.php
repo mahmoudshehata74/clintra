@@ -73,14 +73,14 @@ test('the worker logs in without bypass, inherits nothing, belongs to nothing an
     expect(DB::connection('pgsql_worker')->selectOne('SELECT current_user AS name')->name)->toBe('clintra_worker');
 });
 
-test('the worker can execute no function yet and holds no table or column privilege', function () {
+test('the worker can execute the review job functions only and holds no table or column privilege', function () {
     $reachable = $this->asOwner()->select(<<<'SQL'
         SELECT n.nspname||'.'||p.proname AS name FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
         WHERE n.nspname NOT IN ('pg_catalog','information_schema')
           AND has_schema_privilege('clintra_worker',n.oid,'USAGE')
           AND has_function_privilege('clintra_worker',p.oid,'EXECUTE') ORDER BY 1
     SQL);
-    expect(array_column($reachable, 'name'))->toBe([]);
+    expect(array_column($reachable, 'name'))->toBe(['public.review_claim', 'public.review_finish']);
 
     $tables = $this->asOwner()->select(<<<'SQL'
         SELECT n.nspname||'.'||c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -100,18 +100,43 @@ test('the worker can execute no function yet and holds no table or column privil
 });
 
 /**
- * What each function role holds, as migrations gave it: clintra_forms owns
- * publish_form and archive_form (2026_09_12_000095_add_form_publishing.php)
- * and holds exactly what they read and write; the others nothing yet.
+ * What each function role holds, as migrations gave it, exactly what its
+ * functions read and write: clintra_forms owns publish_form and archive_form
+ * (2026_09_12_000095_add_form_publishing.php); clintra_jobs owns the review
+ * worker's review_claim and review_finish, and clintra_admin_features the
+ * panel's admin_set_review_settings (2026_09_12_000098_add_visit_reviews.php).
  *
  * @return array{functions: list<string>, executes: list<string>, privileges: list<string>}
  */
 function featureRoleExpectations(string $role): array
 {
-    if ($role !== 'clintra_forms') {
-        return ['functions' => [], 'executes' => [], 'privileges' => []];
+    $columns = fn (string $table, string $privilege, array $names, string $schema = 'public') => array_map(fn ($name) => "{$schema}.{$table}.{$name}:{$privilege}", $names);
+    $sorted = function (array $privileges): array {
+        // Table grants first, then the column grants in the catalogue's order.
+        $tables = array_values(array_filter($privileges, fn ($grant) => substr_count($grant, '.') === 1));
+        $cols = array_values(array_filter($privileges, fn ($grant) => substr_count($grant, '.') === 2));
+        sort($tables);
+        sort($cols);
+
+        return [...$tables, ...$cols];
+    };
+    if ($role === 'clintra_jobs') {
+        return ['functions' => ['public.review_claim', 'public.review_finish'], 'executes' => [], 'privileges' => $sorted([
+            ...$columns('patients', 'SELECT', ['full_name', 'id', 'phone']),
+            ...$columns('visit_reviews', 'SELECT', ['created_at', 'id', 'input', 'input_tokens', 'output_tokens', 'patient_id', 'prompt_version', 'provider', 'status']),
+            ...$columns('visit_reviews', 'UPDATE', ['failure', 'finished_at', 'input', 'input_tokens', 'model', 'output_tokens', 'result', 'started_at', 'status']),
+        ])];
     }
-    $columns = fn (string $table, string $privilege, array $names) => array_map(fn ($name) => "public.{$table}.{$name}:{$privilege}", $names);
+    if ($role === 'clintra_admin_features') {
+        return ['functions' => ['platform.admin_set_review_settings'],
+            'executes' => ['platform.admin_log_write', 'platform.admin_session_actor'], 'privileges' => $sorted([
+                ...$columns('admin_sessions', 'SELECT', ['id', 'ip', 'user_agent'], 'platform'),
+                ...$columns('clinic_review_settings', 'INSERT', ['mode', 'monthly_cap', 'org_id', 'updated_at']),
+                ...$columns('clinic_review_settings', 'SELECT', ['mode', 'org_id']),
+                ...$columns('clinic_review_settings', 'UPDATE', ['mode', 'monthly_cap', 'updated_at']),
+                'public.organizations.id:SELECT',
+            ])];
+    }
     $templateInsert = ['default_count', 'gap_days', 'generation', 'id', 'key', 'name', 'org_id', 'pricing_mode', 'provider_label', 'resource_type', 'stall_days', 'unit_label'];
     $templateColumns = [...$templateInsert, 'archived_at', 'rev'];
     $privileges = [
@@ -129,16 +154,11 @@ function featureRoleExpectations(string $role): array
         'public.specialty_templates.name:UPDATE',
         ...$columns('sync_ledger', 'INSERT', ['actor_membership_id', 'applied_at', 'client_created_at', 'device_id', 'entity', 'entity_id', 'op_id', 'org_id', 'rev']),
     ];
-    // Table grants first, then the column grants in the catalogue's order.
-    $tables = array_values(array_filter($privileges, fn ($grant) => substr_count($grant, '.') === 1));
-    $cols = array_values(array_filter($privileges, fn ($grant) => substr_count($grant, '.') === 2));
-    sort($tables);
-    sort($cols);
 
     return [
         'functions' => ['public.archive_form', 'public.publish_form'],
         'executes' => ['public.current_membership', 'public.current_org'],
-        'privileges' => [...$tables, ...$cols],
+        'privileges' => $sorted($privileges),
     ];
 }
 
@@ -153,6 +173,17 @@ test('the function roles own, execute and hold only what a migration gave them',
               AND has_schema_privilege(?, n.oid, 'USAGE') AND has_function_privilege(?, p.oid, 'EXECUTE') ORDER BY 1
         SQL, [$role, $role, $role]);
         expect(array_column($executable, 'name'))->toBe($expected['executes'], $role);
+    }
+});
+
+test('the review job functions are executed by the worker only, and the settings function by the panel only', function () {
+    foreach (['review_claim()' => 'clintra_worker', 'review_finish(uuid, jsonb)' => 'clintra_worker',
+        'platform.admin_set_review_settings(uuid, text, uuid, text, integer, boolean, uuid)' => 'clintra_admin_app'] as $signature => $grantee) {
+        $grantees = array_column($this->asOwner()->select(<<<'SQL'
+            SELECT DISTINCT r.rolname FROM pg_roles r WHERE has_function_privilege(r.oid, ?::regprocedure, 'EXECUTE')
+              AND r.rolname NOT IN ('clintra_jobs', 'clintra_admin_features', 'clintra_owner') AND NOT r.rolsuper ORDER BY 1
+        SQL, [$signature]), 'rolname');
+        expect($grantees)->toBe([$grantee], $signature);
     }
 });
 

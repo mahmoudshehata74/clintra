@@ -222,6 +222,19 @@ the region/endpoint options, and client-side cipher behavior:
 Inspect `systemctl status` for nginx, php8.3-fpm, postgresql, fail2ban,
 the scheduler and backup timers. Check `journalctl -u` for the failing unit,
 `nginx -t` before any reload, `sudo -u postgres pgbackrest --stanza=clintra
-info`, TLS validity, free disk, and `selftest.sh`. No queue worker is
-configured: the current API and panel have no queued jobs, notifications,
-or queued mail dispatches. Recheck this when adding such features.
+info`, TLS validity, free disk, and `selftest.sh`. The background worker
+runs as `clintra-worker@reviews.service` (`php artisan clintra:work reviews`,
+one instance per queue), restarted by every deploy; `journalctl -u
+clintra-worker@reviews` shows it, and `selftest.sh` checks it is active and
+logs in as `clintra_worker` with the job functions. Laravel's own queue is
+not used.
+
+The visit review (AI.md) stays off everywhere until both are set: in
+`/etc/clintra/secrets/api-http.env`, `api-cli.env` and `api-worker.env`,
+`REVIEW_ENABLED=true` and `REVIEW_MODEL=<model>`; in
+`/etc/clintra/secrets/api-worker.env` alone (root and `clintra` only)
+`REVIEW_PROVIDER_KEY=<key>`. `REVIEW_ENABLED=false` in any of them is the kill
+switch: the API asks nothing and the worker sends nothing it still holds. Then each clinic is turned on from the panel. Hosts
+bootstrapped before this kit have no `api-worker.env` and no `REVIEW_*`
+lines: create the file as bootstrap.sh does (mode 640, `root:clintra`) and
+add the lines by hand, then deploy.

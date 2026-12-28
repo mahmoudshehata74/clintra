@@ -211,7 +211,8 @@ export async function seedPhaseTwoDemo(db: ClintraDatabase, now: Date = new Date
       await db.prescriptions.bulkAdd(prescribing.prescriptions);
       await db.prescription_items.bulkAdd(prescribing.items);
 
-      // P5: كريم's clinical profile (the demo day's in-room patient), as screen 23 shows one; سلوى's too.
+      // P5: كريم's clinical profile (the demo day's in-room patient), as screen 23 shows one; سلوى's too. P10: كريم agreed to
+      // the visit review, so the demo's one review panel (its canned answer, "مثال جاهز") is on his visit.
       const karim = (await db.patients.toArray()).find((row) => row.full_name === "كريم فتحي");
       const profiles = [
         karim && { patient: karim.id, allergies: ["بنسلين"], conditions: ["ضغط"], medications: [{ name: "Amlodipine 5mg", dose: "قرص مرة يوميًا" }] },
@@ -221,6 +222,7 @@ export async function seedPhaseTwoDemo(db: ClintraDatabase, now: Date = new Date
         profiles.map((row) => ({
           id: id(), org_id: organization.id, patient_id: row.patient, allergies: row.allergies, no_known_allergies: row.allergies.length === 0,
           chronic_conditions: row.conditions, current_medications: row.medications, updated_by: owner.id, updated_at: createdAt, rev: 1,
+          ...(row.patient === karim?.id ? { review_consent: "yes" as const, review_consent_by: owner.id, review_consent_at: createdAt } : {}),
         })),
       );
 

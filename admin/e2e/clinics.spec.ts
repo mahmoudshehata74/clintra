@@ -108,7 +108,7 @@ test('disable-reason-step-up-refusal-chip-and-enable', async ({ page }) => {
   await page.getByRole('button', { name: 'تأكيد', exact: true }).click();
   await expect(page.locator('.notice[role="status"]')).toHaveText('اتوقفت العيادة');
   await expect(page.locator('[data-disabled-reason]')).toContainText('سبب التجربة');
-  await expect(page.locator('.state-chip')).toHaveText('موقوفة');
+  await expect(page.locator('[data-clinic-state]')).toHaveText('موقوفة');
   await page.getByRole('link', { name: 'العيادات', exact: true }).click();
   const row = page.locator(`tr[data-org-id="${fixture.org}"]`);
   await expect(row.locator('.state-chip')).toHaveText('موقوفة');
@@ -354,4 +354,30 @@ test('figures-log-operation-labels-and-one-filter-option', async ({ page }) => {
   await expect(page.locator('select[name="action"] option[value="figures.view"]')).toHaveCount(1);
   await expect(page.locator('select[name="action"] option[value="figures.view"]')).toHaveText('عرض الأرقام والعيادات');
   await screens(page, 'review-operation-labels');
+});
+
+test('review-assistant-off-by-default-confirmation-and-step-up', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/panel/clinic/' + fixture.org);
+  const section = page.locator('[data-review-settings]');
+  await expect(section.locator('[data-review-mode]')).toHaveText('مقفول');
+  await expect(section.locator('[data-review-usage]')).toContainText('0 من 500');
+  await section.scrollIntoViewIfNeeded();
+  await screens(page, 'review-settings');
+  // On without the confirmation: refused, still off.
+  await section.getByLabel('صامت', { exact: true }).check();
+  await section.getByRole('button', { name: 'احفظ', exact: true }).click();
+  await section.getByRole('dialog').getByLabel('كود التحقق', { exact: true }).fill(command('otp', fixture.id).otp);
+  await section.getByRole('button', { name: 'تأكيد', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('قبل الفتح: علّم إن دكتور راجع نتيجة الاختبار والعيادة وافقت كتابةً');
+  await expect(page.locator('[data-review-mode]')).toHaveText('مقفول');
+  await page.locator('[data-review-settings]').getByLabel('صامت', { exact: true }).check();
+  await page.locator('[data-review-settings]').getByLabel('دكتور راجع نتيجة الاختبار، والعيادة وافقت كتابةً', { exact: true }).check();
+  await page.locator('[data-review-settings]').getByRole('button', { name: 'احفظ', exact: true }).click();
+  await page.locator('[data-review-settings]').getByRole('dialog').getByLabel('كود التحقق', { exact: true }).fill(command('otp', fixture.id, '1').otp);
+  await page.locator('[data-review-settings]').getByRole('button', { name: 'تأكيد', exact: true }).click();
+  await expect(page.locator('.notice[role="status"]')).toHaveText('اتحفظت إعدادات المساعد');
+  await expect(page.locator('[data-review-mode]')).toHaveText('صامت');
+  await page.locator('[data-review-settings]').scrollIntoViewIfNeeded();
+  await screens(page, 'review-settings-silent');
 });

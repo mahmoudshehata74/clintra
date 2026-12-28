@@ -229,13 +229,22 @@ DB_PASSWORD=$APP_PASSWORD
 CORS_ALLOWED_ORIGINS=https://$APP_HOST
 TRUSTED_PROXIES=
 SCHEDULER_CONFIGURED=true
-ISOLATION_PROBE_ENABLED=false"
+ISOLATION_PROBE_ENABLED=false
+REVIEW_ENABLED=false
+REVIEW_PROVIDER=anthropic
+REVIEW_MODEL="
 write_env_once "$SECRETS/api-http.env" clintra-api "$api_common
 LOG_PATH=$BASE/shared/api/storage/logs/http.log"
 write_env_once "$SECRETS/api-cli.env" clintra "$api_common
 LOG_PATH=$BASE/shared/api/storage/logs/cli.log
 DB_OWNER_USERNAME=clintra_owner
 DB_OWNER_PASSWORD=$OWNER_PASSWORD"
+# The worker's own: its login (not the API pool's), and the review provider's key, which the owner adds here
+# (deploy/README.md).
+write_env_once "$SECRETS/api-worker.env" clintra "$(grep -v '^DB_PASSWORD=' <<<"$api_common")
+LOG_PATH=$BASE/shared/api/storage/logs/worker.log
+DB_WORKER_PASSWORD=$WORKER_PASSWORD
+REVIEW_PROVIDER_KEY="
 admin_common="APP_ENV=production
 APP_DEBUG=false
 APP_KEY=$ADMIN_KEY
@@ -472,6 +481,8 @@ if [[ $drill == 0 ]]; then
         systemctl enable --now "$timer.timer"
     done
 fi
+# Started by the first deploy, once a release is there to run.
+systemctl enable clintra-worker@reviews.service
 printf '%s\n' "$config_hash" >/etc/clintra/.bootstrapped
 chmod 600 /etc/clintra/.bootstrapped
 if [[ $drill == 1 ]]; then

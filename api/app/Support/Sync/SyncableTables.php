@@ -253,6 +253,9 @@ class SyncableTables
 
     public const PROFILE_TEXT_MAX_LENGTH = 200;
 
+    /** A patient's answer to the visit review (patient_clinical_profiles.review_consent, AI.md). */
+    public const REVIEW_CONSENT_VALUES = ['yes', 'no'];
+
     /** The general form's answers to "حمل" (visit_form_data.data.pregnancy). */
     public const PREGNANCY_VALUES = ['yes', 'no', 'unknown'];
 

@@ -48,6 +48,9 @@ return [
         'closed_by' => ['memberships', true, false],
         'location_id' => ['locations', true, false],
     ],
+    'clinic_review_settings' => [
+        'org_id' => ['organizations', true, false],
+    ],
     'day_state' => [
         'location_id' => ['locations', true, false],
         'practitioner_id' => ['practitioners', true, false],
@@ -137,6 +140,7 @@ return [
     'patient_clinical_profiles' => [
         'org_id' => ['organizations', true, false],
         'patient_id' => ['patients', true, true],
+        'review_consent_by' => ['memberships', false, true],
         'updated_by' => ['memberships', true, true],
     ],
     'patients' => [
@@ -215,6 +219,19 @@ return [
         'device_id' => ['device', true, true],
         'org_id' => ['organizations', true, false],
         'visit_form_data_id' => ['visit_form_data', true, false],
+        'visit_id' => ['visits', true, true],
+    ],
+    'visit_review_marks' => [
+        'marked_by' => ['memberships', true, true],
+        'org_id' => ['organizations', true, false],
+        'review_id' => ['visit_reviews', true, true],
+    ],
+    'visit_reviews' => [
+        'location_id' => ['locations', true, true],
+        'org_id' => ['organizations', true, false],
+        'patient_id' => ['patients', true, true],
+        'practitioner_id' => ['practitioners', true, true],
+        'requested_by' => ['memberships', true, true],
         'visit_id' => ['visits', true, true],
     ],
     'visits' => [
