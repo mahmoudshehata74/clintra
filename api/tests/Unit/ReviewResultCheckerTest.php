@@ -69,5 +69,56 @@ test('a percentage, a link, a named study or guideline, or an identifying text r
     ['احتمال 70%', 'percentage'], ['احتمال ٧٠٪', 'percentage'], ['نسبة 30 في المية', 'percentage'],
     ['شوف https://example.com', 'link'], ['زي ما في www.site', 'link'],
     ['حسب NICE guideline', 'source'], ['دراسة أثبتت ده', 'source'],
-    ['اسأل سلمى عن الحرارة', 'identifying'], ['كلّمها على 01005550143', 'identifying'],
+    ['كلّمها على 01005550143', 'identifying'], ['رقمها ١٠٠ ٥٥٥ ٠١٤٣ ٢', 'identifying'], ['ابعت على salma@mail.co', 'identifying'],
 ]);
+
+test('a word that is also part of the patient name does not refuse an answer: the provider never saw the name', function (string $name, string $line) {
+    $checked = (new ReviewResultChecker(new ReviewScrubber($name, ['+201005550143'])))
+        ->check(json_encode(reviewAnswer(['ask_or_check' => [$line]]), JSON_UNESCAPED_UNICODE), '');
+
+    expect($checked['ok'])->toBeTrue();
+})->with([
+    ['محمد سليم', 'الرئة سليمة ومفيش صفير'],
+    ['أحمد كامل', 'الفحص كامل من غير علامات خطر'],
+    ['سلمى حسن', 'اسأل سلمى عن الحرارة'],
+]);
+
+test('a dose passes only when the input holds the same whole dose, not a longer number ending in it', function (string $line, string $input, bool $ok) {
+    expect(checkAnswer(reviewAnswer(['ask_or_check' => [$line]]), $input)['ok'])->toBe($ok);
+})->with([
+    '5 mg in 15 mg' => ['بياخد 5 mg', '{"current_meds":[{"name":"Amlodipine 15 mg"}]}', false],
+    '5 mg in 2.5 mg' => ['بياخد 5 mg', '{"current_meds":[{"name":"Bisoprolol 2.5 mg"}]}', false],
+    '5 mg in 5 mcg' => ['بياخد 5 mg', '{"current_meds":[{"name":"X 5 mcg"}]}', false],
+    '5 mg in 5mg' => ['بياخد 5 mg', '{"current_meds":[{"name":"Amlodipine 5mg"}]}', true],
+    '5 mg in Arabic digits' => ['بياخد 5 مجم', '{"current_meds":[{"name":"أملوديبين ٥ مجم"}]}', true],
+    '500 mg after a name' => ['Metformin 500 mg', '{"current_meds":[{"name":"Metformin500 mg"}]}', true],
+]);
+
+test('a dose is matched against the doses the input holds, as the input builder joins it', function (string $line, array $input, bool $ok) {
+    $text = App\Support\Reviews\ReviewInputBuilder::text($input);
+    expect(checkAnswer(reviewAnswer(['ask_or_check' => [$line]]), $text)['ok'])->toBe($ok);
+})->with([
+    'two drugs, the first one' => ['بياخد Amlodipine 5 mg يوميا', ['current_meds' => [['name' => 'Amlodipine 5 mg'], ['name' => 'Metformin 500 mg']]], true],
+    'a frequency word for word' => ['بياخده كل 8 ساعات', ['current_meds' => [['name' => 'Paracetamol 500 mg', 'note' => 'كل 8 ساعات']]], true],
+    'a laboratory value is not a dose taken' => ['أسبرين 100 mg', ['results' => 'سكر صايم 100 mg/dL'], false],
+    'an Arabic decimal: 2.5 is not 5' => ['بياخد ٢٫٥ مجم', ['current_meds' => [['name' => 'بيسوبرولول 5 مجم']]], false],
+    'an Arabic decimal the same' => ['بياخد ٢٫٥ مجم', ['current_meds' => [['name' => 'بيسوبرولول 2.5 مجم']]], true],
+    '5 against an Arabic 2.5' => ['بياخد 5 مجم', ['current_meds' => [['name' => 'بيسوبرولول ٢٫٥ مجم']]], false],
+]);
+
+test('every common dose form and frequency refuses the answer', function (string $line) {
+    expect(checkAnswer(reviewAnswer(['ask_or_check' => [$line]])))->toBe(['ok' => false, 'reason' => 'dose']);
+})->with([
+    ['Insulin 10 units'], ['KCl 20 mEq'], ['2 tabs'], ['1 tablet'], ['Omeprazole 20 mgs'], ['1 جرام سيفترياكسون'],
+    ['500 ملليجرام'], ['3 نقط'], ['2 بخة'], ['1 أمبول'], ['2 ملعقة'], ['Amoxicillin bid'], ['twice daily'], ['every 8 hours'],
+]);
+
+test('a laboratory value is a concentration, not a dose', function (string $line) {
+    expect(checkAnswer(reviewAnswer(['ask_or_check' => [$line]]))['ok'])->toBeTrue();
+})->with([
+    ['الهيموجلوبين أقل من 12 g/dL'], ['سكر صايم فوق 126 mg/dL'], ['بوتاسيوم 5 mg / L'], ['CRP أعلى من 10 mg/l'], ['جلوكوز 100 مجم/ديسيلتر'],
+]);
+
+test('a dose next to a concentration is still a dose', function () {
+    expect(checkAnswer(reviewAnswer(['ask_or_check' => ['لو السكر فوق 200 mg/dL زوّد 500 mg']])))->toBe(['ok' => false, 'reason' => 'dose']);
+});
