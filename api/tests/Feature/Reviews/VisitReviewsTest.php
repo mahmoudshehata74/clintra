@@ -279,6 +279,16 @@ test('a clinic whose mode is off, or every clinic under the kill switch, asks no
     expect($this->fx()->table('visit_reviews')->whereIn('org_id', [$off['orgId'], $killed['orgId']])->count())->toBe(0);
 });
 
+test('a review from the last evening of the previous Cairo month does not count against this month', function () {
+    $clinic = vrClinic(['cap' => 2]);
+    $id = (string) Str::uuid();
+    vrRequest($clinic, $id)->assertStatus(202);
+    vrWork();
+    $this->fx()->table('visit_reviews')->where('id', $id)
+        ->update(['created_at' => now('Africa/Cairo')->startOfMonth()->subHour()->toIso8601String()]);
+    $this->withToken($clinic['credential']['token'])->getJson('/api/reviews/settings')->assertOk()->assertJsonPath('remaining', 2);
+});
+
 test('a real provider without a model is unavailable before anything is queued', function () {
     $clinic = vrClinic();
     config(['reviews.provider' => 'anthropic', 'reviews.model' => null]);
