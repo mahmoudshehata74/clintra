@@ -149,7 +149,7 @@ class ReviewController extends Controller
             return $row;
         }
         DB::table('visit_reviews')->where('id', $row->id)->whereIn('status', ['queued', 'running'])
-            ->update(['status' => 'cancelled', 'input' => null, 'finished_at' => now()]);
+            ->update(['status' => 'cancelled', 'input' => null, 'finished_at' => now()->toIso8601String()]);
 
         return response()->json(['review' => $this->view(DB::table('visit_reviews')->where('id', $row->id)->first(), $visit)]);
     }
@@ -221,7 +221,7 @@ class ReviewController extends Controller
         if (in_array($review->status, ['queued', 'running'], true)
             && Carbon::parse($review->created_at)->lt(now()->subSeconds((int) config('reviews.expire_after_seconds')))) {
             DB::table('visit_reviews')->where('id', $review->id)->whereIn('status', ['queued', 'running'])
-                ->update(['status' => 'expired', 'input' => null, 'finished_at' => now()]);
+                ->update(['status' => 'expired', 'input' => null, 'finished_at' => now()->toIso8601String()]);
 
             return DB::table('visit_reviews')->where('id', $review->id)->first();
         }
@@ -248,7 +248,7 @@ class ReviewController extends Controller
                 : $this->refused('no_consent', 'سجّل موافقة المريض الأول', Response::HTTP_CONFLICT);
         }
         if (DB::table('visit_reviews')->where('visit_id', $visit->id)->whereIn('status', ['queued', 'running'])
-            ->where('created_at', '>=', now()->subSeconds((int) config('reviews.expire_after_seconds')))->exists()) {
+            ->where('created_at', '>=', now()->subSeconds((int) config('reviews.expire_after_seconds'))->toIso8601String())->exists()) {
             return $this->refused('review_running', 'فيه مراجعة شغالة للزيارة دي', Response::HTTP_CONFLICT);
         }
         [$used, $resetsOn] = $this->month();
@@ -293,7 +293,7 @@ class ReviewController extends Controller
     {
         $start = now('Africa/Cairo')->startOfMonth();
 
-        return [DB::table('visit_reviews')->where('created_at', '>=', $start->copy()->utc())->count(), $start->copy()->addMonth()->toDateString()];
+        return [DB::table('visit_reviews')->where('created_at', '>=', $start->copy()->utc()->toIso8601String())->count(), $start->copy()->addMonth()->toDateString()];
     }
 
     /** @return array{0: object|JsonResponse, 1: ?object} */

@@ -23,8 +23,11 @@ const apiBaseUrl = async (mode: string) =>
   (await resolveConfig({ configFile, root, mode }, "build", mode)).env.VITE_API_BASE_URL as string | undefined;
 
 test("the e2e build never reads a developer's env files; an ordinary build still does", async () => {
-  expect(await apiBaseUrl("e2e")).toBeUndefined();
-  expect(await apiBaseUrl("production")).toBe("http://127.0.0.1:8000/api");
+  // Both configs resolve at once: each bundles vite.config.ts, which under the full parallel run took most of the
+  // test's time when done one after the other.
+  const [e2e, production] = await Promise.all([apiBaseUrl("e2e"), apiBaseUrl("production")]);
+  expect(e2e).toBeUndefined();
+  expect(production).toBe("http://127.0.0.1:8000/api");
 });
 
 test("every script and CI step that feeds the browser tests uses the e2e build", () => {
