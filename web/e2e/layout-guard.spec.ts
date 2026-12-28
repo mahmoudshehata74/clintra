@@ -371,7 +371,8 @@ test("settings: the forms tab and the form builder", async ({ page }) => {
 
 test("visit sheet: the dental chart and the physiotherapy form", async ({ page }) => {
   await karimInRoom(page);
-  for (const form of ["أسنان", "علاج طبيعي"]) {
+  // Physiotherapy first, untouched: once the visit has a dental row it keeps the dental form.
+  for (const form of ["علاج طبيعي", "أسنان"]) {
     await sidebar(page).getByRole("button", { name: SIDEBAR.navSettings, exact: true }).click();
     const settings = topLayer(page);
     await settings.getByRole("button", { name: S.settingsPractitionersTab, exact: true }).click();
