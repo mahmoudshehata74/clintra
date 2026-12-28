@@ -1574,3 +1574,45 @@ Server: `2026_09_12_000092_add_prescription_durations_and_templates.php`;
 pull carries the rows, the bootstrap sends every active one (stage 13).
 Policy: the organization and `allowed_practitioners()` for USING and WITH
 CHECK. `api/docs/rls.md`'s "Saved prescription lists".
+
+## v35 additions
+
+### Specialty forms (phases 2 and 4, P6)
+
+`docs/design-phase-2-4.md`, P6; screens 26, 27 and 28. A visit keeps its
+general `visit_form_data` row and may have one more, for its practitioner's
+specialty form: `practitioners.specialty_id` names it (`general` means none),
+and the row keeps the `form_definition_id` it was written with. A visit with
+no row yet uses the template's current version.
+
+A version-2 definition is `{version: 2, fields: [{key, label, type, …}]}`:
+`text`, `textarea`, `number` (`min`, `max`, `step`, `unit`), `scale` (0 to
+10), `choice` and `multi` (`options`, 2 to 20), `yesno`, `measures` (rows of
+`{label, side, value}`; `min`, `max`, `unit`, `rows`, `suggestions`),
+`heading`, and `tooth_chart` (a system form's only). `compare: true` on
+number, scale and measures; `lowerIsBetter` for pain. At most 30 fields,
+labels at most 80 characters, keys `^[a-z][a-z0-9_]{0,39}$`. One validator
+in `web/src/domain/formSchema.ts` and `App\Support\Forms\FormSchema`, held
+to the same cases (`contract/form-schema-cases.json`), checks a definition
+and a form's data (at most 64 KB).
+
+The tooth chart's data is `{teeth: {"36": [{finding, surfaces?}]}}`: FDI
+numbers (32 permanent, 20 primary); findings `caries` and `filled` (with
+surfaces `O M D B L`), `root_canal`, `crown`, `implant`, `to_extract`,
+`missing`.
+
+The system forms `dental` and `physiotherapy` come with fixed ids from
+`contract/reference-data.json` (`2026_09_12_000094`). A clinic's own
+(`2026_09_12_000095`):
+
+| Table | Column | Type | Meaning |
+|---|---|---|---|
+| `specialty_templates` | `rev` | integer | `enforce_row_rev()`; pulled like a synced row |
+| `specialty_templates` | `archived_at` | timestamptz, null | the form removed: no doctor picks it again; written visits keep theirs |
+| `form_definitions` | `rev` | integer | `enforce_row_rev()` |
+
+Both tables are pull-only (`SyncableTables::PULL_ONLY`): written by
+`publish_form()` and `archive_form()` (`POST /api/forms`,
+`POST /api/forms/{template}/archive`), never pushed. One current version per
+template (`form_definitions_one_current`), versions unique per template.
+Dexie's schema is unchanged; the stored rows gain the optional columns.
