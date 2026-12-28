@@ -211,6 +211,9 @@ function formattedValue(placeholder: TemplatePlaceholder, values: TemplateValues
     }
     case TemplatePlaceholder.Balance:
       return values.balance == null ? null : formatPiastresForDisplay(values.balance);
+    case TemplatePlaceholder.ConfirmLink:
+      // Never a value of the text: renderTemplate keeps the token for the moment the message is opened.
+      return null;
     default:
       return textValue(values[placeholder]);
   }

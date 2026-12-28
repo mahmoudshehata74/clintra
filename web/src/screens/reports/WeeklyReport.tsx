@@ -1,3 +1,4 @@
+import type { WeeklyLinkSources } from "./weeklyReportModel";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import SlashDate from "../../components/SlashDate";
@@ -34,6 +35,7 @@ interface WeeklyReportProps {
 
 interface WeeklySource {
   data: DashboardData;
+  links: WeeklyLinkSources;
   clinicName: string;
   locationId: string | null;
 }
@@ -74,7 +76,7 @@ export default function WeeklyReport({ membership }: WeeklyReportProps) {
   const practitionerId = fixedDoctorId ?? (chosenDoctorId === "" ? null : chosenDoctorId);
 
   const source = useLiveQuery<WeeklySource>(async () => {
-    const [patients, visits, invoices, invoiceItems, payments, practitioners, services, organization, devices] = await Promise.all([
+    const [patients, visits, invoices, invoiceItems, payments, practitioners, services, organization, devices, links, responses] = await Promise.all([
       db.patients.toArray(),
       db.visits.toArray(),
       db.invoices.toArray(),
@@ -84,9 +86,12 @@ export default function WeeklyReport({ membership }: WeeklyReportProps) {
       db.services.toArray(),
       db.organizations.get(membership.org_id),
       db.device.toArray(),
+      db.visit_links.toArray(),
+      db.visit_responses.toArray(),
     ]);
     return {
       data: { patients, visits, invoices, invoiceItems, payments, practitioners, services },
+      links: { links, responses },
       clinicName: organization?.name ?? "",
       locationId: devices[0]?.location_id ?? null,
     };
@@ -95,7 +100,7 @@ export default function WeeklyReport({ membership }: WeeklyReportProps) {
   // Read while the report is on screen: the print goes to paper in its first render, with these lines.
   const clinic = usePrintClinic(source?.locationId ?? "");
   const lastFinished = lastFinishedWeek(todayInCairo());
-  const report = source ? buildWeeklyReport(source.data, membership.org_id, week, practitionerId) : null;
+  const report = source ? buildWeeklyReport(source.data, membership.org_id, week, practitionerId, source.links) : null;
   const doctors = (source?.data.practitioners ?? []).filter((doctor) => doctor.org_id === membership.org_id && doctor.is_active);
   const doctorName = practitionerId ? doctors.find((doctor) => doctor.id === practitionerId)?.full_name ?? null : null;
 

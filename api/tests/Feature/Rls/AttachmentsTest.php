@@ -294,7 +294,7 @@ test('a new device\'s bootstrap brings the metadata of the window\'s patients\' 
     expect($rows->pluck('entity_id')->all())->toBe([$kept['id']]);
     expect($rows->first()['payload'])->not->toHaveKey('content');
     bootstrapPull($token, '17:')->assertOk();
-    bootstrapPull($token, '18:')->assertStatus(422);
+    bootstrapPull($token, '20:')->assertStatus(422);
 });
 
 /** A raw-body request in an enforced clinic, with the device's and the person's proofs over the bytes. */

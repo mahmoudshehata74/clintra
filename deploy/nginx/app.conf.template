@@ -40,5 +40,17 @@ server {
         add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://${API_HOST}; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
         try_files $uri =404;
     }
+    # The patient's page behind a message's confirmation link (P9) is the API app's own: no script, its own CSP,
+    # noindex and no-referrer (LinkPageController). Its headers here replace the app's, which would block its style.
+    location /r/ {
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Frame-Options DENY always;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /srv/clintra/current/api/public/index.php;
+        fastcgi_param HTTPS on;
+        fastcgi_param HTTP_X_FORWARDED_FOR "";
+        fastcgi_param HTTP_X_FORWARDED_PROTO "";
+        fastcgi_pass unix:/run/php/clintra-api.sock;
+    }
     location / { try_files $uri $uri/ /index.html; }
 }

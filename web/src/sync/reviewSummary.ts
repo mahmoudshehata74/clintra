@@ -45,6 +45,7 @@ const ENTITY_LABELS: Record<string, string> = {
   services: "خدمة",
   visit_form_data: "نموذج الزيارة",
   visit_form_revisions: "تعديل نموذج زيارة",
+  visit_links: "لينك تأكيد",
   visits: "زيارة",
   device: "الجهاز",
 };

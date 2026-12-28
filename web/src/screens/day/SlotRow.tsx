@@ -1,3 +1,4 @@
+import type { VisitResponseKind } from "../../db/types";
 import { useEffect, useState } from "react";
 import { isSupportMode } from "../../auth/supportMode";
 import Badge from "../../components/ui/Badge";
@@ -39,6 +40,10 @@ interface SlotRowProps {
   onOpenVisitForm?: () => void;
   /** True for a completed visit with no visit_form_data row at all — a passive note, never a warning. */
   showEmptyFormHint?: boolean;
+  /** The visit's latest answer to its confirmation link (P9). */
+  response?: VisitResponseKind;
+  /** Present when a postponing answer can open the move sheet ("عايزين يأجّلوا"). */
+  onPostponeMove?: () => void;
 }
 
 // The row's tappable part (time | patient): the whole first line below `sm`,
@@ -82,6 +87,8 @@ export default function SlotRow({
   today,
   onOpenVisitForm,
   showEmptyFormHint = false,
+  response,
+  onPostponeMove,
 }: SlotRowProps) {
   const visual = visit ? statusVisual(visit.status) : null;
   const handleClick = onPrimaryAction ?? onTapEmptySlot;
@@ -155,6 +162,16 @@ export default function SlotRow({
             {dayScreenStrings.outsideHoursRowBadge}
           </Badge>
         )}
+        {response === "coming" && (
+          <Badge appearance="soft" tone="green" className="me-1.5 inline-block align-middle leading-none">
+            {dayScreenStrings.responseComingBadge}
+          </Badge>
+        )}
+        {response === "postpone" && !onPostponeMove && (
+          <Badge appearance="soft" tone="copper" className="me-1.5 inline-block align-middle leading-none">
+            {dayScreenStrings.responsePostponeBadge}
+          </Badge>
+        )}
         {service && <span>{service.name}</span>}
         {phoneDisplay && (
           <>
@@ -223,6 +240,17 @@ export default function SlotRow({
             className="shrink-0 rounded-chip bg-field px-2 py-0.5 text-xs text-muted hover:bg-green-wash hover:text-green"
           >
             {dayScreenStrings.visitFormPillLabel}
+          </button>
+        )}
+        {response === "postpone" && onPostponeMove && (
+          // The patient asked to move it from the link: one tap opens the move sheet; nothing moves by itself.
+          <button
+            data-support-write
+            type="button"
+            onClick={onPostponeMove}
+            className="min-h-8 shrink-0 rounded-chip border border-copper-line bg-copper-wash px-2 py-0.5 text-xs font-semibold text-copper-ink hover:bg-copper hover:text-on-copper"
+          >
+            {dayScreenStrings.responsePostponeBadge}
           </button>
         )}
         {menu && <VisitMenu actions={menu} />}

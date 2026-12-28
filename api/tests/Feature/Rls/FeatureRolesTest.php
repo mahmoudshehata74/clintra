@@ -121,7 +121,15 @@ function featureRoleExpectations(string $role): array
         return [...$tables, ...$cols];
     };
     if ($role === 'clintra_jobs') {
-        return ['functions' => ['public.review_claim', 'public.review_finish'], 'executes' => [], 'privileges' => $sorted([
+        return ['functions' => ['public.link_page', 'public.link_respond', 'public.review_claim', 'public.review_finish'], 'executes' => [], 'privileges' => $sorted([
+            // The link page's (000099): what it shows and the answer it writes.
+            ...$columns('locations', 'SELECT', ['id', 'name', 'phone']),
+            ...$columns('organizations', 'SELECT', ['id', 'name']),
+            ...$columns('sync_ledger', 'INSERT', ['actor_membership_id', 'applied_at', 'client_created_at', 'device_id', 'entity', 'entity_id', 'op_id', 'org_id', 'rev']),
+            ...$columns('visit_links', 'SELECT', ['created_by', 'expires_at', 'id', 'org_id', 'token_hash', 'visit_id']),
+            ...$columns('visit_responses', 'INSERT', ['created_at', 'id', 'link_id', 'org_id', 'response', 'visit_id']),
+            ...$columns('visit_responses', 'SELECT', ['created_at', 'id', 'rev', 'response', 'visit_id']),
+            ...$columns('visits', 'SELECT', ['id', 'location_id', 'org_id', 'scheduled_at', 'status', 'visit_date']),
             ...$columns('patients', 'SELECT', ['full_name', 'id', 'phone']),
             ...$columns('visit_reviews', 'SELECT', ['created_at', 'id', 'input', 'input_tokens', 'output_tokens', 'patient_id', 'prompt_version', 'provider', 'status']),
             ...$columns('visit_reviews', 'UPDATE', ['failure', 'finished_at', 'input', 'input_tokens', 'model', 'output_tokens', 'result', 'started_at', 'status']),
@@ -176,8 +184,9 @@ test('the function roles own, execute and hold only what a migration gave them',
     }
 });
 
-test('the review job functions are executed by the worker only, and the settings function by the panel only', function () {
+test('the review job functions are executed by the worker only, the link page functions by the app, and the settings function by the panel only', function () {
     foreach (['review_claim()' => 'clintra_worker', 'review_finish(uuid, jsonb)' => 'clintra_worker',
+        'link_page(text)' => 'clintra_app', 'link_respond(text, text)' => 'clintra_app',
         'platform.admin_set_review_settings(uuid, text, uuid, text, integer, boolean, uuid)' => 'clintra_admin_app'] as $signature => $grantee) {
         $grantees = array_column($this->asOwner()->select(<<<'SQL'
             SELECT DISTINCT r.rolname FROM pg_roles r WHERE has_function_privilege(r.oid, ?::regprocedure, 'EXECUTE')

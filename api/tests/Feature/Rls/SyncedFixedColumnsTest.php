@@ -41,7 +41,8 @@ test('every synced table grants clintra_app UPDATE on exactly the columns device
     foreach (['follow_ups' => '2026_09_12_000091_create_follow_ups_table.php',
         'prescription_templates' => '2026_09_12_000092_add_prescription_durations_and_templates.php',
         'patient_clinical_profiles' => '2026_09_12_000093_add_clinical_profiles_and_visit_fields.php',
-        'attachments' => '2026_09_12_000096_create_attachments_tables.php'] as $table => $file) {
+        'attachments' => '2026_09_12_000096_create_attachments_tables.php',
+        'visit_links' => '2026_09_12_000099_add_visit_links.php'] as $table => $file) {
         $writable[$table] = (new ReflectionClassConstant(require database_path('migrations/'.$file), 'WRITABLE'))->getValue();
     }
     // Columns added to a table after 000088 join its grant (each migration's own list).
@@ -49,6 +50,8 @@ test('every synced table grants clintra_app UPDATE on exactly the columns device
         require database_path('migrations/2026_09_12_000092_add_prescription_durations_and_templates.php'), 'ITEM_WRITABLE'))->getValue()];
     $writable['patient_clinical_profiles'] = [...$writable['patient_clinical_profiles'], ...(new ReflectionClassConstant(
         require database_path('migrations/2026_09_12_000098_add_visit_reviews.php'), 'PROFILE_WRITABLE'))->getValue()];
+    $writable['patients'] = [...$writable['patients'], ...(new ReflectionClassConstant(
+        require database_path('migrations/2026_09_12_000099_add_visit_links.php'), 'PATIENT_WRITABLE'))->getValue()];
     foreach ($writable as $table => $columns) {
         $granted = collect($this->asOwner()->select(
             "SELECT column_name FROM information_schema.column_privileges

@@ -129,6 +129,7 @@ export const weeklyStrings = {
   rowCollected: "التحصيل",
   rowWait: "متوسط الانتظار",
   rowConsult: "متوسط الكشف",
+  rowLinkConfirmed: "أكّدوا من اللينك",
   feminineUp: "زادت",
   feminineDown: "نزلت",
   feminineDownLess: "قلت",

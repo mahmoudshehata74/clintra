@@ -1,3 +1,4 @@
+import type { VisitResponseKind } from "../../db/types";
 import type { ReactNode } from "react";
 import { isSupportMode } from "../../auth/supportMode";
 import Badge from "../../components/ui/Badge";
@@ -36,6 +37,8 @@ interface QueueRowProps {
   reorder?: { onMoveUp?: () => void; onMoveDown?: () => void };
   /** A still-active visit on a date the doctor closed (domain/scheduleExceptions.ts): kept, flagged. */
   isOutsideHours?: boolean;
+  /** The visit's latest answer to its confirmation link (P9). */
+  response?: VisitResponseKind;
 }
 
 /** A chevron pointing up (`up`) or down; decorative — its button carries the name. */
@@ -87,6 +90,7 @@ export default function QueueRow({
   showEmptyFormHint = false,
   reorder,
   isOutsideHours = false,
+  response,
 }: QueueRowProps) {
   const isTappable = !isSupportMode() && Boolean(onPrimaryAction);
   const hasActions = Boolean(onOpenVisitForm || reorder || menu);
@@ -118,6 +122,13 @@ export default function QueueRow({
           <span className="mt-0.5">
             <Badge appearance="soft" tone="warning">
               {dayScreenStrings.outsideHoursRowBadge}
+            </Badge>
+          </span>
+        )}
+        {response && (
+          <span className="mt-0.5">
+            <Badge appearance="soft" tone={response === "coming" ? "green" : "copper"}>
+              {response === "coming" ? dayScreenStrings.responseComingBadge : dayScreenStrings.responsePostponeBadge}
             </Badge>
           </span>
         )}

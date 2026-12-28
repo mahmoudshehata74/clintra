@@ -260,6 +260,8 @@ const CREATE_VERBS: Partial<Record<string, string>> = {
   // A follow-up set from the visit (db/followUps.ts): its date, never more.
   follow_ups: "حدّد متابعة",
   attachments: "أضاف مرفق",
+  // A message's confirmation link (db/messages.ts, P9): never the token.
+  visit_links: "بعت لينك تأكيد",
   // A doctor's saved prescription list (db/prescriptionTemplates.ts): the verb only, never its name or drugs.
   prescription_templates: "حفظ روشتة",
   // The clinical profile (db/clinicalProfiles.ts): the verb only, never what it holds.

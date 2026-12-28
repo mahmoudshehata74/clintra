@@ -1,3 +1,5 @@
+import type { VisitLink, VisitResponse } from "../../db/types";
+import { latestResponses } from "../../domain/visitResponses";
 import { arabicCount, type ArabicCountForms } from "../../domain/arabicText";
 import { computeMedianConsultMinutes, computeRoundedMedian } from "../../domain/consultStats";
 import { formatSlashDayMonth } from "../../domain/slashDate";
@@ -102,7 +104,7 @@ export interface Delta {
 }
 
 export interface WeeklyRow {
-  key: "no_show" | "completed" | "cancellations" | "new_patients" | "collected" | "wait" | "consult";
+  key: "no_show" | "completed" | "cancellations" | "new_patients" | "collected" | "wait" | "consult" | "link_confirmed";
   label: string;
   current: string;
   /** The current value's count in brackets, beside a percentage: "(5 من 57)". */
@@ -162,8 +164,24 @@ function rateText(figures: WeekFigures): { text: string; note: string | null } {
   return percent === null ? { text: counts, note: null } : { text: `${percent}%`, note: `(${counts})` };
 }
 
+/** A message's confirmation links and the answers to them (P9), for the "أكّدوا من اللينك" row. */
+export interface WeeklyLinkSources {
+  links: readonly Pick<VisitLink, "visit_id">[];
+  responses: readonly Pick<VisitResponse, "visit_id" | "response" | "created_at" | "id">[];
+}
+
+/** The week's visits that had a link, and how many of them answered "هاجي" last. */
+function linkFigures(data: DashboardData, orgId: string, week: WeekRange, practitionerId: string | null, sources: WeeklyLinkSources) {
+  const linked = new Set(sources.links.map((link) => link.visit_id));
+  const latest = latestResponses(sources.responses);
+  const visits = data.visits.filter((visit) => visit.org_id === orgId && visit.visit_date >= week.from && visit.visit_date <= week.to
+    && (practitionerId === null || visit.practitioner_id === practitionerId) && linked.has(visit.id));
+  return { linked: visits.length, confirmed: visits.filter((visit) => latest.get(visit.id) === "coming").length };
+}
+
 /** The report for `week` against the week before it. */
-export function buildWeeklyReport(data: DashboardData, orgId: string, week: WeekRange, practitionerId: string | null): WeeklyReport {
+export function buildWeeklyReport(data: DashboardData, orgId: string, week: WeekRange, practitionerId: string | null,
+  links?: WeeklyLinkSources): WeeklyReport {
   const previousWeek = shiftWeek(week, -1);
   const current = weekFigures(data, orgId, week, practitionerId);
   const previous = weekFigures(data, orgId, previousWeek, practitionerId);
@@ -241,6 +259,21 @@ export function buildWeeklyReport(data: DashboardData, orgId: string, week: Week
       delta: minutesDelta(current.consultMinutes, previous.consultMinutes, null),
     },
   ];
+  // Only in weeks that had links (P9).
+  const linksNow = links ? linkFigures(data, orgId, week, practitionerId, links) : null;
+  if (links && linksNow && linksNow.linked > 0) {
+    const linksBefore = linkFigures(data, orgId, previousWeek, practitionerId, links);
+    rows.push({
+      key: "link_confirmed",
+      label: W.rowLinkConfirmed,
+      current: `${linksNow.confirmed} ${W.of} ${linksNow.linked}`,
+      currentNote: null,
+      previous: linksBefore.linked > 0 ? `${linksBefore.confirmed} ${W.of} ${linksBefore.linked}` : W.noValue,
+      delta: linksBefore.linked > 0
+        ? delta(linksNow.confirmed - linksBefore.confirmed, { up: W.pluralUp, down: W.pluralDown }, String(Math.abs(linksNow.confirmed - linksBefore.confirmed)), true)
+        : null,
+    });
+  }
 
   const bars = W.weekdays.map((day, index) => ({
     day,

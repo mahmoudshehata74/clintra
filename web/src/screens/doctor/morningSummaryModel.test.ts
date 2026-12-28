@@ -182,3 +182,23 @@ describe("buildMorningSummary", () => {
     expect(morningClosedKey("m-1")).toBe("morning_summary_closed:m-1");
   });
 });
+
+describe("buildMorningSummary: link answers (P9)", () => {
+  it("counts today's and tomorrow's visits whose latest answer asks to move, for this doctor, and points at the earliest", () => {
+    const early = visit(TODAY, VisitStatus.Booked, { scheduled_at: cairoInstant(TODAY, "10:00") });
+    const late = visit(addDaysToClinicDay(TODAY, 1), VisitStatus.Confirmed, { scheduled_at: cairoInstant(addDaysToClinicDay(TODAY, 1), "09:00") });
+    const otherDoctor = visit(TODAY, VisitStatus.Booked, { practitioner_id: "doc-2" });
+    const changedMind = visit(TODAY, VisitStatus.Booked);
+    const cancelled = visit(TODAY, VisitStatus.Cancelled);
+    const later = visit(addDaysToClinicDay(TODAY, 2), VisitStatus.Booked);
+    const responses = new Map([early, late, otherDoctor, cancelled, later].map((row) => [row.id, "postpone" as const]));
+    responses.set(changedMind.id, "coming" as never);
+    const summary = buildMorningSummary(sources({
+      data: data({ visits: [early, late, otherDoctor, changedMind, cancelled, later] }),
+      responseByVisitId: responses,
+    }));
+    const line = summary.lines.find((row) => row.kind === "postpone_requests");
+    expect(line).toMatchObject({ count: 2, visitId: early.id, title: "عايزين يأجّلوا ميعادهم من اللينك" });
+    expect(buildMorningSummary(sources({})).lines.some((row) => row.kind === "postpone_requests")).toBe(false);
+  });
+});

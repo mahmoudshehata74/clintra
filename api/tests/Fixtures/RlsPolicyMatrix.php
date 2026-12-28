@@ -221,6 +221,16 @@ return [
         'visit_form_data_id' => ['visit_form_data', true, false],
         'visit_id' => ['visits', true, true],
     ],
+    'visit_links' => [
+        'created_by' => ['memberships', true, true],
+        'org_id' => ['organizations', true, false],
+        'visit_id' => ['visits', true, true],
+    ],
+    'visit_responses' => [
+        'link_id' => ['visit_links', false, true],
+        'org_id' => ['organizations', true, false],
+        'visit_id' => ['visits', true, true],
+    ],
     'visit_review_marks' => [
         'marked_by' => ['memberships', true, true],
         'org_id' => ['organizations', true, false],
