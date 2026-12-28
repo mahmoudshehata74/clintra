@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import AttachmentsPanel from "./AttachmentsPanel";
 import ClinicalStrip from "./ClinicalStrip";
 import { isSupportMode } from "../../auth/supportMode";
 import { createPortal } from "react-dom";
@@ -161,6 +162,11 @@ export default function PatientProfile({ patientId, initialTab = "all" }: Patien
   const access = useIdentityAccess();
   const actingMembership = useGuardedActingMembership();
   const clinical = access.allows("clinical.view", readsClinicalText(actingMembership));
+  // The مرفقات tab's count, and where this device records a new one (its own branch).
+  const attachmentContext = useLiveQuery(async () => ({
+    count: (await db.attachments.where("patient_id").equals(patientId).toArray()).filter((row) => !row.removed_at).length,
+    locationId: (await db.device.toArray())[0]?.location_id ?? null,
+  }), [patientId]);
 
   if (!data) {
     return <p className="px-6 py-5 text-muted">{T.loadingLabel}</p>;
@@ -169,7 +175,7 @@ export default function PatientProfile({ patientId, initialTab = "all" }: Patien
   const now = new Date();
   const hero = buildProfileHero(data, now);
   const events = buildProfileEvents(data, clinical);
-  const counts = profileTabCounts(events);
+  const counts = profileTabCounts(events, attachmentContext?.count ?? 0);
   const page = pageProfileEvents(filterProfileEvents(events, tab), pages);
   const days = groupProfileEvents(page.events, todayInCairo(now), planStartDays(data.plans));
   const empty = PROFILE_TABS.find((option) => option.tab === tab)!.empty;
@@ -199,8 +205,17 @@ export default function PatientProfile({ patientId, initialTab = "all" }: Patien
         />
       </div>
 
+      {tab === "attachments" && (
+        <AttachmentsPanel
+          patientId={patientId}
+          patientName={data.patient.full_name}
+          locationId={attachmentContext?.locationId ?? null}
+          readsContent={clinical}
+        />
+      )}
+
       {/* `.pt-timeline` */}
-      <section aria-label={T.timelineLabel} className="px-[18px] py-4">
+      {tab !== "attachments" && <section aria-label={T.timelineLabel} className="px-[18px] py-4">
         {days.length === 0 ? (
           <p className="py-6 text-center text-xs text-muted">{empty}</p>
         ) : (
@@ -229,7 +244,7 @@ export default function PatientProfile({ patientId, initialTab = "all" }: Patien
             </Button>
           </div>
         )}
-      </section>
+      </section>}
 
       <ProfileSheets openSheet={access.enforced && !clinical && (openSheet?.kind === "visit" || openSheet?.kind === "rx" || openSheet?.kind === "history") ? null : openSheet} onChange={setOpenSheet} />
     </>

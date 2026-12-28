@@ -33,7 +33,7 @@ import { computeAge, formatRelativeVisitTime } from "../doctor/doctorDay";
 import { formatMoneyAmount } from "../money";
 import { countPhrase, RX_COUNT_FORMS, sortRxItems } from "../visit/workspace";
 import { messageSnippet } from "../messages/messagesModel";
-import { patientProfileStrings as T } from "./strings";
+import { attachmentStrings as A, patientProfileStrings as T } from "./strings";
 
 // Pure derivations behind the patient profile (reference screen 18): the
 // hero's numbers, the timeline's events and their text, the tab counts, the
@@ -489,7 +489,7 @@ export function buildProfileEvents(source: PatientProfileSource, clinical = true
 
 // ── `.pt-tabs` ───────────────────────────────────────────────────────────
 
-export type ProfileTab = "all" | "visits" | "rx" | "messages" | "payments" | "notes";
+export type ProfileTab = "all" | "visits" | "rx" | "messages" | "payments" | "notes" | "attachments";
 
 export const PROFILE_TABS: readonly { tab: ProfileTab; label: string; empty: string }[] = [
   { tab: "all", label: T.tabAll, empty: T.emptyAll },
@@ -498,9 +498,11 @@ export const PROFILE_TABS: readonly { tab: ProfileTab; label: string; empty: str
   { tab: "messages", label: T.tabMessages, empty: T.emptyMessages },
   { tab: "payments", label: T.tabPayments, empty: T.emptyPayments },
   { tab: "notes", label: T.tabNotes, empty: T.emptyNotes },
+  // Its own panel, not a timeline filter (screens/patient/AttachmentsPanel.tsx).
+  { tab: "attachments", label: A.tab, empty: A.empty },
 ];
 
-const TAB_KIND: Record<Exclude<ProfileTab, "all">, ProfileEventKind> = {
+const TAB_KIND: Record<Exclude<ProfileTab, "all" | "attachments">, ProfileEventKind> = {
   visits: "visit",
   rx: "rx",
   messages: "msg",
@@ -510,12 +512,16 @@ const TAB_KIND: Record<Exclude<ProfileTab, "all">, ProfileEventKind> = {
 
 /** The events a tab shows: every one for "الكل", one kind for the rest. */
 export function filterProfileEvents(events: readonly ProfileEvent[], tab: ProfileTab): ProfileEvent[] {
+  if (tab === "attachments") {
+    return [];
+  }
   return tab === "all" ? [...events] : events.filter((event) => event.kind === TAB_KIND[tab]);
 }
 
-/** `.pt-tab .b`: how many events each tab shows. */
-export function profileTabCounts(events: readonly ProfileEvent[]): Record<ProfileTab, number> {
+/** `.pt-tab .b`: how many events each tab shows, and how many attachments the patient has. */
+export function profileTabCounts(events: readonly ProfileEvent[], attachmentCount = 0): Record<ProfileTab, number> {
   return {
+    attachments: attachmentCount,
     all: events.length,
     visits: filterProfileEvents(events, "visits").length,
     rx: filterProfileEvents(events, "rx").length,
