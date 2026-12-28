@@ -41,8 +41,11 @@ import MessagesScreen from "./screens/messages/MessagesScreen";
 import { messagesStrings } from "./screens/messages/strings";
 import PatientsScreen from "./screens/patient/PatientsScreen";
 import FollowUpsScreen from "./screens/followUps/FollowUpsScreen";
+import type { FollowUpsTab } from "./screens/followUps/followUpsModel";
+import MorningSummary from "./screens/doctor/MorningSummary";
+import { owedReportRange } from "./screens/doctor/morningSummaryModel";
 import { followUpsStrings } from "./screens/followUps/strings";
-import ReportsScreen from "./screens/reports/ReportsScreen";
+import ReportsScreen, { type ReportsStart } from "./screens/reports/ReportsScreen";
 import DashboardScreen from "./screens/reports/DashboardScreen";
 import { canSeeReports } from "./screens/reports/reportsModel";
 import { reportsStrings } from "./screens/reports/strings";
@@ -226,6 +229,10 @@ export default function App() {
   // the patient profile — does the same, for every role.
   type ViewKey = "dashboard" | "day" | "patients" | "followups" | "doctor" | "visit" | "messages" | "reports";
   const [selectedView, setSelectedView] = useState<ViewKey>("day");
+  // Where the morning summary's lines open the follow-ups page and the
+  // reports; cleared whenever a view is picked from the navigation.
+  const [followUpsTab, setFollowUpsTab] = useState<FollowUpsTab | undefined>(undefined);
+  const [reportsStart, setReportsStart] = useState<ReportsStart | undefined>(undefined);
   const viewingMembership = useGuardedActingMembership();
   const currentView: ViewKey = selectedView;
   const identityState = useLiveQuery(async () => {
@@ -284,6 +291,14 @@ export default function App() {
   // current day by the dev-only ?seedDay=1 affordance) — AppShell no longer
   // computes its own, so its date block never disagrees with the grid below it.
   const [dayScreenToday, setDayScreenToday] = useState<ClinicDay>(() => todayInCairo());
+  const openFollowUps = useCallback((tab: FollowUpsTab) => {
+    setFollowUpsTab(tab);
+    setSelectedView("followups");
+  }, []);
+  const openOwedInvoices = useCallback(() => {
+    setReportsStart({ report: "unpaid_invoices", ...owedReportRange(dayScreenToday) });
+    setSelectedView("reports");
+  }, [dayScreenToday]);
 
   if (bootStatus !== "ready") {
     if (supportError) return <main className="flex min-h-screen items-center justify-center bg-paper p-5" dir="rtl"><div className="w-full max-w-md rounded-card border border-rule bg-card p-6 text-center"><h1 className="text-lg font-semibold">كلينترا</h1><p role="alert" className="mt-4 text-sm text-danger">{supportError}</p></div></main>;
@@ -365,6 +380,8 @@ export default function App() {
             key === "dashboard" || key === "doctor" || key === "visit" || key === "messages" || key === "patients"
               || key === "followups" || key === "reports" ? key : "day",
           );
+          setFollowUpsTab(undefined);
+          setReportsStart(undefined);
           setOpenSection(key === "audit" || key === "settings" ? key : null);
         }}
         title={
@@ -413,6 +430,8 @@ export default function App() {
             practitionerId={activeDoctorPractitionerId}
             today={dayScreenToday}
             onPractitionerName={handlePractitionerName}
+            onOpenFollowUps={openFollowUps}
+            onOpenOwedInvoices={openOwedInvoices}
           />
         )}
         {isVisitViewShown && activeDoctorPractitionerId && (
@@ -424,9 +443,28 @@ export default function App() {
         )}
         {isMessagesViewShown && <MessagesScreen membership={viewingMembership} />}
         {isPatientsViewShown && <PatientsScreen />}
-        {isFollowUpsViewShown && <FollowUpsScreen membership={viewingMembership} today={dayScreenToday} />}
-        {isReportsViewShown && <ReportsScreen membership={viewingMembership} />}
-        {isDashboardViewShown && <DashboardScreen orgId={viewingMembership.org_id} today={dayScreenToday} />}
+        {isFollowUpsViewShown && <FollowUpsScreen membership={viewingMembership} today={dayScreenToday} initialTab={followUpsTab} />}
+        {isReportsViewShown && <ReportsScreen membership={viewingMembership} start={reportsStart} />}
+        {isDashboardViewShown && (
+          <DashboardScreen
+            orgId={viewingMembership.org_id}
+            today={dayScreenToday}
+            top={
+              // An owner with no doctor's screen (no practitioner, or a stopped one) gets the morning
+              // summary above the dashboard (screen 22).
+              activeDoctorPractitionerId === null ? (
+                <MorningSummary
+                  membership={viewingMembership}
+                  practitionerId={null}
+                  locationId={null}
+                  today={dayScreenToday}
+                  onOpenFollowUps={openFollowUps}
+                  onOpenOwedInvoices={openOwedInvoices}
+                />
+              ) : null
+            }
+          />
+        )}
       </AppShell>
       {isLocked && <LockScreen defaultMembershipId={lastMembershipId} />}
     </IdentityAccessContext.Provider>

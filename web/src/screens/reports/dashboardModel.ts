@@ -22,6 +22,10 @@ export interface DashboardSummary {
   to: ClinicDay;
   granularity: "day" | "month";
   completedVisits: number;
+  /** No-shows in the range: noShowRate's numerator; completedVisits + noShows its denominator. */
+  noShows: number;
+  /** Distinct patients with a completed visit in the range. */
+  patientsSeen: number;
   newPatients: number;
   collected: number;
   outstanding: number;
@@ -51,7 +55,15 @@ const sortedTop = (map: Map<string, number>, limit = 8): DashboardPoint[] => [..
 /** All table scans are linear; maps hold each period bucket and cross-table join. */
 export function buildDashboard(data: DashboardData, orgId: string, today: ClinicDay, period: DashboardPeriod = "this_month", practitionerId: string | null = null): DashboardSummary {
   const { from, to } = range(period, today);
-  const granularity = period === "last_6_months" ? "month" : "day";
+  return buildDashboardRange(data, orgId, from, to, period === "last_6_months" ? "month" : "day", practitionerId);
+}
+
+/**
+ * The dashboard's figures for any range of clinic days, both ends included:
+ * what buildDashboard shows for a period, and what the weekly report counts
+ * for a week (screens/reports/weeklyReportModel.ts), by the same rules.
+ */
+export function buildDashboardRange(data: DashboardData, orgId: string, from: ClinicDay, to: ClinicDay, granularity: "day" | "month", practitionerId: string | null = null): DashboardSummary {
   const bucketKey = (day: ClinicDay) => granularity === "month" ? day.slice(0, 7) : day;
   const inPeriod = (day: ClinicDay) => day >= from && day <= to;
   const dayCache = new Map<string, ClinicDay>();
@@ -170,7 +182,7 @@ export function buildDashboard(data: DashboardData, orgId: string, today: Clinic
     [PaymentMethod.Transfer]: dayScreenStrings.paymentMethodTransfer,
   };
   return {
-    from, to, granularity, completedVisits, newPatients, collected, outstanding,
+    from, to, granularity, completedVisits, noShows, patientsSeen: patientsInPeriod.size, newPatients, collected, outstanding,
     noShowRate: completedVisits + noShows ? Math.round(noShows * 100 / (completedVisits + noShows)) : null,
     buckets, services: sortedTop(serviceTotals),
     methods: Object.values(PaymentMethod).map((method) => ({ label: methodLabels[method], value: methodTotals.get(method) ?? 0 })),

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import PageMain from "../../components/PageMain";
 import ToggleGroup from "../../components/ui/ToggleGroup";
 import { db } from "../../db/database";
@@ -15,7 +15,7 @@ const periods: { value: DashboardPeriod; label: string }[] = [
   { value: "last_6_months", label: "آخر 6 شهور" },
 ];
 
-export default function DashboardScreen({ orgId, today }: { orgId: string; today: ClinicDay }) {
+export default function DashboardScreen({ orgId, today, top }: { orgId: string; today: ClinicDay; top?: ReactNode }) {
   const [period, setPeriod] = useState<DashboardPeriod>("this_month");
   const [practitionerId, setPractitionerId] = useState("");
   const source = useLiveQuery(async () => {
@@ -30,6 +30,7 @@ export default function DashboardScreen({ orgId, today }: { orgId: string; today
   const summary = useMemo(() => data ? buildDashboard(data, orgId, today, period, practitionerId || null) : null,
     [data, orgId, today, period, practitionerId]);
   return <PageMain className="space-y-4 pt-6 pb-16">
+    {top}
     <div className="space-y-3">
       <ToggleGroup variant="filter" label="الفترة" value={period} onChange={setPeriod} options={periods} />
       <ToggleGroup variant="filter" label={reportsStrings.doctorLabel} value={practitionerId} onChange={setPractitionerId}

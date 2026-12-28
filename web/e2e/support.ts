@@ -21,6 +21,7 @@ import { doctorDayStrings } from "../src/screens/doctor/strings";
 import { messagesStrings } from "../src/screens/messages/strings";
 import { patientProfileStrings } from "../src/screens/patient/strings";
 import { prescriptionPrintStrings } from "../src/screens/prescription/strings";
+import { weeklyStrings as weeklyReportStrings } from "../src/screens/reports/strings";
 import { visitCorrectionStrings, visitWorkspaceStrings } from "../src/screens/visit/strings";
 
 export const S = dayScreenStrings;
@@ -145,6 +146,16 @@ export async function gotoRealDay(
   await login(page, loginOptions);
   await sidebar(page).getByRole("button", { name: SIDEBAR.navDay, exact: true }).click();
   await expect(page.getByRole("button", { name: SLOTS_DR })).toBeVisible();
+}
+
+/**
+ * Opens the reports page on its range reports: since P2 the page opens on
+ * the weekly report (screen 21), and the range reports are its second tab.
+ */
+export async function openRangeReports(page: Page): Promise<void> {
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navReports, exact: true }).click();
+  await page.getByRole("group", { name: weeklyReportStrings.pageTabsLabel, exact: true })
+    .getByRole("button", { name: weeklyReportStrings.tabReports, exact: true }).click();
 }
 
 /** The app-wide rail (AppShell.tsx), by its accessible name. */

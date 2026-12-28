@@ -44,6 +44,9 @@ import {
   type MomentumSummary,
   type WaitingRoom,
 } from "./doctorDay";
+import { useGuardedActingMembership } from "../../auth/useActingMembership";
+import type { FollowUpsTab } from "../followUps/followUpsModel";
+import MorningSummary from "./MorningSummary";
 import QuickNote from "./QuickNote";
 import { doctorDayStrings as T } from "./strings";
 import { useVisitAdvance } from "./useVisitAdvance";
@@ -55,6 +58,9 @@ interface DoctorDayScreenProps {
   today: ClinicDay;
   /** Reports the practitioner's name up for the app bar's "who" (AppShell's whoName). */
   onPractitionerName: (name: string) => void;
+  /** The morning summary's places outside this screen (App.tsx's views). */
+  onOpenFollowUps?: (tab: FollowUpsTab) => void;
+  onOpenOwedInvoices?: () => void;
 }
 
 interface DoctorDayData {
@@ -83,8 +89,15 @@ interface DoctorDayData {
  * same advance cooldown (advanceCooldown.ts), and the visit form is the
  * existing VisitFormSheet, unchanged.
  */
-export default function DoctorDayScreen({ practitionerId, today, onPractitionerName }: DoctorDayScreenProps) {
+export default function DoctorDayScreen({
+  practitionerId,
+  today,
+  onPractitionerName,
+  onOpenFollowUps = () => {},
+  onOpenOwedInvoices = () => {},
+}: DoctorDayScreenProps) {
   const clinical = useIdentityAccess().allows("clinical.view");
+  const morningMember = useGuardedActingMembership();
   const [locationId, setLocationId] = useState<string | null>(null);
   const [visitFormVisitId, setVisitFormVisitId] = useState<string | null>(null);
   const [profilePatientId, setProfilePatientId] = useState<string | null>(null);
@@ -238,6 +251,18 @@ export default function DoctorDayScreen({ practitionerId, today, onPractitionerN
 
   return (
     <PageMain className="flex flex-col gap-3.5 pt-6 pb-16 print:hidden">
+      {morningMember && (
+        <MorningSummary
+          membership={morningMember}
+          practitionerId={practitionerId}
+          today={today}
+          locationId={locationId}
+          refreshKey={visitFormVisitId}
+          onOpenVisitForm={clinical ? setVisitFormVisitId : undefined}
+          onOpenFollowUps={onOpenFollowUps}
+          onOpenOwedInvoices={onOpenOwedInvoices}
+        />
+      )}
       {momentum && <MomentumBar momentum={momentum} isQueueMode={isQueueMode} />}
 
       {current ? (

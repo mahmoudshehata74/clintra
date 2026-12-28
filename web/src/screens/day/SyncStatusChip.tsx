@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useGuardedActingMembership } from "../../auth/useActingMembership";
 import { attemptSave } from "../../components/ui/attemptSave";
@@ -69,6 +69,9 @@ function displacedPatientId(review: SyncReview): string | null {
   return review.reason === SLOT_TAKEN_REASON ? (((review.payload as Record<string, unknown>).patient_id as string | undefined) ?? null) : null;
 }
 
+/** Asks the chip to open its review list from elsewhere (the morning summary's "راجعها"). */
+export const OPEN_SYNC_REVIEW_EVENT = "clintra:open-sync-review";
+
 /**
  * The day header's sync indicator: "متصل" while the network is up and
  * nothing needs attention, "شغّال محلي" once the network interface drops
@@ -93,6 +96,11 @@ function displacedPatientId(review: SyncReview): string | null {
 export default function SyncStatusChip() {
   const connection = useConnectionStatus();
   const [isListOpen, setIsListOpen] = useState(false);
+  useEffect(() => {
+    const openList = () => setIsListOpen(true);
+    window.addEventListener(OPEN_SYNC_REVIEW_EVENT, openList);
+    return () => window.removeEventListener(OPEN_SYNC_REVIEW_EVENT, openList);
+  }, []);
   const [openVisitId, setOpenVisitId] = useState<string | null>(null);
   const access = useIdentityAccess();
   const clinical = access.allows("clinical.view", readsClinicalText(useGuardedActingMembership()));
