@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DeviceAuditController;
 use App\Http\Controllers\DeviceRegistrationController;
 use App\Http\Controllers\DeploymentProbeController;
+use App\Http\Controllers\FormsController;
 use App\Http\Controllers\IdentityRolloutController;
 use App\Http\Controllers\InitialOwnerPinController;
 use App\Http\Controllers\OwnerSetupController;
@@ -50,6 +51,12 @@ Route::middleware(['membership', 'throttle:sync', 'gzip'])->get('/sync/bootstrap
 Route::middleware(['membership', 'throttle:sync', 'person:enforced'])->post('/staff', [StaffController::class, 'store']);
 Route::middleware(['membership', 'throttle:sync', 'person:enforced'])
     ->put('/staff/{membership}/practitioner', [StaffController::class, 'setPractitioner']);
+
+// A clinic's own specialty forms, online only — see
+// App\Http\Controllers\FormsController.
+Route::middleware(['membership', 'throttle:sync', 'person:enforced'])->post('/forms', [FormsController::class, 'publish']);
+Route::middleware(['membership', 'throttle:sync', 'person:enforced'])
+    ->post('/forms/{template}/archive', [FormsController::class, 'archive']);
 
 // Identity (docs/design-identity-permissions.md, 6.5, and its "A1
 // decisions"): signing in, passwords, owner recovery, credentials and

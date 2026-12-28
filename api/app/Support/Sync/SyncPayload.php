@@ -30,6 +30,7 @@ final class SyncPayload
         'visit_form_data' => ['data'],
         'visit_form_revisions' => ['previous_data', 'new_data'],
         'prescription_templates' => ['items'],
+        'form_definitions' => ['schema'],
         'device_audit_log' => ['before', 'after'],
     ];
 

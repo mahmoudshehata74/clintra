@@ -17,6 +17,8 @@ export const PractitionerProfileError = {
   NameRequired: "practitioner_name_required",
   /** The syndicate number is longer than practitioners.syndicate_number holds. */
   SyndicateNumberTooLong: "practitioner_syndicate_number_too_long",
+  /** The form is not one this device knows, or it was archived. */
+  FormNotAvailable: "practitioner_form_not_available",
 } as const;
 
 export type PractitionerProfileError = (typeof PractitionerProfileError)[keyof typeof PractitionerProfileError];
@@ -82,6 +84,43 @@ export async function updatePractitionerProfile(
       action: AuditAction.Update,
       before,
       after,
+      actorMembershipId: actor.id,
+      orgId: before.org_id,
+    });
+  });
+}
+
+/**
+ * Picks the specialty form a practitioner fills (docs/design-phase-2-4.md,
+ * P6; الإعدادات ← الأطباء): a system template ("general" means none) or the
+ * clinic's own, never an archived one. Owner only, audited by its verb
+ * alone; the server holds the same rule (SyncOpApplier's profile rule).
+ * Writes nothing and returns null when the form is already the one picked.
+ */
+export async function setPractitionerForm(db: ClintraDatabase, practitionerId: string, templateId: string): Promise<string | null> {
+  const actor = await resolveActingMembership(db);
+  if (actor.role !== Role.Owner) {
+    throw new Error(PractitionerProfileError.NotOwner);
+  }
+  return db.transaction("rw", db.practitioners, db.specialty_templates, db.audit_log, db.sync_ops, async () => {
+    const before = await db.practitioners.get(practitionerId);
+    if (!before) {
+      throw new Error(PractitionerProfileError.NotFound);
+    }
+    const template = await db.specialty_templates.get(templateId);
+    if (!template || (template.org_id !== null && template.org_id !== before.org_id) || template.archived_at) {
+      throw new Error(PractitionerProfileError.FormNotAvailable);
+    }
+    if (before.specialty_id === templateId) {
+      return null;
+    }
+    return mutate(db, {
+      table: db.practitioners,
+      entity: "practitioners",
+      entityId: practitionerId,
+      action: AuditAction.Update,
+      before,
+      after: { ...before, specialty_id: templateId },
       actorMembershipId: actor.id,
       orgId: before.org_id,
     });

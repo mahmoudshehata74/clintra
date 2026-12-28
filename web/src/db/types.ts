@@ -780,6 +780,10 @@ export interface SpecialtyTemplate {
   stall_days: number | null;
   unit_label: string;
   provider_label: string;
+  /** A clinic's own form, removed (P6): visits already written keep showing it; no doctor picks it again. */
+  archived_at?: Instant | null;
+  /** Server-assigned (P6); the contract's own rows carry none. */
+  rev?: number;
 }
 
 export interface FormDefinition {
@@ -788,6 +792,7 @@ export interface FormDefinition {
   version: number;
   schema: unknown;
   is_current: boolean;
+  rev?: number;
 }
 
 /** Natural key is the composite visit_id + form_definition_id; `id` added as the Dexie primary key. */
