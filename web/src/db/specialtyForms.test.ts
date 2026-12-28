@@ -6,7 +6,8 @@ import { VisitStatus } from "../domain/visitStatus";
 import { CONTRACT_SPECIALTY_TEMPLATES, ensureContractReferenceData } from "./contractReferenceData";
 import { ClintraDatabase } from "./database";
 import { seedDatabase } from "./seed";
-import { earlierAnswers, findVisitSpecialtyForm, saveSpecialtyFormValue, SpecialtyFormError } from "./specialtyForms";
+import { correctSpecialtyForm, earlierAnswers, earlierFormAnswers, findVisitSpecialtyForm, saveSpecialtyFormValue, SpecialtyFormError } from "./specialtyForms";
+import { CorrectionError } from "./visitCorrections";
 import { AuditAction, type Membership, type Visit } from "./types";
 import { findGeneralFormDefinition, saveVisitFormField } from "./visitForm";
 
@@ -151,5 +152,57 @@ describe("earlierAnswers", () => {
       { day: "2026-08-01", value: 7 },
       { day: "2026-08-15", value: 5 },
     ]);
+  });
+});
+
+describe("earlierFormAnswers", () => {
+  it("reads every field's earlier answers in one pass, oldest first", async () => {
+    await useSpecialty("physiotherapy");
+    const first = await makeVisit("2026-08-01");
+    const second = await makeVisit("2026-08-15");
+    await saveSpecialtyFormValue(db, first.id, "pain", 7);
+    await saveSpecialtyFormValue(db, second.id, "pain", 5);
+    await saveSpecialtyFormValue(db, second.id, "done", ["شد"]);
+    for (const visit of [first, second]) {
+      await db.visits.update(visit.id, { status: VisitStatus.Completed });
+    }
+    expect(await earlierFormAnswers(db, first.patient_id, templateId("physiotherapy"), "2026-09-01")).toEqual({
+      pain: [{ day: "2026-08-01", value: 7 }, { day: "2026-08-15", value: 5 }],
+      done: [{ day: "2026-08-15", value: ["شد"] }],
+    });
+    expect(await earlierFormAnswers(db, first.patient_id, templateId("physiotherapy"), "2026-08-01")).toEqual({});
+  });
+});
+
+describe("correctSpecialtyForm", () => {
+  it("corrects a completed visit's second row as one group: the revision and the row's update", async () => {
+    await useSpecialty("physiotherapy");
+    const visit = await makeVisit();
+    await saveSpecialtyFormValue(db, visit.id, "pain", 6);
+    await db.visits.update(visit.id, { status: VisitStatus.Completed });
+    const revision = await correctSpecialtyForm(db, visit.id, { pain: 5 }, "اتكتب غلط");
+
+    expect(revision).toMatchObject({ revision_no: 1, previous_data: { pain: 6 }, new_data: { pain: 5 }, reason: "اتكتب غلط" });
+    const row = (await findVisitSpecialtyForm(db, (await db.visits.get(visit.id))!))!.row!;
+    expect(row.data).toEqual({ pain: 5 });
+    // sync_ops is keyed by a random op id: the correction's ops are the grouped ones.
+    const ops = (await db.sync_ops.toArray()).filter((op) => op.group_id !== undefined);
+    expect(ops.map((op) => op.entity).sort()).toEqual(["visit_form_data", "visit_form_revisions"]);
+    expect(new Set(ops.map((op) => op.group_id)).size).toBe(1);
+  });
+
+  it("refuses an open visit, a short reason, data that does not fit and no change, writing nothing", async () => {
+    await useSpecialty("physiotherapy");
+    const visit = await makeVisit();
+    await saveSpecialtyFormValue(db, visit.id, "pain", 6);
+    await expect(correctSpecialtyForm(db, visit.id, { pain: 5 }, "اتكتب غلط")).rejects.toThrow(CorrectionError.NotCompleted);
+    await db.visits.update(visit.id, { status: VisitStatus.Completed });
+    const before = await writeCounts();
+    await expect(correctSpecialtyForm(db, visit.id, { pain: 5 }, "غ")).rejects.toThrow(CorrectionError.ReasonRequired);
+    await expect(correctSpecialtyForm(db, visit.id, { pain: 15 }, "اتكتب غلط")).rejects.toThrow(SpecialtyFormError.InvalidValue);
+    await expect(correctSpecialtyForm(db, visit.id, { pain: 6 }, "اتكتب غلط")).rejects.toThrow(CorrectionError.Unchanged);
+    clearActiveSession();
+    await expect(correctSpecialtyForm(db, visit.id, { pain: 5 }, "اتكتب غلط")).rejects.toThrow(CorrectionError.NotAllowed);
+    expect(await writeCounts()).toEqual(before);
   });
 });
