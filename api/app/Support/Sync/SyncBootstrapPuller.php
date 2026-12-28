@@ -119,7 +119,10 @@ class SyncBootstrapPuller
 
     private const STAGE_VISIT_RESPONSES = 19;
 
-    private const STAGE_DONE = 20;
+    /** The window's automatic messages (P9): their state, never a body or a phone. */
+    private const STAGE_AUTO_MESSAGES = 20;
+
+    private const STAGE_DONE = 21;
 
     /**
      * @return array{cursor: string, has_more: bool, rows: list<array{entity: string, entity_id: string, rev: int, payload: array<string, mixed>}>}
@@ -314,7 +317,8 @@ class SyncBootstrapPuller
                 ->orderBy('id')
                 ->limit(self::PAGE_SIZE + 1)
                 ->get(),
-            self::STAGE_VISIT_LINKS, self::STAGE_VISIT_RESPONSES => DB::table($stage === self::STAGE_VISIT_LINKS ? 'visit_links' : 'visit_responses')
+            self::STAGE_VISIT_LINKS, self::STAGE_VISIT_RESPONSES, self::STAGE_AUTO_MESSAGES => DB::table(match ($stage) {
+                self::STAGE_VISIT_LINKS => 'visit_links', self::STAGE_VISIT_RESPONSES => 'visit_responses', default => 'auto_messages' })
                 ->whereIn('visit_id', fn ($q) => $q->select('id')->from('visits')->whereBetween('visit_date', [$from, $to]))
                 ->when($afterId !== null, fn ($q) => $q->where('id', '>', $afterId))
                 ->orderBy('id')
@@ -381,6 +385,7 @@ class SyncBootstrapPuller
             self::STAGE_ATTACHMENTS => 'attachments',
             self::STAGE_VISIT_LINKS => 'visit_links',
             self::STAGE_VISIT_RESPONSES => 'visit_responses',
+            self::STAGE_AUTO_MESSAGES => 'auto_messages',
         };
     }
 
@@ -393,7 +398,7 @@ class SyncBootstrapPuller
             return [self::STAGE_DAY_STATE, null];
         }
 
-        if (! preg_match('/^([0-9]|1[0-9]):([0-9a-fA-F-]*)$/', $cursor, $matches)) {
+        if (! preg_match('/^([0-9]|1[0-9]|20):([0-9a-fA-F-]*)$/', $cursor, $matches)) {
             throw new InvalidArgumentException("malformed bootstrap cursor: {$cursor}");
         }
 

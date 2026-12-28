@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from "dexie";
 import { isSupportMode, supportDatabaseName } from "../auth/supportMode";
 import { numberMarkKey } from "./deviceRegistration";
 import type {
+  AutoMessage,
   AuditLog,
   VisitLink,
   VisitResponse,
@@ -85,6 +86,7 @@ export class ClintraDatabase extends Dexie {
   attachment_blobs!: EntityTable<AttachmentBlob, "id">;
   visit_links!: EntityTable<VisitLink, "id">;
   visit_responses!: EntityTable<VisitResponse, "id">;
+  auto_messages!: EntityTable<AutoMessage, "id">;
   messages!: EntityTable<Message, "id">;
   message_templates!: EntityTable<MessageTemplate, "id">;
   follow_ups!: EntityTable<FollowUp, "id">;
@@ -734,6 +736,7 @@ export class ClintraDatabase extends Dexie {
     this.version(37).stores({
       visit_links: "id, visit_id",
       visit_responses: "id, visit_id",
+      auto_messages: "id, visit_id, patient_id",
     });
   }
 }

@@ -121,6 +121,34 @@
                     </form>
                 </section>
             @endif
+            @if ($messageUsage)
+                <section class="detail-card" aria-labelledby="clinic-messages" data-message-settings>
+                    <div class="clinic-title"><h2 id="clinic-messages">الرسايل الأوتوماتيك</h2><span class="state-chip {{ $messageUsage['enabled'] ? 'state-chip-success' : '' }}" data-message-state>{{ $messageUsage['enabled'] ? 'شغالة' : 'مقفولة' }}</span></div>
+                    <form method="post" action="{{ route('panel.message-settings', ['org'=>$clinic['id']]) }}" class="review-settings-form">
+                        @csrf
+                        <fieldset class="field"><legend>الإرسال</legend>
+                            <p class="hint">من رقم Clintra الرسمي على واتساب</p>
+                            <label><input type="radio" name="enabled" value="0" @checked(! $messageUsage['enabled'])> مقفول</label>
+                            <label><input type="radio" name="enabled" value="1" @checked($messageUsage['enabled'])> شغال</label>
+                        </fieldset>
+                        <fieldset class="field"><legend>تأكيد الحجز</legend>
+                            <p class="hint">بعد الحجز بدقيقتين</p>
+                            <label><input type="radio" name="confirmation" value="0" @checked(! $messageUsage['confirmation'])> لأ</label>
+                            <label><input type="radio" name="confirmation" value="1" @checked($messageUsage['confirmation'])> أيوه</label>
+                        </fieldset>
+                        <fieldset class="field"><legend>تذكير بكرة</legend>
+                            <p class="hint">الساعة 6 المغرب قبل الميعاد بيوم</p>
+                            <label><input type="radio" name="reminder" value="0" @checked(! $messageUsage['reminder'])> لأ</label>
+                            <label><input type="radio" name="reminder" value="1" @checked($messageUsage['reminder'])> أيوه</label>
+                        </fieldset>
+                        <label class="field" for="message-cap">الحد الشهري<input class="in" id="message-cap" name="monthly_cap" type="number" inputmode="numeric" min="0" max="100000" required value="{{ $messageUsage['monthly_cap'] }}"><span class="hint">رسايل للعيادة كلها</span></label>
+                        <p data-message-usage>اتبعت الشهر ده: <bdi dir="ltr">{{ $messageUsage['month_sent'] }}</bdi> من <bdi dir="ltr">{{ $messageUsage['monthly_cap'] }}</bdi></p>
+                        <button class="run" type="button" data-open-step-up>احفظ</button>
+                        <p class="hint">محتاج كود التحقق</p>
+                        <x-step-up id="message-step-up" />
+                    </form>
+                </section>
+            @endif
             <section class="detail-card {{ $clinic['disabled_at'] ? '' : 'danger-card' }}" aria-labelledby="clinic-action-title">
                 <h2 id="clinic-action-title">{{ $clinic['disabled_at'] ? 'تشغيل العيادة' : 'إيقاف العيادة' }}</h2>
                 <p>{{ $clinic['disabled_at'] ? 'المزامنة هترجع، وكل اللي اتسجّل على الأجهزة وقت الإيقاف هيتبعت.' : 'أجهزة العيادة هتكمّل شغل على الجهاز، والمزامنة هتقف لحد ما العيادة تتشغّل تاني. مفيش أي بيانات بتتمسح.' }}</p>

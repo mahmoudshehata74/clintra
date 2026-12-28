@@ -37,7 +37,7 @@ class SyncableTables
      * the WhatsApp webhook. A push naming one is refused like any table not
      * in NAMES.
      */
-    public const PULL_ONLY = ['form_definitions', 'specialty_templates', 'visit_responses'];
+    public const PULL_ONLY = ['auto_messages', 'form_definitions', 'specialty_templates', 'visit_responses'];
 
     /**
      * Tables whose payload carries a direct `org_id` column — checked

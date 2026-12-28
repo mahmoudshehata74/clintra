@@ -16,6 +16,7 @@ use App\Http\Controllers\SupportController;
 use App\Http\Controllers\SyncBootstrapController;
 use App\Http\Controllers\SyncPullController;
 use App\Http\Controllers\SyncPushController;
+use App\Http\Controllers\WhatsAppWebhookController;
 use Illuminate\Support\Facades\Route;
 
 // No auth middleware: this endpoint IS how a device gets its first
@@ -67,6 +68,13 @@ Route::middleware(['membership', 'throttle:attachments', 'person:enforced'])->gr
     Route::put('/attachments/{attachment}/thumb', [AttachmentFileController::class, 'putThumb']);
     Route::get('/attachments/{attachment}/file', [AttachmentFileController::class, 'getFile']);
     Route::get('/attachments/{attachment}/thumb', [AttachmentFileController::class, 'getThumb']);
+});
+
+// The WhatsApp Cloud API webhook (P9): no device token — Meta signs each
+// event with the app secret. See App\Http\Controllers\WhatsAppWebhookController.
+Route::middleware('throttle:whatsapp-webhook')->group(function () {
+    Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify']);
+    Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'receive']);
 });
 
 // The visit review (P10, AI.md), online only and never synced — see

@@ -1129,6 +1129,30 @@ export interface VisitLink {
   rev: number;
 }
 
+/** An automatic message's state (auto_messages.status, P9). */
+export type AutoMessageStatus = "queued" | "sent" | "delivered" | "read" | "failed" | "skipped";
+
+/**
+ * An automatic message (P9, docs/schema.md's v37 additions): written by the server only, pulled; one per visit, kind
+ * and visit time. Never a body or a phone.
+ */
+export interface AutoMessage {
+  id: string;
+  org_id: string;
+  location_id: string;
+  visit_id: string;
+  patient_id: string;
+  template_key: "booking_confirmation" | "appointment_reminder";
+  visit_at: Instant;
+  status: AutoMessageStatus;
+  /** Why it was not sent (skipped or failed): "opted_out", "visit_changed", "cap_reached", ... */
+  reason: string | null;
+  sent_at: Instant | null;
+  created_at: Instant;
+  updated_at: Instant;
+  rev: number;
+}
+
 /** "هاجي" or "عايز أأجّل" (visit_responses.response). */
 export type VisitResponseKind = "coming" | "postpone";
 

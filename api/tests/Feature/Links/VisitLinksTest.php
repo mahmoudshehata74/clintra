@@ -163,5 +163,5 @@ test('a fresh device gets the window\'s links and answers in its bootstrap', fun
     $rows = collect(drainBootstrap($clinic['credential']['token']));
     expect($rows->where('entity', 'visit_links'))->toHaveCount(1)->and($rows->where('entity', 'visit_responses'))->toHaveCount(1);
     bootstrapPull($clinic['credential']['token'], '19:')->assertOk();
-    bootstrapPull($clinic['credential']['token'], '20:')->assertStatus(422);
+    bootstrapPull($clinic['credential']['token'], '21:')->assertStatus(422);
 });

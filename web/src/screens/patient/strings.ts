@@ -18,6 +18,11 @@ export const patientProfileStrings = {
   archivedBadge: "مؤرشف",
 
   // Archiving (db/patientArchive.ts), under the hero.
+  /** Automatic messages for this patient (P9, patients.messages_opt_out). */
+  messagesOptOutAction: "وقّف الرسايل الأوتوماتيك",
+  messagesOptInAction: "رجّع الرسايل الأوتوماتيك",
+  messagesOptedOutLine: "الرسايل الأوتوماتيك واقفة للمريض ده",
+  messagesOptOutFailed: "ما اتحفظش، جرّب تاني",
   archiveAction: "أرشفة المريض",
   restoreAction: "إرجاع من الأرشيف",
   archivedLine: "المريض ده في الأرشيف: مش بيظهر في البحث ولا في الحجز، وتاريخه وفواتيره زي ما هي",

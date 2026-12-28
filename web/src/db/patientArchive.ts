@@ -70,3 +70,31 @@ export async function restorePatient(db: ClintraDatabase, patientId: string): Pr
     return { ok: true, auditLogId };
   });
 }
+
+/**
+ * Stops or restarts automatic messages for a patient (P9, patients.messages_opt_out), through the ordinary audited,
+ * synced write. The front desk sets it when the patient asks; a "وقف" reply on WhatsApp sets it on the server.
+ * Null when it already held that state.
+ */
+export async function setMessagesOptOut(db: ClintraDatabase, patientId: string, optOut: boolean): Promise<string | null> {
+  const actor = await resolveActingMembership(db);
+  return runAtomicMutations(db, [db.patients], async (write) => {
+    const before = await db.patients.get(patientId);
+    if (!before) {
+      throw new Error("patient_not_found");
+    }
+    if ((before.messages_opt_out ?? false) === optOut) {
+      return null;
+    }
+    return write({
+      table: db.patients,
+      entity: "patients",
+      entityId: patientId,
+      action: AuditAction.Update,
+      before,
+      after: { ...before, messages_opt_out: optOut },
+      actorMembershipId: actor.id,
+      orgId: before.org_id,
+    });
+  });
+}

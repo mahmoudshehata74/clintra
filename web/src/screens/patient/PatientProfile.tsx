@@ -14,7 +14,7 @@ import ToggleGroup from "../../components/ui/ToggleGroup";
 import { db } from "../../db/database";
 import type { Invoice, Patient, PrescriptionItem, Visit } from "../../db/types";
 import { useLiveQuery } from "../../db/useLiveQuery";
-import { archivePatient, restorePatient } from "../../db/patientArchive";
+import { archivePatient, restorePatient, setMessagesOptOut } from "../../db/patientArchive";
 import { markVisitCompleted } from "../../db/visitAttendance";
 import { findGeneralFormDefinition, readVisitFormValues, type VisitFormFieldValues } from "../../db/visitForm";
 import { readsClinicalText } from "../../domain/clinicalAccess";
@@ -370,6 +370,19 @@ function ArchiveBar({ patient }: { patient: Patient }) {
   const [isSaving, setIsSaving] = useState(false);
   const archived = isArchived(patient);
 
+  async function toggleMessages() {
+    setError(null);
+    setIsSaving(true);
+    try {
+      await setMessagesOptOut(db, patient.id, !patient.messages_opt_out);
+    } catch (caught) {
+      console.error(caught);
+      setError(T.messagesOptOutFailed);
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
   async function toggle() {
     setError(null);
     setIsSaving(true);
@@ -393,7 +406,11 @@ function ArchiveBar({ patient }: { patient: Patient }) {
           {T.archivedLine}
         </p>
       )}
-      <Button variant="secondary" size="sm" className="ms-auto" disabled={isSaving} onClick={() => void toggle()}>
+      {patient.messages_opt_out && <p className="m-0 text-[12.5px] font-semibold text-muted">{T.messagesOptedOutLine}</p>}
+      <Button variant="plain" size="sm" className="ms-auto" disabled={isSaving} onClick={() => void toggleMessages()}>
+        {patient.messages_opt_out ? T.messagesOptInAction : T.messagesOptOutAction}
+      </Button>
+      <Button variant="secondary" size="sm" disabled={isSaving} onClick={() => void toggle()}>
         {archived ? T.restoreAction : T.archiveAction}
       </Button>
       {error && (

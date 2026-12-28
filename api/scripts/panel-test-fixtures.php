@@ -227,6 +227,7 @@ try {
                     $fx->table('activation_codes')->where('org_id', $retiringOrg)->delete();
                     // The review switch a test set (P10).
                     $fx->table('clinic_review_settings')->where('org_id', $retiringOrg)->delete();
+                    $fx->table('clinic_message_settings')->where('org_id', $retiringOrg)->delete();
                     $invoices = $fx->table('invoices')->where('org_id', $retiringOrg)->pluck('id');
                     $fx->table('payments')->whereIn('invoice_id', $invoices)->delete();
                     foreach (['invoices', 'memberships', 'practitioners', 'patients', 'locations', 'specialty_templates'] as $table) {

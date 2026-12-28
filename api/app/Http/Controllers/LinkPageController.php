@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
+use App\Support\CairoText;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -38,10 +38,6 @@ class LinkPageController extends Controller
         .'padding:13px;margin-top:10px;cursor:pointer;border:1.5px solid var(--green);background:var(--green);color:#fff}'
         .'.big.o{background:var(--card);color:var(--green)}';
 
-    private const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-
-    private const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-
     public function show(string $token): Response
     {
         return $this->page($this->call('link_page', [$this->hashOf($token)]));
@@ -71,9 +67,8 @@ class LinkPageController extends Controller
 
     private function page(array $page, int $status = Response::HTTP_OK): Response
     {
-        $at = isset($page['scheduled_at']) ? Carbon::parse($page['scheduled_at'])->setTimezone('Africa/Cairo') : null;
-        $day = isset($page['visit_date']) ? $this->day($page['visit_date']) : '';
-        $time = $at === null ? null : $at->format('g:i').' '.($at->hour < 12 ? 'ص' : 'م');
+        $day = isset($page['visit_date']) ? CairoText::day($page['visit_date']) : '';
+        $time = CairoText::time($page['scheduled_at'] ?? null);
         $html = view('link', [
             'page' => $page + ['response' => null],
             'style' => self::STYLE,
@@ -92,14 +87,6 @@ class LinkPageController extends Controller
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'no-store',
         ]);
-    }
-
-    /** "الاثنين 28 ديسمبر", the app's own way of naming a clinic day (web/src/domain/displayDate.ts). */
-    private function day(string $date): string
-    {
-        $day = Carbon::parse($date, 'Africa/Cairo');
-
-        return self::WEEKDAYS[$day->dayOfWeek].' '.$day->day.' '.self::MONTHS[$day->month - 1];
     }
 
     /** A clinic phone as it is read aloud: a mobile "0100 555 0143", Cairo "02 2123 4567", anything else as stored. */

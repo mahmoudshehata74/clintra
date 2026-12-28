@@ -92,6 +92,11 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(10)->by('link-token:'.hash('sha256', (string) $request->route('token')));
         });
 
+        // Meta's webhook deliveries (P9): bursts of status updates are normal.
+        RateLimiter::for('whatsapp-webhook', function (Request $request) {
+            return Limit::perMinute(600)->by('whatsapp-webhook:'.$request->ip());
+        });
+
         RateLimiter::for('auth', function (Request $request) {
             return Limit::perMinutes(15, 30)->by('auth:'.($request->bearerToken() ?? $request->ip()));
         });

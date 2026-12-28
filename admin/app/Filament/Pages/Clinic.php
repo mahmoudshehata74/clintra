@@ -44,6 +44,10 @@ final class Clinic extends Page
     #[Locked]
     public ?array $reviewUsage = null;
 
+    /** The automatic messages' switches, cap and this month's count (P9); null when they could not be read. */
+    #[Locked]
+    public ?array $messageUsage = null;
+
     #[Locked]
     public ?string $error = null;
 
@@ -82,6 +86,8 @@ final class Clinic extends Page
         $this->attachmentUsage = $usage['ok'] ? ['used' => (int) $usage['used_bytes'], 'quota' => (int) config('panel.attachments_quota_bytes')] : null;
         $reviews = $platform->orgReviewUsage(Auth::guard('platform')->id(), $org);
         $this->reviewUsage = $reviews['ok'] ? array_intersect_key($reviews, array_flip(['mode', 'monthly_cap', 'month_count', 'month_tokens'])) : null;
+        $messages = $platform->orgMessageUsage(Auth::guard('platform')->id(), $org);
+        $this->messageUsage = $messages['ok'] ? array_intersect_key($messages, array_flip(['enabled', 'confirmation', 'reminder', 'monthly_cap', 'month_sent'])) : null;
     }
 
     public function getHeading(): string
