@@ -115,7 +115,10 @@ export function useVisitReview(visitId: string, memberId: string | null, enabled
     setTimedOut(false);
     pollStart.current = null;
     try {
-      await waitForPush(formRowIds ?? []);
+      // A real server reads the visit from its own rows: this device's last edits go first. The demo has no server.
+      if (!transport.demo) {
+        await waitForPush(formRowIds ?? []);
+      }
       const asked = await formFacts(visitId);
       const answer = await transport.request(visitId, id(), memberId);
       if (answer.kind === "ok") {
