@@ -1019,7 +1019,25 @@ class SyncOpApplier
             && (($payload['syndicate_number'] ?? null) === null
                 || (is_string($payload['syndicate_number']) && mb_strlen($payload['syndicate_number']) <= 50));
 
-        return $isValid ? null : $this->rejected($op, 'practitioner_profile_invalid');
+        if (! $isValid) {
+            return $this->rejected($op, 'practitioner_profile_invalid');
+        }
+
+        // Which specialty form the doctor fills (docs/design-phase-2-4.md, P6): a system template or the
+        // clinic's own, read through specialty_templates' own policy; in an enforced clinic the owner's choice.
+        if ($table === 'practitioners' && array_key_exists('specialty_id', $payload)
+            && ($current === null || ! $this->sameValue($payload['specialty_id'], $current->specialty_id))) {
+            $specialty = $payload['specialty_id'];
+            if (! is_string($specialty) || ! Str::isUuid($specialty)
+                || ! DB::table('specialty_templates')->where('id', $specialty)->exists()) {
+                return $this->rejected($op, 'practitioner_profile_invalid');
+            }
+            if ($this->identity !== null && $this->identity['role'] !== 'owner') {
+                return $this->rejected($op, 'permission_denied');
+            }
+        }
+
+        return null;
     }
 
     /**

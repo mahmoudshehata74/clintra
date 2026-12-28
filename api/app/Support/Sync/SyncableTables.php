@@ -156,7 +156,7 @@ class SyncableTables
      * @var array<string, list<string>>
      */
     public const PROFILE_ONLY_COLUMNS = [
-        'practitioners' => ['full_name', 'title', 'syndicate_number'],
+        'practitioners' => ['full_name', 'title', 'syndicate_number', 'specialty_id'],
     ];
 
     /**
