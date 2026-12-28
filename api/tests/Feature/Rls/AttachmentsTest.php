@@ -252,3 +252,26 @@ test('in an enforced clinic only the uploader or an owner changes or removes an 
     $send($desk, 'update', ['removed_at' => now()->toIso8601String(), 'removed_by' => $deskId], 1)->assertJsonPath('results.0.status', 'accepted');
     expect($this->fx()->table('attachments')->where('id', $row['id'])->value('removed_by'))->toBe($deskId);
 });
+
+test('a new device\'s bootstrap brings the metadata of the window\'s patients\' attachments, never removed ones or bytes', function () {
+    $fixture = attachmentFixture();
+    $token = $fixture['credential']['token'];
+    $template = $this->makeSpecialtyTemplate(null);
+    $practitioner = $this->makePractitioner($fixture['orgId'], $template);
+    $this->makeVisit($fixture['orgId'], $fixture['credential']['locationId'], $practitioner, $fixture['patientId'], $fixture['credential']['membershipId'],
+        ['visit_date' => now()->toDateString()]);
+    $kept = attachmentRow($fixture, attachmentBytes());
+    $removed = attachmentRow($fixture, attachmentBytes());
+    pushAttachment($token, $kept);
+    pushAttachment($token, $removed);
+    pushAttachment($token, array_merge($removed, ['removed_at' => now()->toIso8601String(), 'removed_by' => $fixture['credential']['membershipId']]), 'update', 1);
+    $other = attachmentFixture();
+    pushAttachment($other['credential']['token'], attachmentRow($other, attachmentBytes()));
+
+    $rows = collect(drainBootstrap($token))->where('entity', 'attachments');
+
+    expect($rows->pluck('entity_id')->all())->toBe([$kept['id']]);
+    expect($rows->first()['payload'])->not->toHaveKey('content');
+    bootstrapPull($token, '17:')->assertOk();
+    bootstrapPull($token, '18:')->assertStatus(422);
+});

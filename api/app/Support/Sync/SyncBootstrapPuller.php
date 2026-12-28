@@ -111,7 +111,10 @@ class SyncBootstrapPuller
 
     private const STAGE_CLINIC_FORM_DEFINITIONS = 16;
 
-    private const STAGE_DONE = 17;
+    /** Attachments' metadata (P7), never their bytes: those of the window's patients, as their clinical profiles. */
+    private const STAGE_ATTACHMENTS = 17;
+
+    private const STAGE_DONE = 18;
 
     /**
      * @return array{cursor: string, has_more: bool, rows: list<array{entity: string, entity_id: string, rev: int, payload: array<string, mixed>}>}
@@ -295,6 +298,17 @@ class SyncBootstrapPuller
                 ->orderBy('id')
                 ->limit(self::PAGE_SIZE + 1)
                 ->get(),
+            self::STAGE_ATTACHMENTS => DB::table('attachments')
+                ->whereNull('removed_at')
+                ->whereIn('patient_id', function ($q) use ($from, $to) {
+                    $q->select('patient_id')->from('visits')
+                        ->whereBetween('visit_date', [$from, $to])
+                        ->whereNotNull('patient_id');
+                })
+                ->when($afterId !== null, fn ($q) => $q->where('id', '>', $afterId))
+                ->orderBy('id')
+                ->limit(self::PAGE_SIZE + 1)
+                ->get(),
             default => throw new InvalidArgumentException("unknown bootstrap stage: {$stage}"),
         };
     }
@@ -353,6 +367,7 @@ class SyncBootstrapPuller
             self::STAGE_CLINICAL_PROFILES => 'patient_clinical_profiles',
             self::STAGE_CLINIC_TEMPLATES => 'specialty_templates',
             self::STAGE_CLINIC_FORM_DEFINITIONS => 'form_definitions',
+            self::STAGE_ATTACHMENTS => 'attachments',
         };
     }
 
@@ -365,7 +380,7 @@ class SyncBootstrapPuller
             return [self::STAGE_DAY_STATE, null];
         }
 
-        if (! preg_match('/^([0-9]|1[0-6]):([0-9a-fA-F-]*)$/', $cursor, $matches)) {
+        if (! preg_match('/^([0-9]|1[0-7]):([0-9a-fA-F-]*)$/', $cursor, $matches)) {
             throw new InvalidArgumentException("malformed bootstrap cursor: {$cursor}");
         }
 
