@@ -2,8 +2,10 @@ import { id } from "../domain/id";
 import { isBookable, type Proposal } from "../domain/bookAllPlanner";
 import { scheduleOnDate } from "../domain/scheduleExceptions";
 import { ScheduleMode } from "../domain/scheduleMode";
-import { sessionLinkTables } from "./carePlans";
+import { resolveActingMembership } from "./actingMembership";
+import { refreshCarePlan, sessionLinkTables } from "./carePlans";
 import type { ClintraDatabase } from "./database";
+import { mutate } from "./mutate";
 import type { CarePlan } from "./types";
 import { bookExistingPatientVisit } from "./visitBooking";
 import { addToQueue } from "./visitQueue";
@@ -32,7 +34,9 @@ export interface BookAllResult {
  * day, addToQueue on a queue day), each linking its session as a single
  * booking does. Each session is its own sync group, its visit and its
  * session link together, so a slot another device took first comes back to
- * the review alone. A refusal (a slot taken meanwhile, a day closed since)
+ * the review alone; the plan's derived fields are refreshed once, after
+ * them and in no group, so another device's edit of the plan costs only
+ * that refresh. A refusal (a slot taken meanwhile, a day closed since)
  * throws and writes nothing.
  */
 export async function bookAllSessions(db: ClintraDatabase, plan: CarePlan, chosen: readonly Proposal[]): Promise<BookAllResult> {
@@ -42,6 +46,8 @@ export async function bookAllSessions(db: ClintraDatabase, plan: CarePlan, chose
   if (!chosen.every(isBookable)) {
     throw new Error(BookAllError.NotBookable);
   }
+
+  const actor = await resolveActingMembership(db);
 
   return db.transaction(
     "rw",
@@ -62,6 +68,7 @@ export async function bookAllSessions(db: ClintraDatabase, plan: CarePlan, chose
           visitDate: day,
           carePlanItemId: proposal.itemId,
           groupId: id(),
+          skipPlanRefresh: true,
         };
         if (proposal.mode === ScheduleMode.Queue) {
           await addToQueue(db, common);
@@ -76,6 +83,8 @@ export async function bookAllSessions(db: ClintraDatabase, plan: CarePlan, chose
           throw new Error(BookAllError.SlotTaken);
         }
       }
+      // Once, after every session, and outside their groups (db/carePlans.ts's linkSessionToVisit).
+      await refreshCarePlan((mutation) => mutate(db, mutation), db, plan.id, actor.id);
       return { booked: chosen.length };
     },
   );

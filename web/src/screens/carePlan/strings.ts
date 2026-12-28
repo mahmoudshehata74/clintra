@@ -105,6 +105,8 @@ export const bookAllStrings = {
   beyond: "مفيش يوم من الأيام دي في خلال 6 شهور",
   leftOut: "مش هتتحجز",
   change: "غيّر",
+  sessionWord: "جلسة",
+  firstForty: "أول 40 جلسة بس، والباقي احجزه بعدين",
   leaveOut: "سيبها",
   putBack: "رجّعها",
   changeDayLabel: "اليوم",

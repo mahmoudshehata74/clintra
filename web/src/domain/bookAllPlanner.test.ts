@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ScheduleExceptionType, type Schedule, type ScheduleException, type Visit } from "../db/types";
-import { BOOK_ALL_MAX_SESSIONS, planBookAll, ProposalStatus, proposeOnDay, emptyTaken, type PlannerInput, type PlannerSession } from "./bookAllPlanner";
+import { applyChanges, BOOK_ALL_MAX_SESSIONS, planBookAll, ProposalStatus, proposeOnDay, emptyTaken, type PlannerInput, type PlannerSession } from "./bookAllPlanner";
 import { ScheduleMode } from "./scheduleMode";
 import { cairoInstant, type ClinicDay, type ClockTime } from "./time";
 import { VisitSource } from "./visitSource";
@@ -120,6 +120,16 @@ describe("planBookAll", () => {
     expect(planBookAll(input({ sessions: [] }))).toEqual([]);
   });
 
+  it("reads a visit's time in Cairo: one at 17:00 Cairo (15:00 UTC) takes the 17:00 slot", () => {
+    const atFive = visit("2026-12-29", "17:00");
+    expect(planBookAll(input({ sessions: sessions(1), time: "17:00", visits: [atFive] }))[0]).toMatchObject({ time: "17:30", status: "moved" });
+  });
+
+  it("offers no slot already past today", () => {
+    const now = { day: "2026-12-29", time: "17:40" as const };
+    expect(planBookAll(input({ sessions: sessions(1), time: "17:30", now }))[0]).toMatchObject({ time: "18:00", status: "moved" });
+  });
+
   it("reads a visit's time in Cairo: one at 00:15 Cairo the next day does not take tonight's slot", () => {
     const late = visit("2026-12-29", null, { scheduled_at: cairoInstant("2026-12-30", "00:15") });
     expect(planBookAll(input({ sessions: sessions(1), time: "17:00", visits: [late] }))[0]).toMatchObject({ time: "17:00", status: "free" });
@@ -132,5 +142,32 @@ describe("proposeOnDay", () => {
     const row = proposeOnDay(base, sessions(1)[0], "2027-01-09", "19:00", emptyTaken());
     expect(row).toMatchObject({ day: "2027-01-09", time: "19:00", status: "free" });
     expect(proposeOnDay(base, sessions(1)[0], "2027-01-09", "21:00", emptyTaken())).toMatchObject({ time: "19:30", status: "moved" });
+  });
+});
+
+describe("applyChanges", () => {
+  it("places changed rows against each other too: two changed onto one slot do not share it", () => {
+    const base = input({ sessions: sessions(3) });
+    const planned = planBookAll(base);
+    const changes = new Map([
+      ["item-5", { day: "2027-01-09", time: "17:30" as const }],
+      ["item-6", { day: "2027-01-09", time: "17:30" as const }],
+    ]);
+    const rows = applyChanges(planned, changes, base);
+    expect(rows.map((row) => [row.day, row.time, row.status])).toEqual([
+      ["2026-12-29", "17:30", "free"],
+      ["2027-01-09", "17:30", "free"],
+      ["2027-01-09", "18:00", "moved"],
+    ]);
+  });
+
+  it("keeps a queue day's capacity across changed rows, and a day past the horizon is beyond", () => {
+    const queue = [schedule(TUESDAY, { mode: ScheduleMode.Queue, slot_minutes: null, max_capacity: 1 })];
+    const base = input({ sessions: sessions(2, 7), weekdays: new Set([TUESDAY]), schedules: queue, time: null });
+    const planned = planBookAll(base);
+    const both = applyChanges(planned, new Map([["item-5", { day: "2026-12-29", time: null }]]), base);
+    expect(both.map((row) => row.status)).toEqual(["free", "full"]);
+    const far = applyChanges(planned, new Map([["item-5", { day: "2027-07-06", time: null }]]), base);
+    expect(far[1]).toMatchObject({ status: "beyond", day: null });
   });
 });

@@ -103,12 +103,12 @@ test("a taken time moves to the nearest free slot, a closed day says why, and a 
   await expect(sheet.getByRole("button", { name: "احجز جلستين", exact: true })).toBeVisible();
 
   // غيّر the closed one to the day after, at 10:00; then leave the last one out.
-  await results(sheet).nth(1).getByRole("button", { name: B.change, exact: true }).click();
+  await results(sheet).nth(1).getByRole("button", { name: new RegExp(`^${B.change} `) }).click();
   await results(sheet).nth(1).getByLabel(B.changeDayLabel, { exact: true }).fill(addDaysToClinicDay(week(1), 1));
   await results(sheet).nth(1).getByRole("group", { name: B.timeLabel }).locator("select").first().selectOption("10");
   await results(sheet).nth(1).getByRole("button", { name: B.changeApply, exact: true }).click();
   await expect(results(sheet).nth(1)).toContainText(`${formatSlashDayMonth(addDaysToClinicDay(week(1), 1))} · 10:00`);
-  await results(sheet).nth(2).getByRole("button", { name: B.leaveOut, exact: true }).click();
+  await results(sheet).nth(2).getByRole("button", { name: new RegExp(`^${B.leaveOut} `) }).click();
   await expect(results(sheet).nth(2)).toContainText(B.leftOut);
   await sheet.getByRole("button", { name: "احجز جلستين", exact: true }).click();
   await expect(sheet).toHaveCount(0);

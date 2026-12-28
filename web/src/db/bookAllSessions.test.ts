@@ -11,7 +11,13 @@ import { VisitStatus } from "../domain/visitStatus";
 import { BookAllError, bookAllSessions } from "./bookAllSessions";
 import { ClintraDatabase } from "./database";
 import { seedDatabase } from "./seed";
-import { CarePlanItemStatus, CarePlanStatus, type CarePlan, type CarePlanItem, type Membership, type Schedule } from "./types";
+import { CarePlanItemStatus, CarePlanStatus, ScheduleExceptionType, type CarePlan, type CarePlanItem, type Membership, type Schedule, type SyncOp, type Visit } from "./types";
+import { ScheduleMode } from "../domain/scheduleMode";
+import { formatSlashDayMonth } from "../domain/slashDate";
+import { runSyncCycle } from "../sync/engine";
+import { describeLostBooking, describeSyncReview, SESSION_BOOKING_REFUSED_LABEL } from "../sync/reviewSummary";
+import { GROUP_REJECTED_REASON } from "../sync/syncGroups";
+import type { PullSinceResult, PushOpResult, SyncTransport } from "../sync/transport";
 
 let db: ClintraDatabase;
 let doctor: Membership;
@@ -64,14 +70,16 @@ describe("bookAllSessions", () => {
       chosen.map((row) => [row.day, VisitStatus.Booked, plan.patient_id]),
     );
     const ops = (await db.sync_ops.toArray()).sort((a, b) => a.created_at.localeCompare(b.created_at));
-    const groups = new Set(ops.map((op) => op.group_id));
+    const groups = new Set(ops.filter((op) => op.group_id !== undefined).map((op) => op.group_id));
     expect(groups.size).toBe(3);
     for (const group of groups) {
-      // The visit, its session's link, and the plan's own refresh when the link changes it (db/carePlans.ts).
-      const entities = ops.filter((op) => op.group_id === group).map((op) => op.entity);
-      expect(entities.slice(0, 2)).toEqual(["visits", "care_plan_items"]);
-      expect(entities.slice(2).every((entity) => entity === "care_plans")).toBe(true);
+      expect(ops.filter((op) => op.group_id === group).map((op) => op.entity)).toEqual(["visits", "care_plan_items"]);
     }
+    // The plan's refresh: once, last, in no group — another device's plan edit must not refuse a session with it.
+    const planOps = ops.filter((op) => op.entity === "care_plans");
+    expect(planOps).toHaveLength(1);
+    expect(planOps[0].group_id).toBeUndefined();
+    expect(ops.at(-1)).toBe(planOps[0]);
   });
 
   it("writes nothing when one chosen slot was taken meanwhile", async () => {
@@ -98,5 +106,102 @@ describe("bookAllSessions", () => {
     const [first] = await proposals();
     await expect(bookAllSessions(db, plan, [{ ...first, status: "closed", time: null }])).rejects.toThrow(BookAllError.NotBookable);
     expect(await db.sync_ops.count()).toBe(0);
+  });
+});
+
+describe("bookAllSessions on the server", () => {
+  /**
+   * A server that refuses one session's group for its slot (its first op
+   * the real reason, the rest group_rejected), may refuse the plan's own
+   * refresh as stale, and accepts every other op.
+   */
+  class SessionServer implements SyncTransport {
+    private readonly refusedDay: string | null;
+    private readonly stalePlan: boolean;
+    constructor(refusedDay: string | null, stalePlan: boolean) {
+      this.refusedDay = refusedDay;
+      this.stalePlan = stalePlan;
+    }
+    async pushOps(ops: readonly SyncOp[]): Promise<PushOpResult[]> {
+      const refusedGroups = new Set(
+        ops.filter((op) => op.entity === "visits" && (op.payload as Visit).visit_date === this.refusedDay).map((op) => op.group_id),
+      );
+      const seen = new Set<string | undefined>();
+      return ops.map((op) => {
+        if (op.group_id !== undefined && refusedGroups.has(op.group_id)) {
+          const first = !seen.has(op.group_id);
+          seen.add(op.group_id);
+          return first
+            ? { op_id: op.op_id, status: "rejected", reason: "conflict_slot_taken" }
+            : { op_id: op.op_id, status: "rejected", reason: GROUP_REJECTED_REASON };
+        }
+        if (op.entity === "care_plans" && this.stalePlan) {
+          return { op_id: op.op_id, status: "rejected", reason: "conflict_stale_rev" };
+        }
+        return { op_id: op.op_id, status: "accepted", rev: (op.base_rev ?? 0) + 1 };
+      });
+    }
+    async pullSince(): Promise<PullSinceResult> {
+      return { cursor: "0", hasMore: false, changes: [] };
+    }
+    async pullBootstrap(): Promise<PullSinceResult> {
+      return { cursor: "0:", hasMore: false, changes: [] };
+    }
+  }
+
+  async function syncUntilSettled(transport: SyncTransport): Promise<void> {
+    for (let cycle = 0; cycle < 5; cycle++) {
+      await runSyncCycle(db, transport);
+    }
+  }
+
+  it("a slot another device took sends that one session to the review, named, and the others stay booked", async () => {
+    const chosen = await proposals();
+    await bookAllSessions(db, plan, chosen);
+    await syncUntilSettled(new SessionServer(chosen[1].day, false));
+
+    const stored = await db.care_plan_items.bulkGet(items.map((item) => item.id));
+    expect(stored.map((item) => item!.visit_id === null)).toEqual([false, true, false]);
+    const reviews = await db.sync_review.toArray();
+    expect(reviews).toHaveLength(1);
+    expect(describeSyncReview(reviews[0])).toBe(SESSION_BOOKING_REFUSED_LABEL);
+    const patient = (await db.patients.get(plan.patient_id))!;
+    expect(describeLostBooking(reviews[0], new Map([[patient.id, patient.full_name]]))).toBe(
+      `${patient.full_name} — الساعة ${chosen[1].time} · ${formatSlashDayMonth(chosen[1].day!)} · جلسة 2`,
+    );
+    expect((await db.sync_ops.toArray()).filter((op) => op.entity === "visits").every((op) => op.synced_at !== null)).toBe(true);
+  });
+
+  it("another device's edit of the plan costs only its refresh: every session lands", async () => {
+    const chosen = await proposals();
+    await bookAllSessions(db, plan, chosen);
+    await syncUntilSettled(new SessionServer(null, true));
+
+    const stored = await db.care_plan_items.bulkGet(items.map((item) => item.id));
+    expect(stored.every((item) => item!.visit_id !== null)).toBe(true);
+    const visitOps = (await db.sync_ops.toArray()).filter((op) => op.entity === "visits" || op.entity === "care_plan_items");
+    expect(visitOps.every((op) => op.synced_at !== null)).toBe(true);
+  });
+
+  it("books a queue day through the queue, with no time", async () => {
+    const queueRows = schedules.map((row) => ({ ...row, mode: ScheduleMode.Queue, slot_minutes: null, max_capacity: 30 }));
+    await db.schedules.bulkPut(queueRows);
+    schedules = queueRows;
+    const chosen = await proposals({ time: null });
+    expect(chosen.every((row) => row.mode === ScheduleMode.Queue && row.time === null)).toBe(true);
+    await bookAllSessions(db, plan, chosen);
+    const visits = await db.visits.bulkGet((await db.care_plan_items.bulkGet(items.map((item) => item.id))).map((item) => item!.visit_id!));
+    expect(visits.map((visit) => visit!.scheduled_at)).toEqual([null, null, null]);
+  });
+
+  it("refuses a day closed since it was proposed, writing nothing", async () => {
+    const chosen = await proposals();
+    await db.schedule_exceptions.add({
+      id: id(), practitioner_id: plan.practitioner_id, date: chosen[2].day!, type: ScheduleExceptionType.Closed, start_time: null,
+      end_time: null, shift_minutes: null, reason: null, rev: 1,
+    });
+    const before = [await db.visits.count(), await db.sync_ops.count()];
+    await expect(bookAllSessions(db, plan, chosen)).rejects.toThrow(BookAllError.DayClosed);
+    expect([await db.visits.count(), await db.sync_ops.count()]).toEqual(before);
   });
 });

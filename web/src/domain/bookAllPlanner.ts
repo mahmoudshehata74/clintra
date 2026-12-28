@@ -42,6 +42,8 @@ export interface PlannerInput {
   exceptions: readonly ScheduleException[];
   /** The practitioner's visits at every branch, over the days proposed. */
   visits: readonly Visit[];
+  /** The Cairo day and time now: a slot already past today is not offered. */
+  now?: { day: ClinicDay; time: ClockTime };
 }
 
 export const ProposalStatus = {
@@ -126,7 +128,7 @@ function remember(taken: TakenByProposals, proposal: Proposal): void {
  * earlier proposal; a queue day is full at its capacity.
  */
 export function proposeOnDay(
-  input: Omit<PlannerInput, "sessions" | "previousDay" | "weekdays" | "startDay">,
+  input: Pick<PlannerInput, "practitionerId" | "locationId" | "schedules" | "exceptions" | "visits" | "now">,
   session: PlannerSession,
   day: ClinicDay,
   time: ClockTime | null,
@@ -153,7 +155,9 @@ export function proposeOnDay(
   const length = schedule.slot_minutes ?? 0;
   const busy = new Set(taken.slots.get(day) ?? []);
   const held = holding.filter((visit) => visit.scheduled_at !== null).map((visit) => minutesOf(clockTimeInCairo(visit.scheduled_at!)));
-  const isFree = (slot: ClockTime) => !busy.has(slot) && !held.some((start) => Math.abs(start - minutesOf(slot)) < length);
+  const past = (slot: ClockTime) => input.now !== undefined && day === input.now.day && slot <= input.now.time;
+  const isFree = (slot: ClockTime) =>
+    !past(slot) && !busy.has(slot) && !held.some((start) => Math.abs(start - minutesOf(slot)) < length);
   const wanted = time ?? times[0] ?? null;
   if (wanted !== null && times.includes(wanted) && isFree(wanted)) {
     return { ...base, time: wanted, status: ProposalStatus.Free, mode: ScheduleMode.Slots };
@@ -207,4 +211,44 @@ export function planBookAll(input: PlannerInput): Proposal[] {
     }
   }
   return proposals;
+}
+
+/** A row's day and time set by hand ("غيّر"). */
+export interface ProposalChange {
+  day: ClinicDay;
+  time: ClockTime | null;
+}
+
+/**
+ * The proposals with the rows changed by hand ("غيّر") placed again, in
+ * session order, each against every other row's slot and queue place —
+ * the unchanged ones and the changed ones before it — so no two rows hold
+ * one slot and a queue day keeps its capacity. A changed day past the
+ * horizon is "beyond".
+ */
+export function applyChanges(
+  planned: readonly Proposal[],
+  changes: ReadonlyMap<string, ProposalChange>,
+  input: Pick<PlannerInput, "practitionerId" | "locationId" | "schedules" | "exceptions" | "visits" | "startDay" | "sessions" | "now">,
+): Proposal[] {
+  const horizon = addDaysToClinicDay(input.startDay, BOOK_ALL_HORIZON_DAYS);
+  const taken = emptyTaken();
+  for (const row of planned) {
+    if (!changes.has(row.itemId)) {
+      remember(taken, row);
+    }
+  }
+  return planned.map((row) => {
+    const change = changes.get(row.itemId);
+    if (!change) {
+      return row;
+    }
+    const session = input.sessions.find((candidate) => candidate.itemId === row.itemId)!;
+    if (change.day > horizon) {
+      return { ...row, day: null, time: null, status: ProposalStatus.Beyond, requestedTime: null, reason: null, mode: null };
+    }
+    const placed = proposeOnDay(input, session, change.day, change.time, taken);
+    remember(taken, placed);
+    return placed;
+  });
 }

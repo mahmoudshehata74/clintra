@@ -12,10 +12,8 @@ import type { CarePlan, Schedule, ScheduleException, Visit } from "../../db/type
 import { useLiveQuery } from "../../db/useLiveQuery";
 import {
   BOOK_ALL_HORIZON_DAYS,
-  emptyTaken,
-  isBookable,
+  applyChanges,
   planBookAll,
-  proposeOnDay,
   type PlannerSession,
   type Proposal,
 } from "../../domain/bookAllPlanner";
@@ -23,7 +21,8 @@ import { CarePlanSessionState } from "../../domain/carePlan";
 import { isClinicDay } from "../../domain/followUps";
 import { generateSlotTimes } from "../../domain/schedule";
 import { effectiveScheduleMode, ScheduleMode } from "../../domain/scheduleMode";
-import { addDaysToClinicDay, todayInCairo, weekdayOf, type ClinicDay, type ClockTime } from "../../domain/time";
+import { addDaysToClinicDay, clockTimeInCairo, todayInCairo, weekdayOf, type ClinicDay, type ClockTime } from "../../domain/time";
+import { BOOK_ALL_MAX_SESSIONS } from "../../domain/bookAllPlanner";
 import Sheet from "../day/Sheet";
 import SheetHeader from "../day/SheetHeader";
 import { bookButtonLabel, chosenProposals, proposalTag, proposalWhen, slotTimesOn } from "./bookAllModel";
@@ -99,7 +98,10 @@ function BookAllForm({ plan, today, base, onDismiss }: { plan: CarePlan; today: 
   const firstDate = suggested[0]?.date ?? null;
   const initialStart = firstDate !== null && firstDate > today ? firstDate : today;
   const atBranch = base.schedules.filter((row) => row.location_id === plan.location_id);
-  const slotsRow = atBranch.find((row) => effectiveScheduleMode(row, initialStart) === ScheduleMode.Slots);
+  // The time defaults to the first slot of the start day's own hours, else of any slots day at the branch.
+  const slotsRow =
+    atBranch.find((row) => row.weekday === weekdayOf(initialStart) && effectiveScheduleMode(row, initialStart) === ScheduleMode.Slots) ??
+    atBranch.find((row) => effectiveScheduleMode(row, initialStart) === ScheduleMode.Slots);
   const hasSlots = slotsRow !== undefined;
 
   const [weekdays, setWeekdays] = useState<Set<number>>(() => new Set([weekdayOf(initialStart)]));
@@ -136,28 +138,14 @@ function BookAllForm({ plan, today, base, onDismiss }: { plan: CarePlan; today: 
     exceptions: base.exceptions,
     visits: visits ?? [],
     time: hasSlots ? time : null,
+    now: { day: today, time: clockTimeInCairo(new Date().toISOString()) },
   };
   const proposals: Proposal[] = (() => {
     if (startDay === null || visits === undefined) {
       return [];
     }
     const planned = planBookAll({ ...context, sessions, previousDay, weekdays, startDay });
-    // A row changed by hand ("غيّر") is placed against every other row's slot.
-    const taken = emptyTaken();
-    for (const row of planned) {
-      if (!overrides.has(row.itemId) && isBookable(row) && row.day !== null) {
-        if (row.time === null) {
-          taken.queue.set(row.day, (taken.queue.get(row.day) ?? 0) + 1);
-        } else {
-          taken.slots.set(row.day, new Set([...(taken.slots.get(row.day) ?? []), row.time]));
-        }
-      }
-    }
-    return planned.map((row) => {
-      const change = overrides.get(row.itemId);
-      const session = sessions.find((candidate) => candidate.itemId === row.itemId)!;
-      return change ? proposeOnDay(context, session, change.day, hasSlots ? change.time : null, taken) : row;
-    });
+    return applyChanges(planned, overrides, { ...context, sessions, startDay });
   })();
   const chosen = chosenProposals(proposals, leftOut);
 
@@ -235,7 +223,7 @@ function BookAllForm({ plan, today, base, onDismiss }: { plan: CarePlan; today: 
                           initialDay={proposal.day ?? startDay ?? today}
                           initialTime={proposal.time ?? time}
                           hasSlots={hasSlots}
-                          minDay={today}
+                          minDay={startDay ?? today}
                           onApply={(day, at) => {
                             setOverrides((current) => new Map(current).set(proposal.itemId, { day, time: at }));
                             setChanging(null);
@@ -245,13 +233,20 @@ function BookAllForm({ plan, today, base, onDismiss }: { plan: CarePlan; today: 
                       )}
                     </div>
                     <div className="flex flex-col gap-1 min-[420px]:flex-row">
-                      <Button variant="plain" size="sm" className="min-h-11" onClick={() => setChanging(proposal.itemId)}>
+                      <Button
+                        variant="plain"
+                        size="sm"
+                        className="min-h-11"
+                        aria-label={`${B.change} ${B.sessionWord} ${proposal.sequence}`}
+                        onClick={() => setChanging(proposal.itemId)}
+                      >
                         {B.change}
                       </Button>
                       <Button
                         variant="plain"
                         size="sm"
                         className="min-h-11"
+                        aria-label={`${isLeftOut ? B.putBack : B.leaveOut} ${B.sessionWord} ${proposal.sequence}`}
                         onClick={() =>
                           setLeftOut((current) => {
                             const next = new Set(current);
@@ -271,6 +266,9 @@ function BookAllForm({ plan, today, base, onDismiss }: { plan: CarePlan; today: 
                 );
               })}
             </ul>
+            {suggested.length > BOOK_ALL_MAX_SESSIONS && (
+              <p className="text-[11.5px] text-muted">{B.firstForty}</p>
+            )}
             {error && (
               <p role="alert" className="text-[12.5px] text-danger">
                 {error}

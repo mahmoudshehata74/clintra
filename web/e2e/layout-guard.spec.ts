@@ -317,7 +317,7 @@ test("book all sessions sheet", async ({ page }) => {
   const sheet = page.getByRole("dialog").last();
   await expect(sheet.getByRole("list", { name: BOOK_ALL.resultsLabel, exact: true }).getByRole("listitem").first()).toBeVisible();
   await guard(page, "book all sessions");
-  await sheet.getByRole("button", { name: BOOK_ALL.change, exact: true }).first().click();
+  await sheet.getByRole("button", { name: new RegExp(`^${BOOK_ALL.change} `) }).first().click();
   await expect(sheet.getByLabel(BOOK_ALL.changeDayLabel, { exact: true })).toBeVisible();
   await guard(page, "book all sessions, changing a row");
 });
