@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, lazy, Suspense } from "react";
 import text from "../../auth/identityStrings";
 import { useIdentityAccess } from "../../auth/permissions";
 import { useDeviceAccount } from "../../auth/rollout";
@@ -7,7 +7,8 @@ import { db } from "../../db/database";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { withDoctorPrefix } from "./doctorName";
 import { formBuilderStrings } from "./formBuilderStrings";
-import FormsPanel from "./FormsPanel";
+// The form builder (P6) is its own chunk: loaded when its tab opens.
+const FormsPanel = lazy(() => import("./FormsPanel"));
 import IdentityRolloutPanel from "./IdentityRolloutPanel";
 import PractitionersPanel from "./PractitionersPanel";
 import { countServicesByState } from "./serviceCounts";
@@ -127,7 +128,11 @@ export default function SettingsSheet({ practitionerId, locationId, orgId, onDis
       {panel === "services" && <ServicesPanel orgId={orgId} />}
       {panel === "staff" && <StaffPanel orgId={orgId} />}
       {panel === "practitioners" && <PractitionersPanel orgId={orgId} />}
-      {panel === "forms" && <FormsPanel orgId={orgId} />}
+      {panel === "forms" && (
+        <Suspense fallback={null}>
+          <FormsPanel orgId={orgId} />
+        </Suspense>
+      )}
       {panel === "rollout" && ownerId && <IdentityRolloutPanel key={ownerId} ownerId={ownerId} />}
       {panel === "support" && ownerId && <SupportPanel orgId={orgId} />}
     </Sheet>
