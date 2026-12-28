@@ -519,7 +519,7 @@ const FOLLOW_UP_CLOSED: Record<string, string> = {
  * The patient's follow-ups (P1), no clinical text: an open one on its due
  * day, read as the follow-ups page reads it — kept ("اتعملت" on the visit
  * that kept it), booked ("محجوزة"), or due ("ميعادها" / "كانت المفروض");
- * a closed one on the day it was closed, with why. A follow-up whose visit
+ * a closed one on the day it was closed, with why and who closed it. A follow-up whose visit
  * no longer stands (cancelled, or reused for another patient) is left out.
  */
 function followUpEvents(source: PatientProfileSource, today: ClinicDay): ProfileEvent[] {
@@ -530,6 +530,7 @@ function followUpEvents(source: PatientProfileSource, today: ClinicDay): Profile
       return [];
     }
     const closed = followUp.status === FollowUpStatus.Closed && followUp.closed_at !== null;
+    const closer = followUp.closed_by === null ? undefined : source.staffNames.get(followUp.closed_by);
     const progress = closed ? null : followUpProgress(followUp, origin.visit_date, source.visits);
     const openText = progress?.kind === "done"
       ? `${T.followUpKept} ${formatSlashDayMonth(progress.visit.visit_date)}`
@@ -543,10 +544,10 @@ function followUpEvents(source: PatientProfileSource, today: ClinicDay): Profile
       at: closed ? followUp.closed_at : null,
       time: null,
       title: closed ? T.followUpClosedTitle : T.followUpTitle,
-      details: [[{
-        text: closed ? (FOLLOW_UP_CLOSED[followUp.closed_reason ?? ""] ?? "") : openText,
-        tone: "plain" as const,
-      }]],
+      details: [[
+        { text: closed ? (FOLLOW_UP_CLOSED[followUp.closed_reason ?? ""] ?? "") : openText, tone: "plain" as const },
+        ...(closed && closer ? [{ text: `${T.followUpClosedBy} ${closer}`, tone: "plain" as const }] : []),
+      ]],
       muted: closed || progress?.kind === "done",
       target: null,
     }];

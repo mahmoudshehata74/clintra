@@ -9,7 +9,7 @@ import { AuditAction, FollowUpCloseReason, FollowUpStatus, type FollowUp } from 
 /** Every refusal the follow-up writers throw, as the error's message. */
 export const FollowUpError = {
   VisitNotFound: "visit_not_found",
-  /** Only the visit's own practitioner sets its follow-up. */
+  /** Only the visit's own practitioner sets its follow-up, or closes it as not needed. */
   NotPractitioner: "follow_up_not_practitioner",
   /** Set only while the visit is in the room or completed. */
   VisitNotOpen: "follow_up_visit_not_open",
@@ -123,7 +123,9 @@ export async function setVisitFollowUp(db: ClintraDatabase, visitId: string, tar
 /**
  * Closes an open follow-up from the follow-ups page ("اقفل المتابعة"), with
  * why: not needed, the patient refused, or could not be reached. Anyone who
- * sees the page may; the server agrees (SyncOpApplier's follow-up rule).
+ * sees the page may close it as refused or unreachable; "not needed" is a
+ * clinical call, the follow-up's own doctor's only. The server holds the same
+ * rule (SyncOpApplier's follow-up rule).
  */
 export async function closeFollowUp(
   db: ClintraDatabase,
@@ -139,6 +141,9 @@ export async function closeFollowUp(
     }
     if (before.status === FollowUpStatus.Closed) {
       throw new Error(FollowUpError.AlreadyClosed);
+    }
+    if (reason === FollowUpCloseReason.NotNeeded && actor.practitioner_id !== before.practitioner_id) {
+      throw new Error(FollowUpError.NotPractitioner);
     }
     const after: FollowUp = {
       ...before,

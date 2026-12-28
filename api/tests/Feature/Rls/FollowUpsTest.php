@@ -129,9 +129,9 @@ test('the visit\'s follow-up is created, moved and closed, each a ledger row; a 
     $moved = array_merge($row, ['due_date' => '2027-01-20']);
     pushOps($token, [followUpOp($moved, 'update', 1)])->assertOk()->assertJsonPath('results.0.status', 'accepted');
 
-    $closed = closedFollowUp($moved, $fixture['credential']['membershipId'], 'not_needed');
+    $closed = closedFollowUp($moved, $fixture['credential']['membershipId'], 'refused');
     pushOps($token, [followUpOp($closed, 'update', 2)])->assertOk()->assertJsonPath('results.0.status', 'accepted');
-    expect(storedFollowUp($row['id']))->toMatchArray(['status' => 'closed', 'closed_reason' => 'not_needed', 'rev' => 3]);
+    expect(storedFollowUp($row['id']))->toMatchArray(['status' => 'closed', 'closed_reason' => 'refused', 'rev' => 3]);
     expect($this->fx()->table('sync_ledger')->where('entity', 'follow_ups')->where('entity_id', $row['id'])->count())->toBe(3);
 
     $second = followUpRow($fixture);
@@ -143,6 +143,8 @@ test('the visit\'s follow-up is created, moved and closed, each a ledger row; a 
 test('a closed follow-up is reopened by setting it again while the visit is completed', function () {
     $fixture = followUpFixture(['status' => 'completed']);
     $token = $fixture['credential']['token'];
+    // The visit's doctor closed it as not needed.
+    $this->fx()->table('memberships')->where('id', $fixture['credential']['membershipId'])->update(['practitioner_id' => $fixture['practitionerId']]);
     $closed = closedFollowUp(followUpRow($fixture), $fixture['credential']['membershipId'], 'not_needed');
 
     pushOps($token, [followUpOp($closed)])->assertOk()->assertJsonPath('results.0.status', 'accepted');
@@ -228,6 +230,27 @@ test('the creator and the closer must be members of the clinic', function () {
     pushOps($token, [followUpOp(closedFollowUp($row, $stranger), 'update', 1)])->assertOk()
         ->assertJsonPath('results.0.reason', 'actor_not_in_org');
     expect(storedFollowUp($row['id'])['status'])->toBe('open');
+});
+
+test('only the visit doctor closes a follow-up as not needed; anyone who sees it may close it as refused or unreachable', function () {
+    $fixture = followUpFixture();
+    $token = $fixture['credential']['token'];
+    $desk = $fixture['credential']['membershipId'];
+    $row = followUpRow($fixture);
+    pushOps($token, [followUpOp($row)])->assertOk()->assertJsonPath('results.0.status', 'accepted');
+
+    pushOps($token, [followUpOp(closedFollowUp($row, $desk, 'not_needed'), 'update', 1)])->assertOk()
+        ->assertJsonPath('results.0.reason', 'permission_denied');
+    expect(storedFollowUp($row['id'])['status'])->toBe('open');
+    // Made closed as not needed by someone else is refused the same way.
+    $made = followUpRow(followUpFixture(credential: $fixture['credential']));
+    pushOps($token, [followUpOp(closedFollowUp($made, $desk, 'not_needed'))])->assertOk()->assertJsonPath('results.0.reason', 'permission_denied');
+
+    pushOps($token, [followUpOp(closedFollowUp($row, $desk, 'unreachable'), 'update', 1)])->assertOk()->assertJsonPath('results.0.status', 'accepted');
+    expect(storedFollowUp($row['id']))->toMatchArray(['closed_reason' => 'unreachable', 'closed_by' => $desk]);
+    // The doctor may change why it was closed to not needed.
+    $this->fx()->table('memberships')->where('id', $desk)->update(['practitioner_id' => $fixture['practitionerId']]);
+    pushOps($token, [followUpOp(closedFollowUp($row, $desk, 'not_needed'), 'update', 2)])->assertOk()->assertJsonPath('results.0.status', 'accepted');
 });
 
 // --- Another clinic, another branch -------------------------------------------
