@@ -209,11 +209,13 @@ test('an owner phone another clinic uses provisions straight away', async ({ pag
     await page.locator('.step-up[open] [name="otp"]').fill(command('otp', fixture.id, String(offset)).otp);
     await page.locator('.step-up[open] [data-confirm-step-up]').click();
   }
+  // The current step's code, then the next one: both stay inside the server's one-step window and each is newer than
+  // the last used, whenever the 30-second step rolls over (the previous step's code could fall out of the window).
   await fillClinic('عيادة أولى', 'أمينة عبد الرؤوف');
-  await submit(-1);
+  await submit(0);
   await expect(page.locator('[data-minted-code]')).toBeVisible();
   await fillClinic('عيادة تانية', 'اسم مختلف');
-  await submit(0);
+  await submit(1);
   await expect(page.locator('[data-minted-code]')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });

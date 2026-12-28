@@ -222,6 +222,8 @@ test('stats has only the declared columns on every public table and no write or 
         'memberships' => ['org_id', 'is_active'], 'device' => ['org_id', 'revoked_at'],
         'sync_ledger' => ['org_id', 'applied_at'], 'visits' => ['org_id', 'visit_date', 'status'],
         'invoices' => ['id', 'org_id', 'total', 'status', 'issued_at'], 'payments' => ['invoice_id', 'amount', 'created_at'],
+        // The attachment quota line (000097): recorded sizes and which files are stored, never a byte of a file.
+        'attachments' => ['id', 'org_id', 'size_bytes'], 'attachment_files' => ['attachment_id', 'org_id'],
     ];
     $rows = $this->asOwner()->select(<<<'SQL'
         SELECT c.relname,a.attname,privilege,has_column_privilege('clintra_admin_stats',c.oid,a.attnum,privilege) AS allowed
@@ -235,7 +237,8 @@ test('stats has only the declared columns on every public table and no write or 
     expect($this->asOwner()->select("SELECT 1 FROM information_schema.role_table_grants WHERE grantee='clintra_admin_stats'"))->toBe([]);
     $platform = $this->asOwner()->select("SELECT table_name,column_name,privilege_type FROM information_schema.role_column_grants WHERE grantee='clintra_admin_stats' AND table_schema='platform' ORDER BY 1,2,3");
     expect(array_map(fn ($r) => $r->table_name.':'.$r->column_name.':'.$r->privilege_type, $platform))->toBe(['admin_sessions:id:SELECT', 'admin_sessions:ip:SELECT', 'admin_sessions:user_agent:SELECT']);
-    foreach (['admin_org_figures(uuid,date,date,uuid)', 'admin_org_detail(uuid,uuid)', 'admin_org_names(uuid,uuid[])', 'admin_org_list(uuid)'] as $signature) {
+    foreach (['admin_org_figures(uuid,date,date,uuid)', 'admin_org_detail(uuid,uuid)', 'admin_org_names(uuid,uuid[])', 'admin_org_list(uuid)',
+        'admin_org_attachment_usage(uuid,uuid)'] as $signature) {
         $function = $this->asOwner()->selectOne('SELECT p.oid,p.prosecdef,p.proconfig::text AS config,r.rolname FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner WHERE p.oid=?::regprocedure', ['platform.'.$signature]);
         expect($function->rolname)->toBe('clintra_admin_stats')->and($function->prosecdef)->toBeTrue()->and($function->config)->toBe('{"search_path=public, platform, pg_temp"}');
         $acl = $this->asOwner()->select("SELECT a.grantee::regrole::text AS role FROM pg_proc p,LATERAL aclexplode(p.proacl) a WHERE p.oid=? AND a.privilege_type='EXECUTE' ORDER BY role", [$function->oid]);
