@@ -5,7 +5,6 @@ namespace Tests\Support;
 use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -48,7 +47,7 @@ final class TenantMatrix
     SQL;
 
     /** Tables whose primary key is not `id`. */
-    private const KEY = ['sync_ledger' => 'op_id', 'sync_ops' => 'op_id', 'member_passwords' => 'membership_id'];
+    private const KEY = ['sync_ledger' => 'op_id', 'sync_ops' => 'op_id', 'member_passwords' => 'membership_id', 'attachment_files' => 'attachment_id'];
 
     /** Foreign keys that must name a new parent every time (a unique key on them). */
     private const FRESH = [
@@ -58,7 +57,7 @@ final class TenantMatrix
     ];
 
     /** Nullable foreign keys a valid row must still fill (a closed follow-up names who closed it). */
-    private const FILLED = ['follow_ups.closed_by'];
+    private const FILLED = ['follow_ups.closed_by', 'attachments.removed_by'];
 
     /**
      * Tables whose key clintra_app may not assign (an identity column, or a
@@ -285,8 +284,9 @@ final class TenantMatrix
             // An active name is one per practitioner: each base row names its own.
             'patient_clinical_profiles' => ['id' => $id, 'updated_at' => $now],
             'attachments' => ['id' => $id, 'kind' => 'photo', 'title' => 'matrix', 'taken_on' => '2026-12-20', 'mime' => 'image/jpeg',
-                'size_bytes' => 1, 'sha256' => str_repeat('a', 64), 'created_at' => $now],
-            'attachment_files' => ['content' => DB::raw("decode('ff', 'hex')")],
+                // Removed, so removed_by (a key the matrix points at either clinic) is allowed by the both-or-neither CHECK.
+                'size_bytes' => 1, 'sha256' => str_repeat('a', 64), 'created_at' => $now, 'removed_at' => $now],
+            'attachment_files' => ['content' => 'matrix'],
             'prescription_templates' => ['id' => $id, 'name' => "matrix {$n}", 'items' => '[{"name": "x", "instructions": "y", "is_ongoing": false}]',
                 'created_at' => $now],
             'message_templates' => ['id' => $id, 'key' => ['booking_confirmation', 'appointment_reminder', 'post_visit_followup',

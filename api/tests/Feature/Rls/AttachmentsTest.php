@@ -21,6 +21,26 @@ function attachmentBytes(string $kind = 'jpeg', int $size = 2048): string
     return $head.random_bytes($size - strlen($head));
 }
 
+/** A live support session's token on the fixture's clinic (its own support code and device, as PlatformAdminSupportTest makes one). */
+function attachmentSupportToken(array $fixture, bool $includeClinical): string
+{
+    $test = test();
+    $code = $test->makeActivationCode($fixture['orgId'], $fixture['credential']['locationId'], 'CLT-'.Str::random(20),
+        ['purpose' => 'support', 'support_hours' => 1, 'include_clinical' => $includeClinical, 'created_by_membership_id' => $fixture['credential']['membershipId']]);
+    $id = (string) Str::uuid();
+    $test->fx()->table('device')->insert(['id' => $id, 'org_id' => $fixture['orgId'], 'location_id' => $fixture['credential']['locationId'],
+        'membership_id' => $fixture['credential']['membershipId'], 'registered_at' => now()->toIso8601String(), 'series' => null,
+        'kind' => 'support', 'expires_at' => now()->addHour()->toIso8601String(), 'include_clinical' => $includeClinical,
+        'support_admin_name' => 'Test admin', 'support_code_id' => $code]);
+    $test->cleanupFirst(function () use ($id) {
+        test()->fx()->table('personal_access_tokens')->where('tokenable_id', $id)->delete();
+        test()->fx()->table('device')->where('id', $id)->delete();
+    });
+
+    return (new Device(['id' => $id]))->createToken('support', ['membership:'.$fixture['credential']['membershipId'], 'support:read-only'],
+        now()->addHour())->plainTextToken;
+}
+
 /** @return array<string, mixed> */
 function attachmentFixture(?array $credential = null): array
 {
@@ -76,8 +96,9 @@ function pushAttachment(string $token, array $row, string $action = 'create', ?i
 
 function putAttachment(string $token, string $id, string $part, string $bytes)
 {
-    return test()->withToken($token)->call('PUT', "/api/attachments/{$id}/{$part}", [], [], [], [
-        'CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json',
+    // call() sends no default headers: the token goes in the server variables.
+    return test()->call('PUT', "/api/attachments/{$id}/{$part}", [], [], [], [
+        'CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$token,
     ], $bytes);
 }
 
@@ -206,8 +227,7 @@ test('another clinic, another member and a support session cannot reach the byte
     $this->withToken($assistantToken)->get("/api/attachments/{$row['id']}/file")->assertForbidden();
     putAttachment($assistantToken, $row['id'], 'thumb', attachmentBytes('jpeg', 500))->assertOk();
 
-    $this->fx()->table('device')->where('id', $deviceId)->update(['kind' => 'support', 'include_clinical' => true]);
-    $this->withToken($assistantToken)->get("/api/attachments/{$row['id']}/file")->assertForbidden();
+    $this->withToken(attachmentSupportToken($fixture, true))->get("/api/attachments/{$row['id']}/file")->assertForbidden();
 });
 
 test('the uploader reads their own file without clinical access, and the support session gets no title', function () {
@@ -221,8 +241,8 @@ test('the uploader reads their own file without clinical access, and the support
     putAttachment($token, $row['id'], 'file', $bytes)->assertCreated();
     expect($this->withToken($token)->get("/api/attachments/{$row['id']}/file")->getContent())->toBe($bytes);
 
-    $this->fx()->table('device')->where('id', $deviceId)->update(['kind' => 'support', 'include_clinical' => false]);
-    $pulled = collect($this->withToken($token)->getJson('/api/sync/pull')->assertOk()->json('rows'))->firstWhere('entity_id', $row['id']);
+    $pulled = collect($this->withToken(attachmentSupportToken($fixture, false))->getJson('/api/sync/pull')->assertOk()->json('rows'))
+        ->firstWhere('entity_id', $row['id']);
     expect($pulled['payload']['title'])->toBeNull();
 });
 
@@ -284,8 +304,9 @@ function enforcedRaw(array $org, array $credential, string $method, string $uri,
     $headers = ['X-Clintra-Device-Proof' => IdentityHarness::deviceProof($org['deviceKey'], $method, $uri, $bytes),
         'X-Clintra-Person-Proof' => IdentityHarness::personProof($credential, $method, $uri, $bytes)];
 
-    return test()->withToken($org['token'])->withHeaders($headers)->call($method, $uri, [], [], [],
-        ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json'], $bytes);
+    return test()->call($method, $uri, [], [], [], ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json',
+        'HTTP_AUTHORIZATION' => 'Bearer '.$org['token'], 'HTTP_X_CLINTRA_DEVICE_PROOF' => $headers['X-Clintra-Device-Proof'],
+        'HTTP_X_CLINTRA_PERSON_PROOF' => $headers['X-Clintra-Person-Proof']], $bytes);
 }
 
 test('in an enforced clinic only who added it sends its bytes, and only an owner or a holder of clinical.view reads them', function () {

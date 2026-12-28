@@ -299,7 +299,7 @@ function inventoryForeignAttachment(TestCase $test, array $orgA, array $orgB, st
             'created_by' => $orgA['membershipId'], 'created_at' => now()->toIso8601String(), 'removed_at' => null, 'removed_by' => null],
         'created_at' => now()->toIso8601String(),
     ]]])->assertJsonPath('results.0.status', 'accepted');
-    $test->cleanupFirst(function () use ($id) {
+    test()->cleanupFirst(function () use ($id) {
         test()->fx()->table('attachment_files')->where('attachment_id', $id)->delete();
         test()->fx()->table('audit_log')->where('entity_id', $id)->delete();
         test()->fx()->table('sync_ledger')->where('entity_id', $id)->delete();
@@ -307,7 +307,8 @@ function inventoryForeignAttachment(TestCase $test, array $orgA, array $orgB, st
     });
     $test->flushHeaders();
     $response = $method === 'PUT'
-        ? $test->withToken($orgB['token'])->call('PUT', "/api/attachments/{$id}/{$part}", [], [], [], ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json'], $bytes)
+        ? $test->call('PUT', "/api/attachments/{$id}/{$part}", [], [], [], ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.$orgB['token']], $bytes)
         : $test->withToken($orgB['token'])->get("/api/attachments/{$id}/{$part}");
     $response->assertNotFound();
     expect(test()->fx()->table('attachment_files')->where('attachment_id', $id)->exists())->toBeFalse();
