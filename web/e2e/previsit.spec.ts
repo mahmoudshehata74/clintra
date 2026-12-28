@@ -103,7 +103,8 @@ test("the timeline shows سلوى's attachments with their thumbnail to the doct
   await openProfileFromSearch(page, "سلوى", "سلوى إبراهيم");
   const xray = page.locator("[data-kind=att]").filter({ hasText: `${PR.attachmentTitlePrefix} أشعة صدر` });
   await expect(xray).toBeVisible();
-  await expect(xray.getByRole("img")).toBeVisible();
+  // The thumbnail is decorative (alt=""): the row's own text names it, so it is found as an image element, not a role.
+  await expect(xray.locator("img")).toBeVisible();
   // Her follow-up, overdue since the demo's day 20 back.
   await expect(page.locator("[data-kind=fu]").first()).toContainText(PR.followUpWasDue);
 
@@ -111,5 +112,5 @@ test("the timeline shows سلوى's attachments with their thumbnail to the doct
   await openProfileFromSearch(page, "سلوى", "سلوى إبراهيم");
   const deskRow = page.locator("[data-kind=att]").filter({ hasText: `${PR.attachmentTitlePrefix} أشعة صدر` });
   await expect(deskRow).toContainText(A.kindXray);
-  await expect(deskRow.getByRole("img")).toHaveCount(0);
+  await expect(deskRow.locator("img")).toHaveCount(0);
 });
