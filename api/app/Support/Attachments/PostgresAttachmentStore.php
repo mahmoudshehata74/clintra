@@ -32,9 +32,10 @@ final class PostgresAttachmentStore implements AttachmentStore
         DB::update('UPDATE attachment_files SET thumb = decode(?, \'base64\') WHERE attachment_id = ?', [base64_encode($bytes), $attachmentId]);
     }
 
+    /** The recorded sizes of the clinic's stored files (as the panel counts them; thumbnails left out). */
     public function usedBytes(): int
     {
-        return (int) DB::selectOne('SELECT coalesce(sum(octet_length(content)) + sum(coalesce(octet_length(thumb), 0)), 0) AS used FROM attachment_files')->used;
+        return (int) DB::selectOne('SELECT coalesce(sum(a.size_bytes), 0) AS used FROM attachments a JOIN attachment_files f ON f.attachment_id = a.id')->used;
     }
 
     /** PDO hands bytea back as a stream or a string. */

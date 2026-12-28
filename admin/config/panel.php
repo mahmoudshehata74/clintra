@@ -10,4 +10,6 @@ return [
     'ip_allowlist' => $entries('ADMIN_IP_ALLOWLIST'),
     // Encrypts admin TOTP seeds at rest; sent to Postgres per call as a bound setting, never stored there.
     'totp_key' => env('PANEL_TOTP_KEY'),
+    // A clinic's attachment quota (P7): the same setting the API refuses uploads by (api/config/attachments.php).
+    'attachments_quota_bytes' => (int) env('ATTACHMENTS_QUOTA_BYTES', 2 * 1024 * 1024 * 1024),
 ];
