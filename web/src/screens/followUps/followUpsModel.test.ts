@@ -115,6 +115,18 @@ describe("buildFollowUpsModel: follow-ups", () => {
     expect(model.patientCount).toBe(0);
   });
 
+  it("leaves out an archived patient's follow-ups, overdue or this week", () => {
+    const archived = people.map((person) => ({ ...person, archived_at: NOW.toISOString() }));
+    const model = buildFollowUpsModel(sources({
+      patients: archived,
+      visits: origins,
+      followUps: [followUp("f-a", origins[0], ago(1)), followUp("f-c", origins[2], TODAY)],
+    }));
+    expect(model.overdue).toEqual([]);
+    expect(model.week).toEqual([]);
+    expect(model.patientCount).toBe(0);
+  });
+
   it("names the doctor only when the clinic has more than one", () => {
     const one = buildFollowUpsModel(sources({
       patients: people,
@@ -173,6 +185,12 @@ describe("buildFollowUpsModel: stalled plans", () => {
     expect(model.stalled[0]).toMatchObject({ done: 2, total: 4, stalledDays: 26, sessionsLeft: 2, valueLeft: 30000, lastVisitId: "s2" });
     expect(model.stalled[0].next.item.id).toBe("item-3");
     expect(model.stalledTiles).toEqual({ patients: 1, sessionsLeft: 2, valueLeft: 30000 });
+  });
+
+  it("leaves out an archived patient's plan", () => {
+    const model = buildFollowUpsModel(sources({ patients: [{ ...yasser, archived_at: NOW.toISOString() }], visits: done, carePlans: [plan], carePlanItems: [1, 2, 3, 4].map((n) => item(n)) }));
+    expect(model.stalled).toEqual([]);
+    expect(model.stalledTiles).toEqual({ patients: 0, sessionsLeft: 0, valueLeft: 0 });
   });
 
   it("leaves out a stopped plan, a booked one, and skipped sessions from what is left", () => {

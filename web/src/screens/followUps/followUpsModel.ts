@@ -154,8 +154,9 @@ function isArchived(patient: Patient): boolean {
  *   days ago, with nothing booked, no follow-up still waiting (one they came
  *   back for does not count) and no plan under way;
  *   the most recent last visit first.
- * Only rows the membership may see count (its organization, branches and
- * doctors); a patient's lapse is judged from the visits it may see.
+ * An archived patient is in none of them. Only rows the membership may see
+ * count (its organization, branches and doctors); a patient's lapse is
+ * judged from the visits it may see.
  */
 export function buildFollowUpsModel(sources: FollowUpsSources): FollowUpsModel {
   const today = todayInCairo(sources.now);
@@ -187,7 +188,7 @@ export function buildFollowUpsModel(sources: FollowUpsSources): FollowUpsModel {
     if (!origin || followUpProgress(followUp, origin.visit_date, visitsByPatient.get(followUp.patient_id) ?? []).kind === "waiting") {
       openFollowUpPatients.add(followUp.patient_id);
     }
-    if (!patient || !origin) {
+    if (!patient || !origin || isArchived(patient)) {
       continue;
     }
     if (followUpProgress(followUp, origin.visit_date, visitsByPatient.get(followUp.patient_id) ?? []).kind !== "waiting") {
@@ -229,7 +230,7 @@ export function buildFollowUpsModel(sources: FollowUpsSources): FollowUpsModel {
     const stalledDays = carePlanStalledDays(plan, sessions, today);
     const next = nextSuggestedSession(sessions);
     const patient = patientsById.get(plan.patient_id);
-    if (stalledDays === null || next === null || !patient) {
+    if (stalledDays === null || next === null || !patient || isArchived(patient)) {
       continue;
     }
     const counted = countedSessions(sessions);
