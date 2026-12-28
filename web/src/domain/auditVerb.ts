@@ -259,6 +259,7 @@ const CREATE_VERBS: Partial<Record<string, string>> = {
   care_plan_items: "أضاف جلسات للخطة",
   // A follow-up set from the visit (db/followUps.ts): its date, never more.
   follow_ups: "حدّد متابعة",
+  attachments: "أضاف مرفق",
   // A doctor's saved prescription list (db/prescriptionTemplates.ts): the verb only, never its name or drugs.
   prescription_templates: "حفظ روشتة",
   // The clinical profile (db/clinicalProfiles.ts): the verb only, never what it holds.
@@ -307,6 +308,7 @@ const FALLBACK_UPDATE_VERBS: Partial<Record<string, string>> = {
   care_plans: CARE_PLAN_EDIT_VERB,
   care_plan_items: CARE_PLAN_EDIT_VERB,
   follow_ups: "غيّر ميعاد المتابعة",
+  attachments: "عدّل بيانات مرفق",
   prescription_templates: "عدّل روشتة محفوظة",
   patient_clinical_profiles: "عدّل البيانات الطبية",
   services: "عدّل خدمة",
@@ -375,6 +377,9 @@ export function describeAuditVerb(row: AuditVerbRow): string {
 
   if (row.entity === "follow_ups" && statusChanged) {
     return afterStatus === FollowUpStatus.Closed ? FOLLOW_UP_CLOSE_VERB : FOLLOW_UP_REOPEN_VERB;
+  }
+  if (row.entity === "attachments" && fieldOf(row.before, "removed_at") == null && fieldOf(row.after, "removed_at") != null) {
+    return "شال مرفق";
   }
   if (row.entity === "prescription_templates" && fieldOf(row.before, "archived_at") == null && fieldOf(row.after, "archived_at") != null) {
     return "شال روشتة محفوظة";

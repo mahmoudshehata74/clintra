@@ -31,6 +31,8 @@ import type {
   PrescriptionItem,
   PrescriptionTemplate,
   PatientClinicalProfile,
+  Attachment,
+  AttachmentBlob,
   Schedule,
   ScheduleException,
   Service,
@@ -77,6 +79,8 @@ export class ClintraDatabase extends Dexie {
   prescription_items!: EntityTable<PrescriptionItem, "id">;
   prescription_templates!: EntityTable<PrescriptionTemplate, "id">;
   patient_clinical_profiles!: EntityTable<PatientClinicalProfile, "id">;
+  attachments!: EntityTable<Attachment, "id">;
+  attachment_blobs!: EntityTable<AttachmentBlob, "id">;
   messages!: EntityTable<Message, "id">;
   message_templates!: EntityTable<MessageTemplate, "id">;
   follow_ups!: EntityTable<FollowUp, "id">;
@@ -706,6 +710,21 @@ export class ClintraDatabase extends Dexie {
     // per patient, the lookup every screen makes.
     this.version(34).stores({
       patient_clinical_profiles: "id, &patient_id",
+    });
+
+    // Attachments (db/attachments.ts; the server's
+    // 2026_09_12_000096_create_attachments_tables.php; docs/schema.md's v36
+    // additions). v35 is skipped so the version matches the schema doc's
+    // section (P6's v35 changed no store). Two new stores:
+    // - attachments, synced metadata: a patient's files (patient_id) and a
+    //   visit's (visit_id).
+    // - attachment_blobs, this device's own bytes, never synced: one row per
+    //   file and per thumbnail ("<attachment id>:file" / ":thumb"); `state`
+    //   finds what still waits to upload, `used_at` the oldest uploaded copy
+    //   to drop when the cache is over its cap.
+    this.version(36).stores({
+      attachments: "id, patient_id, visit_id",
+      attachment_blobs: "id, attachment_id, state, used_at",
     });
   }
 }

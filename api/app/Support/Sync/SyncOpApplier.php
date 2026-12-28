@@ -197,6 +197,12 @@ class SyncOpApplier
             return $followUpRule;
         }
 
+        $attachmentRule = $this->applyAttachmentRule($op, $table, $currentOrgId, $membershipId);
+
+        if ($attachmentRule !== null) {
+            return $attachmentRule;
+        }
+
         $prescriptionTemplateRule = $this->applyPrescriptionTemplateRule($op, $table);
 
         if ($prescriptionTemplateRule !== null) {
@@ -1502,6 +1508,98 @@ class SyncOpApplier
         $ongoing = array_key_exists('is_ongoing', $payload) ? $payload['is_ongoing'] : ($stored === null ? false : (bool) $stored->is_ongoing);
 
         return $this->isDuration($days === null ? null : $days, $ongoing) ? null : $this->rejected($op, 'prescription_item_invalid');
+    }
+
+    /**
+     * The attachment rule (docs/design-phase-2-4.md, P7; docs/schema.md's v36
+     * additions). An attachment's row is its metadata; the bytes follow
+     * through the attachment endpoints once this create is accepted.
+     *
+     * - A delete is `attachment_immutable`: removing one sets removed_at and
+     *   removed_by, and its bytes stay.
+     * - The row as it would be stored must be well formed
+     *   (`attachment_invalid`): a known kind and type, a trimmed title of 1
+     *   to 120 characters, a date, a size of 1 byte to 8 MB, a sha256 in
+     *   lower-case hex, both dimensions or neither; a visit, when named, of
+     *   the same patient, read through visits' own policy. Everything but the
+     *   title, kind, date and removal is fixed after the create
+     *   (column_not_writable); a removal is not undone.
+     * - created_by on the create and removed_by on a removal name the acting
+     *   person (`actor_not_in_org`, `actor_mismatch` when enforced).
+     * - Anyone of the clinic who sees the patient may add one, the front desk
+     *   too (it never reads the bytes); in an enforced clinic only the
+     *   uploader or an owner removes one or changes it (`permission_denied`).
+     *
+     * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
+     */
+    private function applyAttachmentRule(array $op, string $table, string $orgId, string $membershipId): ?array
+    {
+        if ($table !== 'attachments') {
+            return null;
+        }
+        if ($op['action'] === 'delete') {
+            return $this->rejected($op, 'attachment_immutable');
+        }
+
+        $payload = is_array($op['payload'] ?? null) ? $op['payload'] : [];
+        $stored = $op['action'] === 'update' ? DB::table('attachments')->where('id', $op['entity_id'])->first() : null;
+        if ($op['action'] === 'update' && $stored === null) {
+            return null;
+        }
+
+        $row = array_merge($stored === null ? [] : (array) $stored, $payload);
+        if (! $this->isAttachmentRow($row) || ($stored !== null && $stored->removed_at !== null && ($row['removed_at'] ?? null) === null)) {
+            return $this->rejected($op, 'attachment_invalid');
+        }
+        $visitId = $row['visit_id'] ?? null;
+        if ($stored === null && $visitId !== null) {
+            $visitPatient = is_string($visitId) && Str::isUuid($visitId) ? DB::table('visits')->where('id', $visitId)->value('patient_id') : null;
+            if ($visitPatient === null || strtolower($visitPatient) !== strtolower((string) $row['patient_id'])) {
+                return $this->rejected($op, 'attachment_invalid');
+            }
+        }
+
+        $removes = ($row['removed_at'] ?? null) !== null && ($stored === null || $stored->removed_at === null);
+        $claims = [];
+        if ($stored === null) {
+            $claims[] = $row['created_by'] ?? null;
+        }
+        if ($removes) {
+            $claims[] = $row['removed_by'] ?? null;
+        }
+        foreach ($claims as $claim) {
+            $refusal = $this->followUpActorRefusal($op, $claim, $orgId, $membershipId);
+            if ($refusal !== null) {
+                return $refusal;
+            }
+        }
+
+        if ($stored !== null && $this->identity !== null && $this->identity['role'] !== 'owner'
+            && strtolower((string) $stored->created_by) !== strtolower($membershipId)) {
+            return $this->rejected($op, 'permission_denied');
+        }
+
+        return null;
+    }
+
+    /** @param  array<string, mixed>  $row */
+    private function isAttachmentRow(array $row): bool
+    {
+        $title = $row['title'] ?? null;
+        $size = $row['size_bytes'] ?? null;
+        $width = $row['width'] ?? null;
+        $height = $row['height'] ?? null;
+
+        return in_array($row['kind'] ?? null, SyncableTables::ATTACHMENT_KINDS, true)
+            && in_array($row['mime'] ?? null, SyncableTables::ATTACHMENT_TYPES, true)
+            && is_string($title) && $title === trim($title) && mb_strlen($title) >= 1 && mb_strlen($title) <= SyncableTables::ATTACHMENT_TITLE_MAX
+            && is_string($row['taken_on'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $row['taken_on']) === 1
+            && is_int($size) && $size >= 1 && $size <= SyncableTables::ATTACHMENT_MAX_BYTES
+            && is_string($row['sha256'] ?? null) && preg_match('/^[0-9a-f]{64}$/', $row['sha256']) === 1
+            && (($width === null && $height === null) || (is_int($width) && is_int($height) && $width >= 1 && $height >= 1
+                && $width <= 20000 && $height <= 20000))
+            && (($row['removed_at'] ?? null) === null) === (($row['removed_by'] ?? null) === null)
+            && (($row['removed_at'] ?? null) === null || $this->isTimestamp($row['removed_at']));
     }
 
     /** A follow-up's created_by or closed_by claim, held as SyncableTables::ACTOR_COLUMNS are (claimsActorInOrg, claimsProvenActor). */

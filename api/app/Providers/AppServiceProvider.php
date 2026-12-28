@@ -26,6 +26,7 @@ class AppServiceProvider extends ServiceProvider
         // .env.testing would otherwise run on the dev database.
         TestingDatabaseGuard::check($this->app->environment(), config('database.connections'));
 
+        $this->app->bind(\App\Support\Attachments\AttachmentStore::class, \App\Support\Attachments\PostgresAttachmentStore::class);
         $this->app->singleton(PlatformSchemaReset::class, fn () => new PlatformSchemaReset(fn ($name) => DB::connection($name)));
     }
 
@@ -72,6 +73,12 @@ class AppServiceProvider extends ServiceProvider
         // 30 requests per 15 minutes per device token, on top of the
         // database's own failed-attempt limits, which a forged
         // X-Forwarded-For cannot reset either.
+        // Attachments (P7): uploads and downloads carry up to 8 MB each, so
+        // their own budget, apart from sync's: 60 a minute per device token.
+        RateLimiter::for('attachments', function (Request $request) {
+            return Limit::perMinute(60)->by('attachments:'.($request->bearerToken() ?? $request->ip()));
+        });
+
         RateLimiter::for('auth', function (Request $request) {
             return Limit::perMinutes(15, 30)->by('auth:'.($request->bearerToken() ?? $request->ip()));
         });

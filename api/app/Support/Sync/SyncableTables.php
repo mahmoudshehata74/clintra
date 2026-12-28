@@ -21,7 +21,7 @@ namespace App\Support\Sync;
 class SyncableTables
 {
     public const NAMES = [
-        'care_plan_items', 'care_plans', 'cash_close', 'day_state', 'follow_ups', 'invoice_items', 'invoices',
+        'attachments', 'care_plan_items', 'care_plans', 'cash_close', 'day_state', 'follow_ups', 'invoice_items', 'invoices',
         'membership_locations', 'membership_practitioners', 'memberships',
         'message_templates', 'messages', 'patient_clinical_profiles', 'patients', 'payments',
         'practitioner_locations', 'practitioners', 'prescription_items', 'prescription_templates', 'prescriptions',
@@ -40,7 +40,7 @@ class SyncableTables
      * etc.) and surfaces as a generic `failed` — see
      * SyncPushController::isRlsRefusal().
      */
-    public const DIRECT_ORG_ID_TABLES = ['care_plans', 'follow_ups', 'invoices', 'memberships', 'message_templates', 'messages', 'patient_clinical_profiles', 'patients', 'practitioners', 'prescription_templates', 'prescriptions', 'services', 'visit_form_revisions', 'visits'];
+    public const DIRECT_ORG_ID_TABLES = ['attachments', 'care_plans', 'follow_ups', 'invoices', 'memberships', 'message_templates', 'messages', 'patient_clinical_profiles', 'patients', 'practitioners', 'prescription_templates', 'prescriptions', 'services', 'visit_form_revisions', 'visits'];
 
     /**
      * table => the payload column naming the acting membership: the person
@@ -224,6 +224,17 @@ class SyncableTables
 
     /** The longest number of days a prescribed drug runs (prescription_items.duration_days). */
     public const PRESCRIPTION_MAX_DURATION_DAYS = 730;
+
+    /** An attachment's kinds, types and limits (attachments, docs/design-phase-2-4.md's P7). */
+    public const ATTACHMENT_KINDS = ['photo', 'xray', 'lab', 'report', 'other'];
+
+    public const ATTACHMENT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+
+    public const ATTACHMENT_TITLE_MAX = 120;
+
+    public const ATTACHMENT_MAX_BYTES = 8 * 1024 * 1024;
+
+    public const ATTACHMENT_THUMB_MAX_BYTES = 60 * 1024;
 
     /** A clinical profile's limits (patient_clinical_profiles, docs/design-phase-2-4.md's P5). */
     public const PROFILE_MAX_ALLERGIES = 20;
