@@ -21,6 +21,8 @@ trait RlsFixtures
     private array $fixtureIds = [];
 
     private const CLEANUP_ORDER = [
+        'attachment_files',
+        'attachments',
         'device_audit_log',
         'audit_log',
         'sync_ledger',

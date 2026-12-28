@@ -5,6 +5,7 @@ namespace Tests\Support;
 use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -53,7 +54,7 @@ final class TenantMatrix
     private const FRESH = [
         'memberships.user_id', 'member_passwords.membership_id', 'prescriptions.visit_id',
         'visit_form_data.visit_id', 'visit_form_revisions.visit_form_data_id', 'member_credentials.device_id',
-        'follow_ups.visit_id', 'patient_clinical_profiles.patient_id',
+        'follow_ups.visit_id', 'patient_clinical_profiles.patient_id', 'attachment_files.attachment_id',
     ];
 
     /** Nullable foreign keys a valid row must still fill (a closed follow-up names who closed it). */
@@ -283,6 +284,9 @@ final class TenantMatrix
             'prescription_items' => ['id' => $id, 'name' => 'matrix', 'instructions' => 'once', 'position' => 1],
             // An active name is one per practitioner: each base row names its own.
             'patient_clinical_profiles' => ['id' => $id, 'updated_at' => $now],
+            'attachments' => ['id' => $id, 'kind' => 'photo', 'title' => 'matrix', 'taken_on' => '2026-12-20', 'mime' => 'image/jpeg',
+                'size_bytes' => 1, 'sha256' => str_repeat('a', 64), 'created_at' => $now],
+            'attachment_files' => ['content' => DB::raw("decode('ff', 'hex')")],
             'prescription_templates' => ['id' => $id, 'name' => "matrix {$n}", 'items' => '[{"name": "x", "instructions": "y", "is_ongoing": false}]',
                 'created_at' => $now],
             'message_templates' => ['id' => $id, 'key' => ['booking_confirmation', 'appointment_reminder', 'post_visit_followup',
