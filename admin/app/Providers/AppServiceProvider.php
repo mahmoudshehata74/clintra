@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Auth\PlatformGuard;
 use App\Auth\PlatformUserProvider;
+use App\Support\DestructiveCommandGuard;
 use App\Support\Platform;
 use App\Support\TestingDatabaseGuard;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -26,6 +27,7 @@ final class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        DestructiveCommandGuard::apply(config('database.connections'));
         Auth::provider('platform', fn ($app) => new PlatformUserProvider($app->make(Platform::class)));
         Auth::extend('platform', fn ($app, $name, $config) => new PlatformGuard(Auth::createUserProvider($config['provider']), $app['request'], $app->make(Platform::class)));
         RateLimiter::for('panel-sign-in', fn (Request $request) => Limit::perMinutes(15, 10)->by($request->ip())->response(fn () => response()->view('errors.429', [], 429)));

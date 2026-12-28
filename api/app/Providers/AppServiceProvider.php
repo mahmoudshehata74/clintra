@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Support\DestructiveCommandGuard;
 use App\Support\PlatformSchemaReset;
 use App\Support\TestingDatabaseGuard;
 use App\Support\TrustedProxyGuard;
@@ -35,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        DestructiveCommandGuard::apply(config('database.connections'));
         if ($this->app->runningInConsole()) {
             $reset = $this->app->make(PlatformSchemaReset::class);
             Event::listen(CommandStarting::class, [$reset, 'starting']);
