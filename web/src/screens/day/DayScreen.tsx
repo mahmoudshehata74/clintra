@@ -44,6 +44,7 @@ import { undoMostRecentVisitMutation } from "../../db/visitUndo";
 import type { Piastres } from "../../domain/money";
 import { effectiveScheduleMode, ScheduleMode } from "../../domain/scheduleMode";
 import { addDaysToClinicDay, clockTimeInCairo, todayInCairo, type ClockTime } from "../../domain/time";
+import { TURN_HISTORY_DAYS, turnHistory, type TurnHistory } from "../../domain/turnInput";
 import { VisitStatus } from "../../domain/visitStatus";
 import { formatActorName } from "./actorLabel";
 import {
@@ -113,6 +114,8 @@ interface DynamicData {
   invoicesAtLocationToday: Invoice[];
   /** Each visit's latest answer to its confirmation link (P9; domain/visitResponses.ts). */
   responseByVisitId: Map<string, VisitResponseKind>;
+  /** Each shown practitioner's median at the selected location over the last 30 days (domain/turnInput.ts). */
+  turnHistoryByPractitionerId: Map<string, TurnHistory>;
 }
 
 const NO_EXCEPTIONS: ScheduleException[] = [];
@@ -127,6 +130,7 @@ const EMPTY_DYNAMIC_DATA: DynamicData = {
   formDataVisitIds: new Set(),
   invoicesAtLocationToday: [],
   responseByVisitId: new Map(),
+  turnHistoryByPractitionerId: new Map(),
 };
 
 // The undo action stays available for five minutes after any of the writes
@@ -452,6 +456,18 @@ export default function DayScreen({
         (invoice) => todayInCairo(new Date(invoice.issued_at)) === today,
       );
 
+      const turnHistoryByPractitionerId = new Map<string, TurnHistory>();
+      const historyStart = addDaysToClinicDay(today, -TURN_HISTORY_DAYS);
+      await Promise.all(
+        practitionersToShow.map(async (practitioner) => {
+          const recent = await db.visits
+            .where("[practitioner_id+visit_date]")
+            .between([practitioner.id, historyStart], [practitioner.id, today])
+            .toArray();
+          turnHistoryByPractitionerId.set(practitioner.id, turnHistory(recent, practitioner.id, selectedLocationId, today));
+        }),
+      );
+
       const dayStateByPractitionerId = new Map<string, DayState>();
       dayStateRows.forEach((dayStateRow, index) => {
         if (dayStateRow) {
@@ -482,6 +498,7 @@ export default function DayScreen({
         formDataVisitIds,
         invoicesAtLocationToday,
         responseByVisitId,
+        turnHistoryByPractitionerId,
       };
     }, [staticData, practitionersToShow, today, selectedLocationId]) ?? EMPTY_DYNAMIC_DATA;
 
@@ -1125,7 +1142,8 @@ export default function DayScreen({
               patientsById={dynamicData.patientsById}
               servicesById={dynamicData.servicesById}
               invoiceIdByVisitId={dynamicData.invoiceIdByVisitId}
-              avgConsultMinutes={dynamicData.dayStateByPractitionerId.get(practitioner.id)?.avg_consult_minutes ?? null}
+              turnHistory={dynamicData.turnHistoryByPractitionerId.get(practitioner.id)}
+              delayMinutes={dynamicData.dayStateByPractitionerId.get(practitioner.id)?.delay_minutes ?? 0}
               actorLabelByVisitId={dynamicData.actorLabelByVisitId}
               formDataVisitIds={dynamicData.formDataVisitIds}
               responseByVisitId={dynamicData.responseByVisitId}
