@@ -1509,3 +1509,68 @@ USING and WITH CHECK. `api/docs/rls.md`'s "Follow-ups".
 
 Local: database version 32, a new store `follow_ups: "id, &visit_id,
 patient_id, due_date"`; nothing to backfill. Versions 1-31 are unchanged.
+
+## v33 additions
+
+### prescription_items: a duration as a number (phases 2 and 4, P3)
+
+`docs/design-phase-2-4.md`, P3; screen 24. Two columns beside `duration`,
+whose text is still what prints:
+
+| Column | Type | Null | Meaning |
+|---|---|---|---|
+| `duration_days` | smallint | yes | 1 to 730, read from `duration` (`domain/rxDuration.ts`); null when the text says no number, or ongoing |
+| `is_ongoing` | boolean, default false | no | "مستمر": no end, so no days (a CHECK) |
+
+The visit's duration chips (3 أيام، 5 أيام، أسبوع، أسبوعين، شهر، مستمر) fill the
+text; the writer reads the number from whatever text is there, in Arabic or
+English ("7 أيام", "10 days"; a month is 30 days). A row written before them
+reads as no days and not ongoing (Dexie v33 and the server's defaults).
+`SyncOpApplier` refuses a pushed value outside those bounds as
+`prescription_item_invalid`.
+
+*Run out* is derived, never stored (`domain/rxRunOut.ts`, read by P8): a
+drug on a printed prescription whose print day (Cairo) plus its days is
+before today, not ongoing, that no later prescription of the same patient
+names again (trimmed, case-blind, single spaces).
+
+### prescription_templates ("روشتات محفوظة")
+
+A practitioner's saved drug lists, added to a visit's prescription in one
+tap. Never deleted: archived.
+
+| Column | Type | Null | Meaning |
+|---|---|---|---|
+| `id` | uuid | no | client-generated |
+| `org_id` | uuid → organizations | no | |
+| `practitioner_id` | uuid → practitioners | no | whose list it is |
+| `name` | text | no | 1 to 80 characters; one active name per practitioner, trimmed and case-blind |
+| `items` | jsonb | no | 1 to 20 drug lines: `name`, `form`, `instructions`, `duration`, `duration_days`, `is_ongoing`, `note` |
+| `archived_at` | timestamptz | yes | set by "امسحها" |
+| `created_by` | uuid → memberships | no | the practitioner's login that saved it |
+| `created_at` | timestamptz | no | when, on the device |
+| `rev` | integer, default 1 | no | the shared `enforce_row_rev()` |
+
+Only `name`, `items` and `archived_at` change. Writes
+(`db/prescriptionTemplates.ts`): `saveTemplate` ("احفظ دي", the visit's
+current drugs), `updateTemplate` ("عدّل": rename, a drug taken out),
+`archiveTemplate` ("امسحها"); only the practitioner it belongs to. In
+`db/prescriptions.ts`, `addTemplateToVisit` ("ضيفها") and
+`repeatLastPrescription` ("كرّر آخر وصفة": the patient's most recent earlier
+prescription with a drug, any doctor's) add drug lines to the visit's
+prescription in one transaction, creating it numbered when needed, and leave
+out a drug it already names. Nothing is printed or locked by either.
+
+The server (`SyncOpApplier`'s saved-list rule): a delete is
+`prescription_template_immutable`; a row that is not well formed is
+`prescription_template_invalid`; a second active name is
+`conflict_template_name_taken`; in an identity-enforced organization only the
+practitioner it belongs to writes it (`permission_denied`); unenforced, that
+is the web writer's rule only, as for prescriptions. Clinical: a support
+session without clinical access never receives it, and the device shows it
+only to someone who reads clinical text.
+
+Server: `2026_09_12_000092_add_prescription_durations_and_templates.php`;
+pull carries the rows, the bootstrap sends every active one (stage 13).
+Policy: the organization and `allowed_practitioners()` for USING and WITH
+CHECK. `api/docs/rls.md`'s "Saved prescription lists".

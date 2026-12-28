@@ -29,6 +29,7 @@ import type {
   PractitionerLocation,
   Prescription,
   PrescriptionItem,
+  PrescriptionTemplate,
   Schedule,
   ScheduleException,
   Service,
@@ -73,6 +74,7 @@ export class ClintraDatabase extends Dexie {
   care_plan_items!: EntityTable<CarePlanItem, "id">;
   prescriptions!: EntityTable<Prescription, "id">;
   prescription_items!: EntityTable<PrescriptionItem, "id">;
+  prescription_templates!: EntityTable<PrescriptionTemplate, "id">;
   messages!: EntityTable<Message, "id">;
   message_templates!: EntityTable<MessageTemplate, "id">;
   follow_ups!: EntityTable<FollowUp, "id">;
@@ -673,6 +675,28 @@ export class ClintraDatabase extends Dexie {
     this.version(32).stores({
       follow_ups: "id, &visit_id, patient_id, due_date",
     });
+
+    // Prescriptions, phase 2 (db/prescriptions.ts, db/prescriptionTemplates.ts;
+    // the server's 2026_09_12_000092_add_prescription_durations_and_templates.php;
+    // docs/schema.md's v33 additions):
+    // - prescription_templates, a new store: practitioner_id, a doctor's own
+    //   saved lists.
+    // - prescription_items gains duration_days and is_ongoing, read from each
+    //   existing row's duration text as the server defaults them: no number,
+    //   not ongoing. Not indexed, so the store's schema is unchanged.
+    this.version(33)
+      .stores({
+        prescription_templates: "id, practitioner_id",
+      })
+      .upgrade((tx) =>
+        tx
+          .table("prescription_items")
+          .toCollection()
+          .modify((item: PrescriptionItem) => {
+            item.duration_days ??= null;
+            item.is_ongoing ??= false;
+          }),
+      );
   }
 }
 

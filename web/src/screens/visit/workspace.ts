@@ -1,5 +1,6 @@
 import { isDeviceSeriesUnknown } from "../../db/deviceRegistration";
 import { PrescriptionError } from "../../db/prescriptions";
+import { TemplateError } from "../../db/prescriptionTemplates";
 import type { Patient, Prescription, PrescriptionItem, Visit } from "../../db/types";
 import type { VisitFormFieldValues } from "../../db/visitForm";
 import { vitalSummary, type VisitVitals } from "../../domain/vitals";
@@ -32,6 +33,21 @@ export const RX_COUNT_FORMS: ArabicCountForms = {
   few: T.rxCountFew,
   many: T.rxCountMany,
 };
+
+/**
+ * What "كرّر آخر وصفة" or "ضيفها" says it did: "اتضاف دوائين، ودواء واحد كان
+ * موجود", or that every drug was already there.
+ */
+export function addedLine(added: number, skipped: number): string {
+  if (added === 0) {
+    return T.rxNothingAdded;
+  }
+  const line = `${T.rxAddedPrefix} ${countPhrase(added, RX_COUNT_FORMS)}`;
+  if (skipped === 0) {
+    return line;
+  }
+  return `${line}، و${countPhrase(skipped, RX_COUNT_FORMS)} ${skipped === 1 ? T.rxAlreadyThere : T.rxAlreadyTherePlural}`;
+}
 
 export const VISIT_COUNT_FORMS: ArabicCountForms = {
   one: T.visitsOne,
@@ -267,6 +283,25 @@ export function rxErrorMessage(error: unknown): RxErrorMessage {
       return { field: null, message: T.rxPrintedLine };
     case PrescriptionError.VisitNotPrescribable:
       return { field: null, message: T.rxNotPrescribableLine };
+    case PrescriptionError.NoPreviousPrescription:
+      return { field: null, message: T.rxErrorNoPrevious };
+    case PrescriptionError.TemplateNotFound:
+      return { field: null, message: T.rxErrorTemplateGone };
+    case TemplateError.NameRequired:
+      return { field: null, message: T.rxTemplateErrorName };
+    case TemplateError.NameTooLong:
+      return { field: null, message: T.rxTemplateErrorNameLong };
+    case TemplateError.NameTaken:
+      return { field: null, message: T.rxTemplateErrorNameTaken };
+    case TemplateError.TooManyItems:
+      return { field: null, message: T.rxTemplateErrorTooMany };
+    case TemplateError.LineTooLong:
+      return { field: null, message: T.rxTemplateErrorLineTooLong };
+    case TemplateError.NotFound:
+      // Archived on another device meanwhile.
+      return { field: null, message: T.rxErrorTemplateGone };
+    case TemplateError.NotOwner:
+      return { field: null, message: T.rxErrorNotPrescriber };
     default:
       return { field: null, message: T.rxErrorFailed };
   }

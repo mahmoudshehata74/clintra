@@ -305,6 +305,23 @@ test("weekly report and morning summary", async ({ page }) => {
   await guard(page, "doctor's day, morning summary");
 });
 
+test("visit sheet: the prescription's actions, drug form and saved lists", async ({ page }) => {
+  await karimInRoom(page);
+  await lengthenNames(page);
+  const workspace = await openVisitSheet(page);
+  await workspace.getByRole("button", { name: VISIT.rxAdd, exact: true }).click();
+  await expect(workspace.getByRole("group", { name: VISIT.rxDurationChipsLabel, exact: true })).toBeVisible();
+  await guard(page, "visit sheet, drug form with duration chips");
+  await workspace.getByRole("button", { name: VISIT.rxCancel, exact: true }).click();
+  await workspace.getByRole("button", { name: VISIT.rxFromSaved, exact: true }).click();
+  const saved = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: VISIT.rxTemplatesTitle }) });
+  await expect(saved.getByRole("listitem").first()).toBeVisible();
+  await guard(page, "saved prescription lists");
+  await saved.getByRole("button", { name: VISIT.rxTemplateEdit, exact: true }).first().click();
+  await expect(saved.getByLabel(VISIT.rxSaveNameLabel, { exact: true })).toBeVisible();
+  await guard(page, "saved prescription list, editing");
+});
+
 test("book all sessions sheet", async ({ page }) => {
   // The demo's stalled plan (ياسر محمد) has three suggested sessions.
   await gotoRealDay(page, OWNER);

@@ -1,4 +1,6 @@
 import { id } from "../domain/id";
+import { parseRxDuration } from "../domain/rxDuration";
+import { normaliseDrugName } from "../domain/rxRunOut";
 import { cairoYear } from "../domain/time";
 import { VisitStatus } from "../domain/visitStatus";
 import { resolveActingMembership } from "./actingMembership";
@@ -30,6 +32,10 @@ export const PrescriptionError = {
   ItemNotFound: "prescription_item_not_found",
   NameRequired: "prescription_item_name_required",
   InstructionsRequired: "prescription_item_instructions_required",
+  /** "كرّر آخر وصفة" with no earlier prescription of the patient that has a drug. */
+  NoPreviousPrescription: "no_previous_prescription",
+  /** "ضيفها" for a saved list that is gone or archived. */
+  TemplateNotFound: "template_not_found",
 } as const;
 
 export type PrescriptionError = (typeof PrescriptionError)[keyof typeof PrescriptionError];
@@ -43,7 +49,10 @@ export interface PrescriptionItemFields {
   note?: string | null;
 }
 
-type ItemValues = Pick<PrescriptionItem, "name" | "form" | "instructions" | "duration" | "note">;
+type ItemValues = Pick<PrescriptionItem, "name" | "form" | "instructions" | "duration" | "note"> & {
+  duration_days: number | null;
+  is_ongoing: boolean;
+};
 
 /**
  * The visit statuses a new prescription may be written for: during the
@@ -59,7 +68,12 @@ function optionalText(value: string | null | undefined): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
-/** Trims every field; refuses an empty name or instructions, and stores any other blank field as null. */
+/**
+ * Trims every field; refuses an empty name or instructions, and stores any
+ * other blank field as null. The duration's number of days and its
+ * "مستمر" are read from its text (domain/rxDuration.ts): the text is what
+ * prints, the number what the run-out check reads.
+ */
 function normaliseItemFields(fields: PrescriptionItemFields): ItemValues {
   const name = fields.name.trim();
   if (name === "") {
@@ -69,11 +83,15 @@ function normaliseItemFields(fields: PrescriptionItemFields): ItemValues {
   if (instructions === "") {
     throw new Error(PrescriptionError.InstructionsRequired);
   }
+  const duration = optionalText(fields.duration);
+  const { days, ongoing } = parseRxDuration(duration);
   return {
     name,
     form: optionalText(fields.form),
     instructions,
-    duration: optionalText(fields.duration),
+    duration,
+    duration_days: days,
+    is_ongoing: ongoing,
     note: optionalText(fields.note),
   };
 }
@@ -146,92 +164,252 @@ export async function addPrescriptionItem(
   fields: PrescriptionItemFields,
 ): Promise<AddPrescriptionItemResult> {
   const values = normaliseItemFields(fields);
+  const result = await addItemsToVisit(db, visitId, { kind: "lines", lines: [values] }, { skipNamesPresent: false });
+  return {
+    prescription: result.prescription!,
+    item: result.items[0],
+    prescriptionAuditLogId: result.prescriptionAuditLogId,
+    itemAuditLogId: result.itemAuditLogIds[0],
+  };
+}
+
+/** What addItemsToVisit copies: lines it is given, the patient's last earlier prescription, or a saved list. */
+type LinesSource = { kind: "lines"; lines: ItemValues[] } | { kind: "last" } | { kind: "template"; templateId: string };
+
+export interface AddItemsResult {
+  /** The visit's prescription after the write; null only when nothing was added and it has none. */
+  prescription: Prescription | null;
+  items: PrescriptionItem[];
+  prescriptionAuditLogId: string | null;
+  itemAuditLogIds: string[];
+  /** Lines left out because the prescription already names the drug (normalised name). */
+  skipped: number;
+}
+
+/**
+ * Adds drug lines to a visit's prescription in one transaction, creating
+ * the prescription itself, numbered, with the first (addPrescriptionItem's
+ * doc says how). `source` is read inside that transaction, so what is copied
+ * and what is written are one consistent read: plain lines, the patient's
+ * last earlier prescription ("كرّر آخر وصفة"), or a saved list of the
+ * acting practitioner's ("ضيفها"). With `skipNamesPresent`, a
+ * line whose drug the prescription already names (normaliseDrugName), or an
+ * earlier line of the same call names, is left out; when nothing is left no
+ * prescription is created and nothing is written.
+ *
+ * Every read is written inline in the transaction's callback: an async
+ * helper's own promise is enough to lose Dexie's transaction zone.
+ */
+async function addItemsToVisit(
+  db: ClintraDatabase,
+  visitId: string,
+  source: LinesSource,
+  options: { skipNamesPresent: boolean },
+): Promise<AddItemsResult> {
   const actor = await resolveActingMembership(db);
   const existing = await db.prescriptions.where("visit_id").equals(visitId).first();
   const series = existing ? null : await getMintingSeries(db);
 
-  return runAtomicMutations(db, [db.visits, db.prescriptions, db.prescription_items, db.device], async (write) => {
-    const visit = await db.visits.get(visitId);
-    if (!visit) {
-      throw new Error(PrescriptionError.VisitNotFound);
-    }
-    assertPrescriber(actor, visit);
+  return runAtomicMutations(
+    db,
+    [db.visits, db.prescriptions, db.prescription_items, db.device, db.prescription_templates],
+    async (write) => {
+      const visit = await db.visits.get(visitId);
+      if (!visit) {
+        throw new Error(PrescriptionError.VisitNotFound);
+      }
+      assertPrescriber(actor, visit);
 
-    const now = new Date().toISOString();
-    let prescription = await db.prescriptions.where("visit_id").equals(visitId).first();
-    let prescriptionAuditLogId: string | null = null;
-
-    if (prescription) {
-      assertNotPrinted(prescription);
-    } else {
-      if (!PRESCRIBABLE_STATUSES.has(visit.status)) {
+      let prescription = await db.prescriptions.where("visit_id").equals(visitId).first();
+      if (prescription) {
+        assertNotPrinted(prescription);
+      } else if (!PRESCRIBABLE_STATUSES.has(visit.status)) {
         throw new Error(PrescriptionError.VisitNotPrescribable);
       }
-      if (series === null) {
-        // It existed when the series was skipped and is gone now (a pulled
-        // delete landed in between): refuse rather than mint without a series.
-        throw new Error(PrescriptionError.PrescriptionNotFound);
+
+      // Never `await` a plain value here: only Dexie's own promises keep the transaction's zone.
+      const present: PrescriptionItem[] = [];
+      if (prescription) {
+        present.push(...(await db.prescription_items.where("prescription_id").equals(prescription.id).toArray()));
+      }
+      const names = new Set(present.map((item) => normaliseDrugName(item.name)));
+      let wanted: ItemValues[];
+      if (source.kind === "lines") {
+        wanted = source.lines;
+      } else if (source.kind === "last") {
+        const candidates = (await db.prescriptions.where("patient_id").equals(visit.patient_id).toArray()).filter(
+          (candidate) => candidate.visit_id !== visit.id,
+        );
+        const candidateIds = candidates.map((candidate) => candidate.id);
+        const visitIds = candidates.map((candidate) => candidate.visit_id);
+        const candidateItems = candidateIds.length === 0 ? [] : await db.prescription_items.where("prescription_id").anyOf(candidateIds).toArray();
+        const candidateVisits = visitIds.length === 0 ? [] : await db.visits.bulkGet(visitIds);
+        const last = pickLastPrescription(candidates, candidateVisits, candidateItems);
+        if (!last) {
+          throw new Error(PrescriptionError.NoPreviousPrescription);
+        }
+        wanted = last.items.map(itemValuesOf);
+      } else {
+        const template = await db.prescription_templates.get(source.templateId);
+        if (!template || template.archived_at !== null) {
+          throw new Error(PrescriptionError.TemplateNotFound);
+        }
+        if (template.practitioner_id !== actor.practitioner_id) {
+          throw new Error(PrescriptionError.NotPrescriber);
+        }
+        wanted = template.items.map(itemValuesOf);
+      }
+      const adding: ItemValues[] = [];
+      for (const values of wanted) {
+        const name = normaliseDrugName(values.name);
+        if (options.skipNamesPresent && names.has(name)) {
+          continue;
+        }
+        names.add(name);
+        adding.push(values);
+      }
+      const skipped = wanted.length - adding.length;
+      if (adding.length === 0) {
+        return { prescription: prescription ?? null, items: [], prescriptionAuditLogId: null, itemAuditLogIds: [], skipped };
       }
 
-      const issuedYear = cairoYear(now);
-      const atLocation = await db.prescriptions.where("location_id").equals(visit.location_id).toArray();
-      const number = await reserveNextNumber(
-        db,
-        numberMarkKey("prescription", visit.location_id, series, issuedYear),
-        atLocation
-          .filter((candidate) => candidate.issued_year === issuedYear && candidate.series === series)
-          .reduce((max, candidate) => Math.max(max, candidate.number), 0),
-      );
+      let prescriptionAuditLogId: string | null = null;
+      if (!prescription) {
+        if (series === null) {
+          // It existed when the series was skipped and is gone now (a pulled
+          // delete landed in between): refuse rather than mint without a series.
+          throw new Error(PrescriptionError.PrescriptionNotFound);
+        }
+        // Written inline, not through a helper: the transaction must stay in Dexie's own promises.
+        const now = new Date().toISOString();
+        const issuedYear = cairoYear(now);
+        const atLocation = await db.prescriptions.where("location_id").equals(visit.location_id).toArray();
+        const number = await reserveNextNumber(
+          db,
+          numberMarkKey("prescription", visit.location_id, series, issuedYear),
+          atLocation
+            .filter((candidate) => candidate.issued_year === issuedYear && candidate.series === series)
+            .reduce((max, candidate) => Math.max(max, candidate.number), 0),
+        );
+        prescription = {
+          id: id(),
+          org_id: visit.org_id,
+          location_id: visit.location_id,
+          visit_id: visit.id,
+          patient_id: visit.patient_id,
+          practitioner_id: visit.practitioner_id,
+          series,
+          issued_year: issuedYear,
+          number,
+          diagnosis: null,
+          printed_at: null,
+          created_by: actor.id,
+          created_at: now,
+          rev: 1,
+        };
+        prescriptionAuditLogId = await write({
+          table: db.prescriptions,
+          entity: "prescriptions",
+          entityId: prescription.id,
+          action: AuditAction.Create,
+          before: null,
+          after: prescription,
+          actorMembershipId: actor.id,
+          orgId: visit.org_id,
+        });
+      }
 
-      prescription = {
-        id: id(),
-        org_id: visit.org_id,
-        location_id: visit.location_id,
-        visit_id: visit.id,
-        patient_id: visit.patient_id,
-        practitioner_id: visit.practitioner_id,
-        series,
-        issued_year: issuedYear,
-        number,
-        diagnosis: null,
-        printed_at: null,
-        created_by: actor.id,
-        created_at: now,
-        rev: 1,
-      };
-      prescriptionAuditLogId = await write({
-        table: db.prescriptions,
-        entity: "prescriptions",
-        entityId: prescription.id,
-        action: AuditAction.Create,
-        before: null,
-        after: prescription,
-        actorMembershipId: actor.id,
-        orgId: visit.org_id,
-      });
-    }
+      let position = present.reduce((max, candidate) => Math.max(max, candidate.position), 0);
+      const items: PrescriptionItem[] = [];
+      const itemAuditLogIds: string[] = [];
+      for (const values of adding) {
+        position += 1;
+        const item: PrescriptionItem = { id: id(), prescription_id: prescription.id, ...values, position, rev: 1 };
+        itemAuditLogIds.push(
+          await write({
+            table: db.prescription_items,
+            entity: "prescription_items",
+            entityId: item.id,
+            action: AuditAction.Create,
+            before: null,
+            after: item,
+            actorMembershipId: actor.id,
+            orgId: visit.org_id,
+          }),
+        );
+        items.push(item);
+      }
+      return { prescription, items, prescriptionAuditLogId, itemAuditLogIds, skipped };
+    },
+  );
+}
 
-    const items = await db.prescription_items.where("prescription_id").equals(prescription.id).toArray();
-    const item: PrescriptionItem = {
-      id: id(),
-      prescription_id: prescription.id,
-      ...values,
-      position: items.reduce((max, candidate) => Math.max(max, candidate.position), 0) + 1,
-      rev: 1,
-    };
-    const itemAuditLogId = await write({
-      table: db.prescription_items,
-      entity: "prescription_items",
-      entityId: item.id,
-      action: AuditAction.Create,
-      before: null,
-      after: item,
-      actorMembershipId: actor.id,
-      orgId: visit.org_id,
-    });
+/**
+ * A drug line as it is copied ("كرّر آخر وصفة", a saved list): what the
+ * doctor typed, as stored, with its days read again from its text — as
+ * every save reads them — so a line written before the number existed
+ * still carries one.
+ */
+export function itemValuesOf(item: Pick<PrescriptionItem, "name" | "form" | "instructions" | "duration" | "note">): ItemValues {
+  const { days, ongoing } = parseRxDuration(item.duration);
+  return {
+    name: item.name,
+    form: item.form,
+    instructions: item.instructions,
+    duration: item.duration,
+    duration_days: days,
+    is_ongoing: ongoing,
+    note: item.note,
+  };
+}
 
-    return { prescription, item, prescriptionAuditLogId, itemAuditLogId };
-  });
+/**
+ * The patient's most recent prescription with a drug, of any practitioner
+ * of the clinic, other than the asking visit's (the caller leaves it out) —
+ * what "كرّر آخر وصفة" copies. Most recent by its visit's day, then by when
+ * it was written. Pure, so the visit sheet's button and the writer read the
+ * same one.
+ */
+export function pickLastPrescription(
+  prescriptions: readonly Prescription[],
+  visits: readonly (Pick<Visit, "id" | "visit_date"> | undefined)[],
+  items: readonly PrescriptionItem[],
+): { prescription: Prescription; items: PrescriptionItem[]; visitDate: string | null } | null {
+  const dayOf = new Map(visits.filter((visit) => visit !== undefined).map((visit) => [visit.id, visit.visit_date]));
+  const ordered = prescriptions
+    .map((prescription) => ({
+      prescription,
+      visitDate: dayOf.get(prescription.visit_id) ?? null,
+      items: items.filter((item) => item.prescription_id === prescription.id).sort((a, b) => a.position - b.position),
+    }))
+    .filter((candidate) => candidate.items.length > 0)
+    .sort(
+      (a, b) =>
+        (b.visitDate ?? "").localeCompare(a.visitDate ?? "") || b.prescription.created_at.localeCompare(a.prescription.created_at),
+    );
+  return ordered[0] ?? null;
+}
+
+/**
+ * "كرّر آخر وصفة" (docs/design-phase-2-4.md, P3): copies the drug lines of
+ * the patient's most recent earlier prescription (pickLastPrescription) into
+ * this visit's, in one transaction, leaving out a drug the prescription
+ * already names. Nothing is printed or locked. Returns how many were added
+ * and how many left out; refuses with no_previous_prescription when there is
+ * nothing to copy.
+ */
+export async function repeatLastPrescription(db: ClintraDatabase, visitId: string): Promise<AddItemsResult> {
+  return addItemsToVisit(db, visitId, { kind: "last" }, { skipNamesPresent: true });
+}
+
+/**
+ * "ضيفها": adds a saved list of the acting practitioner's to the visit's
+ * prescription, in one transaction, leaving out a drug the prescription
+ * already names (the design's "دوا موجود بنفس الاسم مابيتكررش"). The lines
+ * can then be edited before printing.
+ */
+export async function addTemplateToVisit(db: ClintraDatabase, visitId: string, templateId: string): Promise<AddItemsResult> {
+  return addItemsToVisit(db, visitId, { kind: "template", templateId }, { skipNamesPresent: true });
 }
 
 /**

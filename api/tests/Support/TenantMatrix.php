@@ -281,6 +281,9 @@ final class TenantMatrix
             'care_plan_items' => ['id' => $id, 'sequence' => 1, 'min_gap_days' => 0, 'price' => 100, 'status' => 'planned'],
             'prescriptions' => ['id' => $id, 'series' => $small, 'issued_year' => 2026, 'number' => $n, 'created_at' => $now],
             'prescription_items' => ['id' => $id, 'name' => 'matrix', 'instructions' => 'once', 'position' => 1],
+            // An active name is one per practitioner: each base row names its own.
+            'prescription_templates' => ['id' => $id, 'name' => "matrix {$n}", 'items' => '[{"name": "x", "instructions": "y", "is_ongoing": false}]',
+                'created_at' => $now],
             'message_templates' => ['id' => $id, 'key' => ['booking_confirmation', 'appointment_reminder', 'post_visit_followup',
                 'care_plan_session_reminder', 'balance_reminder'][$this->templateKeys++ % 5], 'body' => 'b', 'updated_at' => $now],
             // Closed, so every key, closed_by included, can be pointed at another organization.

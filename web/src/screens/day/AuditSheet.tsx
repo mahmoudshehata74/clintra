@@ -70,6 +70,7 @@ const AUDITED_ENTITIES = new Set([
   "care_plans",
   "care_plan_items",
   "follow_ups",
+  "prescription_templates",
   "services",
   "service_price_overrides",
   "schedules",

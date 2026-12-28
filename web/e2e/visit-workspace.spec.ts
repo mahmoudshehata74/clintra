@@ -100,9 +100,10 @@ async function markEveryPrescriptionPrinted(page: Page): Promise<number> {
     });
     try {
       const store = database.transaction("prescriptions", "readwrite").objectStore("prescriptions");
+      // The demo's own earlier prescription is printed already: only the unprinted ones are this test's.
       const rows: Record<string, unknown>[] = await new Promise((resolve, reject) => {
         const getAll = store.getAll();
-        getAll.onsuccess = () => resolve(getAll.result);
+        getAll.onsuccess = () => resolve((getAll.result as Record<string, unknown>[]).filter((row) => row.printed_at === null));
         getAll.onerror = () => reject(getAll.error);
       });
       for (const row of rows) {

@@ -2151,3 +2151,32 @@ visit test as a visit form's); closing it does not. A second row for one
 visit is `conflict_visit_has_follow_up` (`PARENT_UNIQUE_CONSTRAINTS`).
 `tests/Feature/Rls/FollowUpsTest.php` covers each rule, another clinic,
 another branch, an enforced front desk and an unenforced clinic.
+
+## Saved prescription lists
+
+`prescription_templates` (`2026_09_12_000092_add_prescription_durations_and_templates.php`,
+`docs/schema.md`'s v33 additions) is built as every synced table now is: a
+client-made uuid; `practitioner_id` and `created_by` bound to the row's
+organization by composite keys; `rev` with `enforce_row_rev()`; ENABLE and
+FORCE RLS with one policy, `org_id = current_org()` and the practitioner in
+`allowed_practitioners()` (a list has no branch), for USING and WITH CHECK.
+`clintra_app` holds `SELECT`, `INSERT` and `UPDATE` of `name`, `items` and
+`archived_at` only; no `DELETE`. A partial unique index keeps one active name
+per practitioner (`lower(btrim(name))`).
+
+`SyncOpApplier`'s saved-list rule refuses, before any write: a delete
+(`prescription_template_immutable`); a row whose name, items or archive time
+is not well formed (`prescription_template_invalid`); a second active name
+(`conflict_template_name_taken`, also mapped from the index through
+`PARENT_UNIQUE_CONSTRAINTS` when two pushes race). In an enforced
+organization only the practitioner the list belongs to writes it
+(`permission_denied`); unenforced, that is the web writer's rule, as for
+prescriptions. `created_by` is an `ACTOR_COLUMNS` claim. The table is in
+`SupportAccess::CLINICAL_ENTITIES`: a support session without clinical
+access never receives it (the web's `CLINICAL_ENTITIES` mirrors the list,
+and shows the front desk none of its content). `prescription_items` gains
+`duration_days` and `is_ongoing`, added to its column UPDATE grant, with
+their bounds checked by the applier (`prescription_item_invalid`) and the
+database. `tests/Feature/Rls/PrescriptionTemplatesTest.php` covers each rule,
+another clinic, a member scoped to other doctors, the enforced and
+unenforced cases, and the bootstrap stage.

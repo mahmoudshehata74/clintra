@@ -375,10 +375,51 @@ export interface PrescriptionItem {
   form: string | null;
   /** The Arabic dosage line; trimmed, never empty. */
   instructions: string;
+  /** What prints: the duration as typed or chosen ("شهر", "7 أيام"). */
   duration: string | null;
+  /**
+   * The duration as a number of days, 1 to 730, read from `duration`
+   * (domain/rxDuration.ts); null when the text says no number or the drug is
+   * ongoing. Absent on a row from before v33, which reads as null.
+   */
+  duration_days?: number | null;
+  /** "مستمر": taken with no end. Absent on a row from before v33, which reads as false. */
+  is_ongoing?: boolean;
   note: string | null;
   /** 1-based, in append order; removing an item does not renumber the rest. */
   position: number;
+  /** Server-assigned; see rev's own doc comment on Visit. */
+  rev: number;
+}
+
+/** One drug line of a saved prescription list, as a drug line holds it. */
+export interface PrescriptionTemplateItem {
+  name: string;
+  form: string | null;
+  instructions: string;
+  duration: string | null;
+  duration_days: number | null;
+  is_ongoing: boolean;
+  note: string | null;
+}
+
+/**
+ * "روشتات محفوظة" (docs/schema.md's v33 additions): a practitioner's saved
+ * drug list, added to a visit's prescription in one tap. Never deleted:
+ * archived. One active name per practitioner.
+ */
+export interface PrescriptionTemplate {
+  id: string;
+  org_id: string;
+  practitioner_id: string;
+  /** Trimmed, 1 to 80 characters. */
+  name: string;
+  /** 1 to 20 drug lines, in order. */
+  items: PrescriptionTemplateItem[];
+  archived_at: Instant | null;
+  /** Membership id: the practitioner's login that saved it. */
+  created_by: string;
+  created_at: Instant;
   /** Server-assigned; see rev's own doc comment on Visit. */
   rev: number;
 }
