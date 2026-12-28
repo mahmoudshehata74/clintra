@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registrationStrings as activation } from "../src/auth/registrationStrings";
 import { followUpsStrings as FU } from "../src/screens/followUps/strings";
+import { clinicalProfileStrings as CLIN } from "../src/screens/patient/strings";
 import { reportsStrings as R, weeklyStrings as W } from "../src/screens/reports/strings";
 import { morningStrings as MORNING } from "../src/screens/doctor/strings";
 import { prepareAudit } from "./auditSupport";
@@ -319,6 +320,18 @@ test("visit sheet: the prescription's actions, drug form and saved lists", async
   await saved.getByRole("button", { name: VISIT.rxTemplateEdit, exact: true }).first().click();
   await expect(saved.getByLabel(VISIT.rxSaveNameLabel, { exact: true })).toBeVisible();
   await guard(page, "saved prescription list, editing");
+});
+
+test("visit sheet: the clinical strip, its editor and the new fields", async ({ page }) => {
+  await karimInRoom(page);
+  await lengthenNames(page);
+  const workspace = await openVisitSheet(page);
+  await expect(workspace.getByRole("region", { name: CLIN.stripLabel, exact: true }).first()).toBeVisible();
+  await expect(workspace.getByLabel(VISIT.examLabel, { exact: true })).toBeVisible();
+  await guard(page, "visit sheet, clinical strip and exam fields");
+  await workspace.getByRole("region", { name: CLIN.stripLabel, exact: true }).first().getByRole("button", { name: CLIN.edit, exact: true }).click();
+  await expect(page.getByRole("heading", { name: CLIN.sheetTitle, exact: true })).toBeVisible();
+  await guard(page, "clinical profile editor");
 });
 
 test("care plan sheet", async ({ page }) => {

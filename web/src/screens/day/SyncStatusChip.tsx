@@ -23,7 +23,7 @@ import {
 import { useConnectionStatus } from "../../sync/useOnlineStatus";
 import type { SyncReview } from "../../db/types";
 import { useVisitAdvance } from "../doctor/useVisitAdvance";
-import { visitCorrectionStrings } from "../visit/strings";
+import { visitCorrectionStrings, visitWorkspaceStrings } from "../visit/strings";
 import Sheet from "./Sheet";
 import { dayScreenStrings } from "./strings";
 import VisitFormSheet from "./VisitFormSheet";
@@ -294,6 +294,16 @@ function LostCorrectionText({ lost }: { lost: LostCorrection }) {
       <p>
         {visitCorrectionStrings.fieldComplaint}: {lost.complaint || visitCorrectionStrings.emptyValue}
       </p>
+      {lost.exam && (
+        <p>
+          {visitWorkspaceStrings.examLabel}: {lost.exam}
+        </p>
+      )}
+      {lost.investigations && (
+        <p>
+          {visitWorkspaceStrings.investigationsLabel}: {lost.investigations}
+        </p>
+      )}
       <p>
         {visitCorrectionStrings.fieldDiagnosis}: {lost.diagnosis || visitCorrectionStrings.emptyValue}
       </p>

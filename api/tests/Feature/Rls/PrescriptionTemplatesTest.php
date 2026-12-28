@@ -329,5 +329,6 @@ test('the bootstrap sends the clinic\'s active lists only', function () {
     expect($sent->pluck('entity_id')->all())->toBe([$active['id']]);
     expect($sent->first()['payload']['items'])->toEqual($active['items']);
     bootstrapPull($credential['token'], '13:')->assertOk();
-    bootstrapPull($credential['token'], '14:')->assertStatus(422);
+    // Stage 14 (clinical profiles) came after it; the cursor past the last stage is refused.
+    bootstrapPull($credential['token'], '15:')->assertStatus(422);
 });

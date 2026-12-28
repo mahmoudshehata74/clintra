@@ -229,6 +229,14 @@ fields: autosave, corrections and their history, the vitals-only rule
 (a front-desk write that touches them is refused), the profile, history
 and print rules, and support redaction. Nothing new prints.
 
+Decisions taken while building it:
+- The strip sits under the patient's header in the visit, inside the prescription section while a drug form is open,
+  and under the profile's hero, for whoever reads clinical text; "عدّل" for a practitioner opens one editor for the
+  three lists.
+- A new form row still starts with the two original keys; the new ones are written when first saved, so a row looks
+  the same from any device. A correction that names only the old two keeps the new ones as stored.
+- The front desk's device holds profiles (as it holds prescriptions); no screen shows them to it.
+
 ## P6 Specialty forms and builder (screens 26, 27, 28)
 
 A visit keeps its general form row and may have one more, for its

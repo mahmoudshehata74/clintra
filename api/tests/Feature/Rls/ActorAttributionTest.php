@@ -72,6 +72,7 @@ function forgetActorRows(string $orgId): void
     $fx->table('invoices')->whereIn('id', $invoiceIds)->delete();
     $fx->table('prescriptions')->where('org_id', $orgId)->delete();
     $fx->table('prescription_templates')->where('org_id', $orgId)->delete();
+    $fx->table('patient_clinical_profiles')->where('org_id', $orgId)->delete();
     $fx->table('messages')->where('org_id', $orgId)->delete();
     $fx->table('message_templates')->where('org_id', $orgId)->delete();
     $fx->table('cash_close')->whereIn('location_id', $locationIds)->delete();
@@ -144,6 +145,18 @@ function actorCreateOps(string $table, array $fixture, ?string $claim): array
 
     if ($table === 'message_templates') {
         return [withClaim(templateOp(templateRow($credential)), $column, $claim)];
+    }
+
+    if ($table === 'patient_clinical_profiles') {
+        $id = (string) Str::uuid();
+
+        return [withClaim([
+            'op_id' => (string) Str::uuid(), 'entity' => 'patient_clinical_profiles', 'entity_id' => $id, 'action' => 'create',
+            'payload' => ['id' => $id, 'org_id' => $credential['orgId'], 'patient_id' => $fixture['patientId'], 'allergies' => ['بنسلين'],
+                'no_known_allergies' => false, 'chronic_conditions' => [], 'current_medications' => [],
+                'updated_by' => $credential['membershipId'], 'updated_at' => now()->toIso8601String()],
+            'created_at' => now()->toIso8601String(),
+        ], $column, $claim)];
     }
 
     if ($table === 'prescription_templates') {

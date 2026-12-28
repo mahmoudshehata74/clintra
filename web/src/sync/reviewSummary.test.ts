@@ -140,6 +140,9 @@ describe("clinical corrections", () => {
     expect(lostCorrectionOf(group("conflict_stale_rev"))).toEqual({ visitId: "visit-1", complaint: "ألم", diagnosis: "التهاب", reason: "خطأ في الكتابة" });
     const late = makeReview({ entity: "visit_form_data", reason: "correction_required", payload: { visit_id: "visit-2", data: { complaint: null, diagnosis: "نص" } } });
     expect(lostCorrectionOf(late)).toEqual({ visitId: "visit-2", complaint: "", diagnosis: "نص", reason: null });
+    const withExam = makeReview({ entity: "visit_form_data", reason: "correction_required",
+      payload: { visit_id: "visit-3", data: { complaint: "تعب", exam: "شحوب", investigations: "Hb 9", diagnosis: "" } } });
+    expect(lostCorrectionOf(withExam)).toEqual({ visitId: "visit-3", complaint: "تعب", diagnosis: "", exam: "شحوب", investigations: "Hb 9", reason: null });
     expect(lostCorrectionOf(makeReview())).toBeNull();
     expect(lostCorrectionOf(makeReview({ payload: { group: [{ entity: "visits", entity_id: "visit-1", payload: {} }] } }))).toBeNull();
   });

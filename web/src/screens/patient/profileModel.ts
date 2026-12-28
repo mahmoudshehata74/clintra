@@ -298,6 +298,15 @@ function visitEvents(
     if (complaint) {
       details.push([{ text: `${T.complaintPrefix} ${complaint}`, tone: "plain" }]);
     }
+    // Screen 23's exam and investigations (v34), read like the complaint; old visits have none.
+    const exam = values?.exam?.trim() ?? "";
+    if (exam) {
+      details.push([{ text: `${T.examPrefix} ${exam}`, tone: "plain" }]);
+    }
+    const investigations = values?.investigations?.trim() ?? "";
+    if (investigations) {
+      details.push([{ text: `${T.investigationsPrefix} ${investigations}`, tone: "plain" }]);
+    }
     const vitals = source.vitalsByVisitId?.get(visit.id);
     const vitalLine = vitals ? vitalSummary(vitals) : null;
     if (vitalLine) details.push([{ text: vitalLine, tone: "plain" }]);

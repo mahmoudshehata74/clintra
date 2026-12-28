@@ -33,6 +33,18 @@ describe("ensureContractReferenceData", () => {
     expect(await db.form_definitions.toArray()).toEqual(definitions);
   });
 
+  it("refreshes a stored form definition whose content differs from the contract's (a device from before exam, investigations and pregnancy)", async () => {
+    const db = fresh();
+    await ensureContractReferenceData(db);
+    const [contract] = CONTRACT_FORM_DEFINITIONS;
+    await db.form_definitions.put({ ...contract, schema: { fields: [{ key: "complaint", label: "الشكوى الرئيسية" }, { key: "diagnosis", label: "التشخيص" }] } });
+
+    await ensureContractReferenceData(db);
+
+    expect(await db.form_definitions.get(contract.id)).toEqual(contract);
+    expect(await db.sync_ops.count()).toBe(0);
+  });
+
   it("matches the rows the demo seed writes", async () => {
     const db = fresh();
     await seedDatabase(db);

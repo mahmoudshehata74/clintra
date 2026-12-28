@@ -19,6 +19,7 @@ export const SYNCABLE_TABLES = [
   "memberships",
   "message_templates",
   "messages",
+  "patient_clinical_profiles",
   "patients",
   "payments",
   "practitioner_locations",

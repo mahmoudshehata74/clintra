@@ -190,6 +190,24 @@ describe("describeAuditVerb", () => {
   });
 
   describe("visit_form_data", () => {
+    it.each([
+      ["exam", "سجّل الفحص", "عدّل الفحص"],
+      ["investigations", "سجّل نتايج التحاليل", "عدّل نتايج التحاليل"],
+      ["pregnancy", "سجّل الحمل", "عدّل الحمل"],
+    ])("names %s's first save and its edit (v34)", (key, created, edited) => {
+      const base = { complaint: "", diagnosis: "" };
+      expect(describeAuditVerb({ entity: "visit_form_data", action: AuditAction.Update, before: visitFormData(base), after: visitFormData({ ...base, [key]: "no" }) })).toBe(created);
+      expect(describeAuditVerb({
+        entity: "visit_form_data", action: AuditAction.Update, before: visitFormData({ ...base, [key]: "no" }), after: visitFormData({ ...base, [key]: "yes" }),
+      })).toBe(edited);
+    });
+
+    it("names a clinical profile's save without its content", () => {
+      const profile = { patient_id: "p-1", allergies: ["بنسلين"], no_known_allergies: false, chronic_conditions: [], current_medications: [] };
+      expect(describeAuditVerb({ entity: "patient_clinical_profiles", action: AuditAction.Create, before: null, after: profile })).toBe("سجّل البيانات الطبية");
+      expect(describeAuditVerb({ entity: "patient_clinical_profiles", action: AuditAction.Update, before: profile, after: { ...profile, allergies: [] } })).toBe("عدّل البيانات الطبية");
+    });
+
     it("names a vital field change without exposing its measurement", () => {
       const row = {
         entity: "visit_form_data", action: AuditAction.Update,

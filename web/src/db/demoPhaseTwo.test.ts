@@ -70,6 +70,17 @@ describe("seedPhaseTwoDemo", () => {
   });
 });
 
+describe("seedPhaseTwoDemo: clinical profiles", () => {
+  it("gives كريم an allergy, a condition and a medication, and سلوى no known allergy", async () => {
+    await seedPhaseTwoDemo(db, NOW);
+    const patients = await db.patients.toArray();
+    const profileOf = async (name: string) =>
+      db.patient_clinical_profiles.where("patient_id").equals(patients.find((patient) => patient.full_name === name)!.id).first();
+    expect(await profileOf("كريم فتحي")).toMatchObject({ allergies: ["بنسلين"], chronic_conditions: ["ضغط"], no_known_allergies: false });
+    expect(await profileOf("سلوى إبراهيم")).toMatchObject({ allergies: [], no_known_allergies: true });
+  });
+});
+
 describe("seedPhaseTwoDemo: prescriptions", () => {
   it("gives the doctor two saved lists and سلوى a printed prescription whose month has run out", async () => {
     await seedPhaseTwoDemo(db, NOW);

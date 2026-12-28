@@ -12,6 +12,7 @@ export const CLINICAL_ENTITIES: readonly string[] = [
   "prescriptions",
   "prescription_items",
   "prescription_templates",
+  "patient_clinical_profiles",
 ];
 
 /** The part of a membership that decides whether it reads a patient's clinical text. */
