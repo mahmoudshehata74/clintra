@@ -1565,9 +1565,10 @@ The server (`SyncOpApplier`'s saved-list rule): a delete is
 `prescription_template_immutable`; a row that is not well formed is
 `prescription_template_invalid`; a second active name is
 `conflict_template_name_taken`; in an identity-enforced organization only the
-practitioner it belongs to writes it (`permission_denied`). Clinical: a
-support session or a member who does not read clinical text never receives
-it.
+practitioner it belongs to writes it (`permission_denied`); unenforced, that
+is the web writer's rule only, as for prescriptions. Clinical: a support
+session without clinical access never receives it, and the device shows it
+only to someone who reads clinical text.
 
 Server: `2026_09_12_000092_add_prescription_durations_and_templates.php`;
 pull carries the rows, the bootstrap sends every active one (stage 13).

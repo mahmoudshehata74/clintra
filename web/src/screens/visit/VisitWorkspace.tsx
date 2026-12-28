@@ -33,6 +33,7 @@ import { readsClinicalText } from "../../domain/clinicalAccess";
 import { readVitals, type VisitVitals } from "../../domain/vitals";
 import { DURATION_CHIPS, durationChipOf } from "../../domain/rxDuration";
 import { formatSlashDayMonth } from "../../domain/slashDate";
+import { todayInCairo } from "../../domain/time";
 import { itemValuesOf, pickLastPrescription, repeatLastPrescription } from "../../db/prescriptions";
 import { saveTemplate } from "../../db/prescriptionTemplates";
 import PrescriptionTemplatesSheet from "./PrescriptionTemplatesSheet";
@@ -381,6 +382,7 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
           <RxSection
             visitId={visit.id}
             practitionerId={actingPractitionerId}
+            canSave={access.canEdit}
             items={data.items}
             canEdit={access.canEdit}
             readOnlyLine={access.readOnlyLine}
@@ -537,6 +539,8 @@ interface RxSectionProps {
   visitId: string;
   /** The signed-in member's practitioner: their saved lists ("من المحفوظة"). */
   practitionerId: string | null;
+  /** "احفظ دي": while the prescription can be edited (once printed, reprint is its only control). */
+  canSave: boolean;
   items: PrescriptionItem[];
   canEdit: boolean;
   readOnlyLine: string | null;
@@ -555,7 +559,7 @@ type RxEditor = { kind: "add" } | { kind: "edit"; itemId: string } | null;
  * print button opens the printed prescription (screen 16) for anyone who
  * sees the section; who may issue the first print is that sheet's to say.
  */
-function RxSection({ visitId, practitionerId, items, canEdit, readOnlyLine, print }: RxSectionProps) {
+function RxSection({ visitId, practitionerId, canSave, items, canEdit, readOnlyLine, print }: RxSectionProps) {
   const [editor, setEditor] = useState<RxEditor>(null);
   const [isPrintOpen, setIsPrintOpen] = useState(false);
   const [isTemplatesOpen, setIsTemplatesOpen] = useState(false);
@@ -581,7 +585,7 @@ function RxSection({ visitId, practitionerId, items, canEdit, readOnlyLine, prin
       db.visits.bulkGet(candidates.map((candidate) => candidate.visit_id)),
     ]);
     const last = pickLastPrescription(candidates, candidateVisits, candidateItems);
-    return last ? (last.visitDate ?? last.prescription.created_at.slice(0, 10)) : null;
+    return last ? (last.visitDate ?? todayInCairo(new Date(last.prescription.created_at))) : null;
   }, [visitId]);
 
   async function repeatLast() {
@@ -614,28 +618,28 @@ function RxSection({ visitId, practitionerId, items, canEdit, readOnlyLine, prin
         )}
       </div>
 
-      {canEdit && (
+      {(canEdit || (canSave && items.length > 0)) && (
         // The design's `.chips` row above the drugs.
         <div className="mb-2.5 flex flex-wrap gap-1.5" data-support-write>
-          {lastDay && (
+          {canEdit && lastDay && (
             <Button variant="secondary" size="sm" className="min-h-11" onClick={() => void repeatLast()}>
               {`${T.rxRepeatLast} · `}
               <SlashDate>{formatSlashDayMonth(lastDay)}</SlashDate>
             </Button>
           )}
-          {practitionerId !== null && (
+          {canEdit && practitionerId !== null && (
             <Button variant="plain" size="sm" className="min-h-11" onClick={() => setIsTemplatesOpen(true)}>
               {T.rxFromSaved}
             </Button>
           )}
-          {practitionerId !== null && items.length > 0 && (
+          {canSave && items.length > 0 && (
             <Button variant="plain" size="sm" className="min-h-11" aria-expanded={isSaveOpen} onClick={() => setIsSaveOpen((open) => !open)}>
               {T.rxSaveThis}
             </Button>
           )}
         </div>
       )}
-      {canEdit && isSaveOpen && (
+      {canSave && isSaveOpen && (
         <SaveTemplateForm
           items={items}
           onDone={(line) => {
@@ -645,8 +649,11 @@ function RxSection({ visitId, practitionerId, items, canEdit, readOnlyLine, prin
           onCancel={() => setIsSaveOpen(false)}
         />
       )}
-      {actionLine && (
-        <p role={actionLine.failed ? "alert" : "status"} className={`mb-2 text-[12.5px] ${actionLine.failed ? "text-danger" : "font-semibold text-eligible"}`}>
+      <p role="status" className="empty:hidden mb-2 text-[12.5px] font-semibold text-eligible">
+        {actionLine && !actionLine.failed ? actionLine.text : null}
+      </p>
+      {actionLine?.failed && (
+        <p role="alert" className="mb-2 text-[12.5px] text-danger">
           {actionLine.text}
         </p>
       )}

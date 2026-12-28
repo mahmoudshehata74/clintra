@@ -26,6 +26,15 @@ type StoredItem = { id: string; prescription_id: string; name: string; duration:
 type Stored = Record<string, unknown> & { id: string };
 
 const actions = (workspace: Locator) => rxSection(workspace);
+
+/** The drug lines of Karim's prescription today (the demo has an earlier one of another patient's). */
+async function karimsItems(page: Page): Promise<StoredItem[]> {
+  const karim = (await readStore<Stored>(page, "patients")).find((patient) => patient.full_name === PATIENTS.karim)!;
+  const visitIds = new Set((await readStore<Stored>(page, "visits"))
+    .filter((visit) => visit.patient_id === karim.id && visit.visit_date === todayInCairo()).map((visit) => visit.id));
+  const prescription = (await readStore<Stored>(page, "prescriptions")).find((row) => visitIds.has(row.visit_id as string))!;
+  return (await readStore<StoredItem>(page, "prescription_items")).filter((item) => item.prescription_id === prescription.id);
+}
 const drugRow = (workspace: Locator, name: string) => rxSection(workspace).getByRole("listitem").filter({ hasText: name });
 
 /** Adds a drug by its form, picking a duration chip. */
@@ -84,7 +93,7 @@ test("كرّر آخر وصفة copies the last prescription's drugs, leaves out 
   await reloadAs(page, OWNER);
   const again = await openVisitSheet(page);
   await expect(rxSection(again).getByRole("listitem")).toHaveCount(2);
-  const items = (await readStore<StoredItem>(page, "prescription_items")).filter((item) => item.prescription_id !== "earlier-rx");
+  const items = await karimsItems(page);
   expect(items.map((item) => [item.name, item.duration, item.duration_days, item.is_ongoing]).sort()).toEqual([
     ["Amlodipine 5mg", "شهر", 30, false],
     ["omeprazole 20MG", "أسبوع", 7, false],
@@ -104,7 +113,7 @@ test("the duration chips fill the text and its days; مستمر has none", async
   await workspace.getByRole("button", { name: VISIT.rxAddConfirm, exact: true }).click();
   await expect(drugRow(workspace, "Azithromycin 500mg")).toBeVisible();
 
-  const items = await readStore<StoredItem>(page, "prescription_items");
+  const items = await karimsItems(page);
   expect(items.map((item) => [item.name, item.duration_days, item.is_ongoing]).sort()).toEqual([
     ["Azithromycin 500mg", 3, false],
     ["Ferrous sulfate 325mg", 30, false],
@@ -112,23 +121,31 @@ test("the duration chips fill the text and its days; مستمر has none", async
   ]);
 });
 
-test("احفظ دي saves the list; من المحفوظة adds it back, edits and removes it", async ({ page }) => {
+test("احفظ دي saves the list offline, kept after a reload; من المحفوظة adds it back, edits and removes it", async ({ page }) => {
   await karimInRoom(page);
-  const workspace = await openVisitSheet(page);
+  let workspace = await openVisitSheet(page);
   await addDrugWithChip(workspace, "Amlodipine 5mg", "قرص مرة يوميًا", "شهر");
   await addDrugWithChip(workspace, "Bisoprolol 2.5mg", "قرص الصبح", "مستمر");
 
+  await page.context().setOffline(true);
   await actions(workspace).getByRole("button", { name: VISIT.rxSaveThis, exact: true }).click();
-  await workspace.getByLabel(VISIT.rxSaveNameLabel, { exact: true }).fill("ضغط");
+  await workspace.getByLabel(VISIT.rxSaveNameLabel, { exact: true }).fill("متابعة الضغط");
   await workspace.getByRole("button", { name: VISIT.rxSaveConfirm, exact: true }).click();
   await expect(rxSection(workspace).getByRole("status")).toHaveText(VISIT.rxSaved);
+  await page.context().setOffline(false);
+  await closeSheet(workspace);
+  await syncSettled(page);
+  await reloadAs(page, OWNER);
+  workspace = await openVisitSheet(page);
 
   // A drug taken out of the prescription comes back from the saved list; the other is not doubled.
   await drugRow(workspace, "Bisoprolol 2.5mg").getByRole("button", { name: VISIT.rxRemove, exact: true }).click();
   await expect(drugRow(workspace, "Bisoprolol 2.5mg")).toHaveCount(0);
   await actions(workspace).getByRole("button", { name: VISIT.rxFromSaved, exact: true }).click();
   const sheet = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: VISIT.rxTemplatesTitle }) });
-  const saved = sheet.getByRole("listitem").filter({ hasText: "ضغط" });
+  // The demo doctor already keeps two lists; this one is found by its own name.
+  const listNamed = (name: string) => sheet.getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) });
+  const saved = listNamed("متابعة الضغط");
   await expect(saved).toContainText("Amlodipine 5mg · Bisoprolol 2.5mg");
   await saved.getByRole("button", { name: VISIT.rxTemplateAdd, exact: true }).click();
   await expect(sheet).toHaveCount(0);
@@ -137,20 +154,21 @@ test("احفظ دي saves the list; من المحفوظة adds it back, edits an
 
   // عدّل: rename it and take a drug out; then remove the list.
   await actions(workspace).getByRole("button", { name: VISIT.rxFromSaved, exact: true }).click();
-  await sheet.getByRole("listitem").filter({ hasText: "ضغط" }).getByRole("button", { name: VISIT.rxTemplateEdit, exact: true }).click();
-  await sheet.getByLabel(VISIT.rxSaveNameLabel, { exact: true }).fill("ضغط · أول شهر");
+  await listNamed("متابعة الضغط").getByRole("button", { name: VISIT.rxTemplateEdit, exact: true }).click();
+  await sheet.getByLabel(VISIT.rxSaveNameLabel, { exact: true }).fill("متابعة الضغط · أول شهر");
   await sheet.getByRole("listitem").filter({ hasText: "Bisoprolol 2.5mg" }).getByRole("button", { name: VISIT.rxTemplateRemoveDrug, exact: true }).click();
   await sheet.getByRole("button", { name: VISIT.rxTemplateSave, exact: true }).click();
-  const renamed = sheet.getByRole("listitem").filter({ hasText: "ضغط · أول شهر" });
+  const renamed = listNamed("متابعة الضغط · أول شهر");
   await expect(renamed).toContainText("Amlodipine 5mg");
   await expect(renamed).not.toContainText("Bisoprolol");
   await renamed.getByRole("button", { name: VISIT.rxTemplateEdit, exact: true }).click();
   await sheet.getByRole("button", { name: VISIT.rxTemplateArchive, exact: true }).click();
-  await expect(sheet.getByText(VISIT.rxTemplatesEmpty, { exact: true })).toBeVisible();
+  await expect(renamed).toHaveCount(0);
+  await expect(listNamed("ضغط: أول شهر")).toBeVisible();
 
   await syncSettled(page);
-  const [stored] = await readStore<{ name: string; archived_at: string | null }>(page, "prescription_templates");
-  expect(stored.name).toBe("ضغط · أول شهر");
+  const stored = (await readStore<{ name: string; archived_at: string | null }>(page, "prescription_templates"))
+    .find((row) => row.name === "متابعة الضغط · أول شهر")!;
   expect(stored.archived_at).not.toBeNull();
 });
 

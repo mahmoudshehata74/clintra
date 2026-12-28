@@ -99,6 +99,22 @@ describe("saved lists", () => {
   });
 });
 
+describe("saved lists: the server's bounds and a pulled list", () => {
+  it("refuses a drug line over 500 characters, as the server would", async () => {
+    await writesNothing(() => saveTemplate(db, "طويلة", [{ ...AMLODIPINE, instructions: "ق".repeat(501) }]), TemplateError.LineTooLong);
+  });
+
+  it("writes nothing for an unchanged list whose stored lines hold their fields in another order", async () => {
+    const saved = await saveTemplate(db, "ضغط", [AMLODIPINE]);
+    // As a pull may store it: the same line, its keys in jsonb's order.
+    const reordered = Object.fromEntries(Object.entries(AMLODIPINE).reverse()) as unknown as typeof AMLODIPINE;
+    await db.prescription_templates.update(saved.id, { items: [reordered] });
+    const before = await counts();
+    await updateTemplate(db, saved.id, { name: "ضغط", items: [AMLODIPINE] });
+    expect(await counts()).toEqual(before);
+  });
+});
+
 describe("addTemplateToVisit", () => {
   it("adds the list's drugs in order, leaving out one already prescribed by name, with their days", async () => {
     const saved = await saveTemplate(db, "ضغط", [AMLODIPINE, BISOPROLOL]);

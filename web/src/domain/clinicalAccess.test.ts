@@ -1,5 +1,7 @@
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { readsClinicalText } from "./clinicalAccess";
+import { CLINICAL_ENTITIES, readsClinicalText } from "./clinicalAccess";
 import { Role } from "./role";
 
 describe("readsClinicalText", () => {
@@ -18,5 +20,15 @@ describe("readsClinicalText", () => {
 
   it("reads nothing with nobody signed in", () => {
     expect(readsClinicalText(undefined)).toBe(false);
+  });
+});
+
+describe("CLINICAL_ENTITIES", () => {
+  it("is the server's own list of clinical tables (SupportAccess::CLINICAL_ENTITIES)", () => {
+    const php = readFileSync(new URL("../../../api/app/Support/Sync/SupportAccess.php", import.meta.url), "utf8");
+    const block = /CLINICAL_ENTITIES = \[([^\]]*)\]/.exec(php)![1];
+    const server = [...block.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]).sort();
+    expect([...CLINICAL_ENTITIES].sort()).toEqual(server);
+    expect(CLINICAL_ENTITIES).toContain("prescription_templates");
   });
 });

@@ -2172,8 +2172,9 @@ is not well formed (`prescription_template_invalid`); a second active name
 organization only the practitioner the list belongs to writes it
 (`permission_denied`); unenforced, that is the web writer's rule, as for
 prescriptions. `created_by` is an `ACTOR_COLUMNS` claim. The table is in
-`SupportAccess::CLINICAL_ENTITIES`: a support session, or a member who does
-not read clinical text, never receives it. `prescription_items` gains
+`SupportAccess::CLINICAL_ENTITIES`: a support session without clinical
+access never receives it (the web's `CLINICAL_ENTITIES` mirrors the list,
+and shows the front desk none of its content). `prescription_items` gains
 `duration_days` and `is_ongoing`, added to its column UPDATE grant, with
 their bounds checked by the applier (`prescription_item_invalid`) and the
 database. `tests/Feature/Rls/PrescriptionTemplatesTest.php` covers each rule,

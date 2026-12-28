@@ -577,6 +577,16 @@ describe("repeatLastPrescription", () => {
     expect(result.prescriptionAuditLogId).not.toBeNull();
   });
 
+  it("reads a copied line's days from its text, as every save does: an old line holds the text only", async () => {
+    const older = await makeVisit(VisitStatus.Completed, { visit_date: "2026-08-01" });
+    const rx = await addPrescriptionWithoutChecks(older);
+    // A line written before v33: "شهر" printed, no number kept.
+    await db.prescription_items.add({ id: id(), prescription_id: rx.id, name: "Amlodipine 5mg", form: null, instructions: "قرص", duration: "شهر", note: null, position: 1, rev: 1 });
+    const today = await makeVisit(VisitStatus.InRoom);
+    const result = await repeatLastPrescription(db, today.id);
+    expect(result.items.map((item) => [item.duration, item.duration_days, item.is_ongoing])).toEqual([["شهر", 30, false]]);
+  });
+
   it("refuses a printed prescription and a writer who is not the prescriber, writing nothing", async () => {
     const older = await makeVisit(VisitStatus.Completed, { visit_date: "2026-08-01" });
     await prescribe(older, [VOLTAREN]);

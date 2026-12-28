@@ -344,16 +344,21 @@ async function addItemsToVisit(
   );
 }
 
-/** A drug line as it is copied: everything the doctor typed, as stored. */
-export function itemValuesOf(item: Pick<PrescriptionItem, "name" | "form" | "instructions" | "duration" | "note"> &
-  Partial<Pick<PrescriptionItem, "duration_days" | "is_ongoing">>): ItemValues {
+/**
+ * A drug line as it is copied ("كرّر آخر وصفة", a saved list): what the
+ * doctor typed, as stored, with its days read again from its text — as
+ * every save reads them — so a line written before the number existed
+ * still carries one.
+ */
+export function itemValuesOf(item: Pick<PrescriptionItem, "name" | "form" | "instructions" | "duration" | "note">): ItemValues {
+  const { days, ongoing } = parseRxDuration(item.duration);
   return {
     name: item.name,
     form: item.form,
     instructions: item.instructions,
     duration: item.duration,
-    duration_days: item.duration_days ?? null,
-    is_ongoing: item.is_ongoing ?? false,
+    duration_days: days,
+    is_ongoing: ongoing,
     note: item.note,
   };
 }

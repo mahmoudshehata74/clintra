@@ -16,12 +16,17 @@ export const TemplateError = {
   /** A list holds 1 to 20 drugs. */
   Empty: "template_empty",
   TooManyItems: "template_too_many_items",
+  /** A drug line's text over 500 characters (the server's own bound). */
+  LineTooLong: "template_line_too_long",
   NotFound: "template_not_found",
 } as const;
 
 /** A saved list's limits; the server holds the same (SyncableTables). */
 export const TEMPLATE_NAME_MAX_LENGTH = 80;
 export const TEMPLATE_MAX_ITEMS = 20;
+export const TEMPLATE_LINE_MAX_LENGTH = 500;
+
+const LINE_FIELDS = ["name", "form", "instructions", "duration", "note"] as const;
 
 function practitionerOf(actor: Membership): string {
   if (actor.practitioner_id === null) {
@@ -48,7 +53,16 @@ function checkedItems(items: readonly PrescriptionTemplateItem[]): PrescriptionT
   if (items.length > TEMPLATE_MAX_ITEMS) {
     throw new Error(TemplateError.TooManyItems);
   }
+  if (items.some((item) => LINE_FIELDS.some((field) => (item[field] ?? "").length > TEMPLATE_LINE_MAX_LENGTH))) {
+    throw new Error(TemplateError.LineTooLong);
+  }
   return items.map((item) => itemValuesOf(item));
+}
+
+/** Two lists' lines field by field: a pulled list's lines can hold the same fields in another order. */
+function sameLines(a: readonly PrescriptionTemplateItem[], b: readonly PrescriptionTemplateItem[]): boolean {
+  const fields = [...LINE_FIELDS, "duration_days", "is_ongoing"] as const;
+  return a.length === b.length && a.every((line, index) => fields.every((field) => (line[field] ?? null) === (b[index][field] ?? null)));
 }
 
 /** A list's name as the server compares it: trimmed and case-blind (prescription_templates_active_name_unique). */
@@ -148,7 +162,7 @@ export async function updateTemplate(
   return db.transaction("rw", db.prescription_templates, db.audit_log, db.sync_ops, async () => {
     const before = await loadOwn(db, templateId, actor);
     await assertNameFree(db, before.practitioner_id, trimmed, before.id);
-    if (before.name === trimmed && JSON.stringify(before.items) === JSON.stringify(lines)) {
+    if (before.name === trimmed && sameLines(before.items, lines)) {
       return before;
     }
     const after: PrescriptionTemplate = { ...before, name: trimmed, items: lines };

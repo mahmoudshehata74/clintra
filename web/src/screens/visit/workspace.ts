@@ -295,6 +295,11 @@ export function rxErrorMessage(error: unknown): RxErrorMessage {
       return { field: null, message: T.rxTemplateErrorNameTaken };
     case TemplateError.TooManyItems:
       return { field: null, message: T.rxTemplateErrorTooMany };
+    case TemplateError.LineTooLong:
+      return { field: null, message: T.rxTemplateErrorLineTooLong };
+    case TemplateError.NotFound:
+      // Archived on another device meanwhile.
+      return { field: null, message: T.rxErrorTemplateGone };
     case TemplateError.NotOwner:
       return { field: null, message: T.rxErrorNotPrescriber };
     default:

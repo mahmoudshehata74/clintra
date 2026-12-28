@@ -75,6 +75,7 @@ export const visitWorkspaceStrings = {
   rxTemplateErrorNameLong: "الاسم طويل، 80 حرف بالكتير",
   rxTemplateErrorNameTaken: "عندك روشتة محفوظة بنفس الاسم",
   rxTemplateErrorTooMany: "الروشتة المحفوظة 20 دوا بالكتير",
+  rxTemplateErrorLineTooLong: "فيه سطر في الأدوية أطول من 500 حرف",
   rxTemplatesTitle: "روشتات محفوظة",
   rxTemplatesBadge: "بتاعتي",
   rxTemplatesNote: "الأدوية بتتضاف للروشتة وتتعدّل قبل الطباعة. دوا موجود بنفس الاسم مابيتكررش.",
