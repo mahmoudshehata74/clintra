@@ -68,10 +68,10 @@
     { "name": "text over 500 characters", "definition": "every_type", "data": { "note": "@repeat:ض:501" }, "field": "note", "problem": "text" },
     { "name": "nine full answers, each within its field but over 64 KB together", "definition": "nine_stories", "data": { "s1": "@repeat:ض:4000", "s2": "@repeat:ض:4000", "s3": "@repeat:ض:4000", "s4": "@repeat:ض:4000", "s5": "@repeat:ض:4000", "s6": "@repeat:ض:4000", "s7": "@repeat:ض:4000", "s8": "@repeat:ض:4000", "s9": "@repeat:ض:4000" }, "field": null, "problem": "size" },
     { "name": "eight full answers fit", "definition": "nine_stories", "data": { "s1": "@repeat:ض:4000", "s2": "@repeat:ض:4000", "s3": "@repeat:ض:4000", "s4": "@repeat:ض:4000", "s5": "@repeat:ض:4000", "s6": "@repeat:ض:4000", "s7": "@repeat:ض:4000", "s8": "@repeat:ض:4000" }, "problem": null },
-    { "name": "a chart with findings and surfaces", "definition": "dental", "data": { "teeth": { "teeth": { "36": [{ "finding": "caries", "surfaces": ["O", "M"] }, { "finding": "root_canal" }], "55": [{ "finding": "missing" }] } } }, "problem": null },
-    { "name": "a tooth that is not an FDI number", "definition": "dental", "data": { "teeth": { "teeth": { "19": [{ "finding": "caries" }] } } }, "field": "teeth", "problem": "tooth_chart" },
-    { "name": "an unknown finding", "definition": "dental", "data": { "teeth": { "teeth": { "11": [{ "finding": "broken" }] } } }, "field": "teeth", "problem": "tooth_chart" },
-    { "name": "surfaces on a finding that has none", "definition": "dental", "data": { "teeth": { "teeth": { "11": [{ "finding": "crown", "surfaces": ["O"] }] } } }, "field": "teeth", "problem": "tooth_chart" },
-    { "name": "an unknown surface", "definition": "dental", "data": { "teeth": { "teeth": { "11": [{ "finding": "filled", "surfaces": ["X"] }] } } }, "field": "teeth", "problem": "tooth_chart" }
+    { "name": "a chart with findings and surfaces", "definition": "dental", "data": { "teeth": { "36": [{ "finding": "caries", "surfaces": ["O", "M"] }, { "finding": "root_canal" }], "55": [{ "finding": "missing" }] } }, "problem": null },
+    { "name": "a tooth that is not an FDI number", "definition": "dental", "data": { "teeth": { "19": [{ "finding": "caries" }] } }, "field": "teeth", "problem": "tooth_chart" },
+    { "name": "an unknown finding", "definition": "dental", "data": { "teeth": { "11": [{ "finding": "broken" }] } }, "field": "teeth", "problem": "tooth_chart" },
+    { "name": "surfaces on a finding that has none", "definition": "dental", "data": { "teeth": { "11": [{ "finding": "crown", "surfaces": ["O"] }] } }, "field": "teeth", "problem": "tooth_chart" },
+    { "name": "an unknown surface", "definition": "dental", "data": { "teeth": { "11": [{ "finding": "filled", "surfaces": ["X"] }] } }, "field": "teeth", "problem": "tooth_chart" }
   ]
 }

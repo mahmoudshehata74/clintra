@@ -185,11 +185,12 @@ function inRange(value: number, field: FormField): boolean {
   return (field.min === undefined || value >= field.min) && (field.max === undefined || value <= field.max);
 }
 
+/** A tooth chart's value: tooth number (FDI) => its findings. */
 function validTeeth(value: unknown): boolean {
-  if (!isRecord(value) || Object.keys(value).some((key) => key !== "teeth") || !isRecord(value.teeth)) {
+  if (!isRecord(value)) {
     return false;
   }
-  return Object.entries(value.teeth).every(([tooth, findings]) => {
+  return Object.entries(value).every(([tooth, findings]) => {
     if (!ALL_TEETH.has(tooth) || !Array.isArray(findings) || findings.length > Object.keys(ToothFinding).length) {
       return false;
     }

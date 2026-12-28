@@ -95,7 +95,7 @@ describe("saveSpecialtyFormValue", () => {
     await useSpecialty("dental");
     const visit = await makeVisit();
     await saveVisitFormField(db, visit.id, "complaint", "ألم في الضرس");
-    const chart = { teeth: { "36": [{ finding: "caries", surfaces: ["O", "M"] }] } };
+    const chart = { "36": [{ finding: "caries", surfaces: ["O", "M"] }] };
     await saveSpecialtyFormValue(db, visit.id, "teeth", chart);
     await saveSpecialtyFormValue(db, visit.id, "next_step", "متابعة 14");
 

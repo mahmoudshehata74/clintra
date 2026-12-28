@@ -232,12 +232,12 @@ final class FormSchema
 
     private static function validTeeth(mixed $value): bool
     {
-        if (! is_array($value) || array_keys($value) !== ['teeth'] || ! is_array($value['teeth'])
-            || ($value['teeth'] !== [] && array_is_list($value['teeth']))) {
+        // tooth number => its findings; an empty chart decodes as [].
+        if (! is_array($value) || ($value !== [] && array_is_list($value))) {
             return false;
         }
         $teeth = self::teeth();
-        foreach ($value['teeth'] as $tooth => $findings) {
+        foreach ($value as $tooth => $findings) {
             if (! in_array((string) $tooth, $teeth, true) || ! is_array($findings) || ! array_is_list($findings)
                 || count($findings) > count(self::FINDINGS)) {
                 return false;

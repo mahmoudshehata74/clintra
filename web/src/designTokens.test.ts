@@ -211,7 +211,8 @@ const PAIRS: readonly Pair[] = [
     })),
   ),
   { group: "Tone text on surfaces", text: "copper-ink", background: "copper 12% over card", use: "the care-plan entry's progress" },
-  { group: "Tone text on its wash", text: "green", background: "green-wash", use: "soft badges, secondary and outline buttons, pressed chips (the visit's follow-up and duration chips, the book-all weekdays), «ضيفها», «كرّر آخر وصفة» and the book-all «فاضي» tag" },
+  { group: "Tone text on its wash", text: "green", background: "green-wash", use: "soft badges, secondary and outline buttons, pressed chips (the visit's follow-up and duration chips, the book-all weekdays, the specialty forms' choices, the dental chart's findings and surfaces, the builder's doctors), «ضيفها», «كرّر آخر وصفة» and the book-all «فاضي» tag" },
+  ...["text", "muted"].map((text) => ({ group: "Text on surfaces", text, background: "green-wash", use: "the dental chart's picked tooth and its editor (screen 26's .t-edit)" })),
   { group: "Tone text on its wash", text: "copper-ink", background: "copper-wash", use: "soft badges, pressed tabs (the follow-ups and reports pages'), the in-room row, the next session, the morning summary's counts" },
   { group: "Tone text on its wash", text: "danger", background: "danger-wash", use: "soft badges, danger buttons, the no-show row" },
   { group: "Tone text on its wash", text: "warning", background: "warning-wash", use: "soft badges, the late notes" },
@@ -232,7 +233,7 @@ const PAIRS: readonly Pair[] = [
     group: "Text on fills",
     text: "on-fill",
     background,
-    use: "primary buttons, solid badges and pills, numbered circles, the invoice head's status",
+    use: "primary buttons, solid badges and pills, numbered circles, the invoice head's status, the pain scale's picked number",
   })),
   ...["copper", "copper-2"].map((background) => ({
     group: "Text on fills",

@@ -19,7 +19,7 @@ const SEND_KEYS: Readonly<Record<string, ReadonlySet<string>>> = { physiotherapy
 
 interface VisitSpecialtyFormProps {
   visit: Visit;
-  /** The visit's own practitioner on an open visit: the form saves as it is filled. */
+  /** The visit's own practitioner on an open visit: the form saves as it is filled (the writer refuses anyone else). */
   canWrite: boolean;
   /** A completed visit the acting member may correct (db/visitCorrections.ts's canCorrectVisit). */
   canCorrect: boolean;
@@ -61,7 +61,8 @@ export default function VisitSpecialtyForm({ visit, canWrite, canCorrect, pendin
     heading: form.template.name,
     schema: form.schema,
     earlier: earlier as Record<string, EarlierAnswer[]>,
-    unitWord: session ? F.session : F.visitWord,
+    // What "في أول …" counts: a plan's sessions, else the form's own unit ("جلسة" for physiotherapy).
+    unitWord: session ? F.session : form.template.unit_label || F.visitWord,
     badge: session,
     send: sendKeys ? { keys: sendKeys, onSend: (text: string) => setSending(text) } : undefined,
   };

@@ -411,7 +411,7 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
           <VisitSpecialtyForm
             key={`specialty-${visit.id}`}
             visit={visit}
-            canWrite={canWriteClinical && !isSupportMode()}
+            canWrite={actingPractitionerId !== null && actingPractitionerId === visit.practitioner_id && !isSupportMode()}
             canCorrect={canWriteClinical && !isSupportMode() && canCorrectVisit(actingMembership, visit)}
             pendingSaves={pendingSaves}
           />

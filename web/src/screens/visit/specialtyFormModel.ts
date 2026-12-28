@@ -89,7 +89,7 @@ export function specialtyValueText(field: FormField, value: unknown): string {
             .join("، ")
         : "";
     case FieldType.ToothChart: {
-      const teeth = (value as DentalChart).teeth ?? {};
+      const teeth = value as DentalChart["teeth"];
       return Object.keys(teeth)
         .sort()
         .map((tooth) => `${F.toothPrefix} ${tooth}: ${findingsLine(teeth[tooth])}`)

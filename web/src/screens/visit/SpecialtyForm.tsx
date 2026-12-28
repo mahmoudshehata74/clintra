@@ -471,8 +471,10 @@ function MeasuresField({ id, field, stored, earlier, unitWord, onSave }: FieldRo
  */
 function ChartField({ id, stored, earlier, onSave }: FieldRowProps) {
   const { failed, save } = useSave(onSave);
-  const start = (earlier.at(-1)?.value as Chart | undefined) ?? EMPTY_CHART;
-  const [chart, setChart] = useState<Chart>((stored as Chart | null) ?? start);
+  // The field's value is the teeth themselves ({"36": [...]}, docs/schema.md's v35 additions).
+  const latest = earlier.at(-1)?.value as Chart["teeth"] | undefined;
+  const start: Chart = latest ? { teeth: latest } : EMPTY_CHART;
+  const [chart, setChart] = useState<Chart>(stored !== null ? { teeth: stored as Chart["teeth"] } : start);
   // A stored chart that changed (this form's own save landing, another
   // tab's write) replaces the one shown, adjusted while rendering.
   const storedJson = JSON.stringify(stored);
@@ -480,7 +482,7 @@ function ChartField({ id, stored, earlier, onSave }: FieldRowProps) {
   if (seenJson !== storedJson) {
     setSeenJson(storedJson);
     if (stored !== null) {
-      setChart(stored as Chart);
+      setChart({ teeth: stored as Chart["teeth"] });
     }
   }
 
@@ -494,7 +496,7 @@ function ChartField({ id, stored, earlier, onSave }: FieldRowProps) {
           onSave
             ? (next) => {
                 setChart(next);
-                void save(next);
+                void save(next.teeth);
               }
             : undefined
         }
