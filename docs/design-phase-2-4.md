@@ -209,6 +209,24 @@ All chosen sessions are written in one transaction on the device, through
 the existing booking writers, each as its own sync group, so a slot lost to
 another device goes to the review alone.
 
+Decisions taken while building it:
+- The sessions offered are the plan's suggested ones (planned, not booked,
+  not skipped), in sequence; the first one's gap counts from the last
+  booked or done session's day. The start day defaults to the first
+  suggested session's date, or today when that has passed; the weekdays to
+  the start day's; the time to the branch's first slot.
+- A slot is taken by a visit of the doctor that holds its place, at any
+  branch, within the slot's length, or by an earlier proposal. A tie between
+  two nearest free slots goes to the later one. A wanted time off the grid
+  moves the same way and says "برا المواعيد". A day with no free slot (or a
+  full queue) reads "اليوم مليان" and is treated like a closed one.
+- "غيّر" sets one row's day (and time on a slots day), placed against every
+  other row's slot; "سيبها" leaves it out. Rows are not re-planned after a
+  change.
+- A sync group per session holds its visit, the session's link and the
+  plan's own refresh (`db/carePlans.ts`), so a refused slot puts back only
+  that session.
+
 ## P5 Clinical profile and visit fields (screen 23)
 
 `patient_clinical_profiles`, synced and clinical, one per patient:

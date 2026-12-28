@@ -26,6 +26,10 @@ export interface AddToQueueInput {
    * (db/visitBooking.ts), in this same transaction.
    */
   carePlanItemId?: string;
+  /** The sync group the visit and its session link are written in (SyncOp.group_id); none by default. */
+  groupId?: string;
+  /** Leaves the plan's refresh to the caller (book all sessions refreshes it once, after every session). */
+  skipPlanRefresh?: boolean;
 }
 
 export interface AddToQueueResult {
@@ -52,7 +56,10 @@ export async function addToQueue(db: ClintraDatabase, input: AddToQueueInput): P
   const source = input.source ?? VisitSource.Phone;
   const arrivedAt = status === VisitStatus.Arrived ? now : null;
 
-  const write: AtomicWriter = (mutation) => mutate(db, mutation);
+  // A booking of several (book all sessions) gives each its own sync group: the visit and its session link.
+  const write: AtomicWriter = (mutation) => mutate(db, { ...mutation, groupId: input.groupId });
+  // The plan's own refresh is never in that group: another device's edit of the plan must not refuse the booking.
+  const refreshWrite: AtomicWriter | null = input.skipPlanRefresh ? null : (mutation) => mutate(db, mutation);
 
   return db.transaction("rw", [db.visits, ...sessionLinkTables(db), db.audit_log, db.sync_ops], async () => {
     const session: CarePlanItem | null = input.carePlanItemId
@@ -98,9 +105,10 @@ export async function addToQueue(db: ClintraDatabase, input: AddToQueueInput): P
       after,
       actorMembershipId: actor.id,
       orgId: input.orgId,
+      groupId: input.groupId,
     });
     if (session) {
-      await linkSessionToVisit(write, db, session, after, actor.id);
+      await linkSessionToVisit(write, db, session, after, actor.id, refreshWrite);
     }
 
     return { auditLogId, position };
