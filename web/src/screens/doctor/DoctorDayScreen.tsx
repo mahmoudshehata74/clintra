@@ -256,6 +256,8 @@ export default function DoctorDayScreen({
           membership={morningMember}
           practitionerId={practitionerId}
           today={today}
+          locationId={locationId}
+          refreshKey={visitFormVisitId}
           onOpenVisitForm={clinical ? setVisitFormVisitId : undefined}
           onOpenFollowUps={onOpenFollowUps}
           onOpenOwedInvoices={onOpenOwedInvoices}

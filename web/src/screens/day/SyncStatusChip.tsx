@@ -69,6 +69,9 @@ function displacedPatientId(review: SyncReview): string | null {
   return review.reason === SLOT_TAKEN_REASON ? (((review.payload as Record<string, unknown>).patient_id as string | undefined) ?? null) : null;
 }
 
+/** Asks the chip to open its review list from elsewhere (the morning summary's "راجعها"). */
+export const OPEN_SYNC_REVIEW_EVENT = "clintra:open-sync-review";
+
 /**
  * The day header's sync indicator: "متصل" while the network is up and
  * nothing needs attention, "شغّال محلي" once the network interface drops
@@ -90,9 +93,6 @@ function displacedPatientId(review: SyncReview): string | null {
  * A refused queue reorder (sync/syncGroups.ts) is already put back and the
  * other device's order already kept, so it offers only "تمام" too.
  */
-/** Asks the chip to open its review list from elsewhere (the morning summary's "راجعها"). */
-export const OPEN_SYNC_REVIEW_EVENT = "clintra:open-sync-review";
-
 export default function SyncStatusChip() {
   const connection = useConnectionStatus();
   const [isListOpen, setIsListOpen] = useState(false);

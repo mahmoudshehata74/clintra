@@ -14,6 +14,7 @@ import { PrintClinicBlock, PrintDayLine, PrintFoot, PrintPage, PrintTable, Print
 import { withDoctorPrefix } from "../day/doctorName";
 import { formatPrintedAt } from "../day/printedAt";
 import { usePrintClinic } from "../day/usePrintClinic";
+import type { PrintClinicLines } from "../day/printClinic";
 import type { DashboardData } from "./dashboardModel";
 import { fixedPractitionerId } from "./reportsModel";
 import { weeklyStrings as W } from "./strings";
@@ -91,10 +92,18 @@ export default function WeeklyReport({ membership }: WeeklyReportProps) {
     };
   }, [membership.org_id]);
 
+  // Read while the report is on screen: the print goes to paper in its first render, with these lines.
+  const clinic = usePrintClinic(source?.locationId ?? "");
   const lastFinished = lastFinishedWeek(todayInCairo());
   const report = source ? buildWeeklyReport(source.data, membership.org_id, week, practitionerId) : null;
-  const doctors = (source?.data.practitioners ?? []).filter((doctor) => doctor.org_id === membership.org_id);
+  const doctors = (source?.data.practitioners ?? []).filter((doctor) => doctor.org_id === membership.org_id && doctor.is_active);
   const doctorName = practitionerId ? doctors.find((doctor) => doctor.id === practitionerId)?.full_name ?? null : null;
+
+  // "اتنسخ الملخص" is about the week and doctor it copied: it goes when either changes.
+  function showWeek(step: (current: WeekRange) => WeekRange) {
+    setWeek(step);
+    setCopyState(null);
+  }
 
   async function copy() {
     if (!report || !source) {
@@ -115,7 +124,7 @@ export default function WeeklyReport({ membership }: WeeklyReportProps) {
           <CardHead title={W.title} level={2} action={<Badge appearance="onDark">{W.weekBadge}</Badge>} />
           {/* `.wk-nav` */}
           <div className="flex flex-wrap items-center gap-2 border-b border-rule bg-field px-[18px] py-3">
-            <Button variant="plain" size="sm" className="min-h-11" onClick={() => setWeek((current) => shiftWeek(current, -1))}>
+            <Button variant="plain" size="sm" className="min-h-11" onClick={() => showWeek((current) => shiftWeek(current, -1))}>
               {W.previousWeek}
             </Button>
             <span className="text-sm font-bold tabular-nums text-text" aria-live="polite">
@@ -127,7 +136,7 @@ export default function WeeklyReport({ membership }: WeeklyReportProps) {
               size="sm"
               className="min-h-11"
               disabled={week.from >= lastFinished.from}
-              onClick={() => setWeek((current) => shiftWeek(current, 1))}
+              onClick={() => showWeek((current) => shiftWeek(current, 1))}
             >
               {W.nextWeek}
             </Button>
@@ -138,7 +147,10 @@ export default function WeeklyReport({ membership }: WeeklyReportProps) {
                   variant="chip"
                   label={W.doctorLabel}
                   value={chosenDoctorId}
-                  onChange={setChosenDoctorId}
+                  onChange={(doctorId) => {
+                    setChosenDoctorId(doctorId);
+                    setCopyState(null);
+                  }}
                   options={[{ value: "", label: W.allDoctors }, ...doctors.map((doctor) => ({ value: doctor.id, label: withDoctorPrefix(doctor.full_name) }))]}
                 />
               </div>
@@ -171,7 +183,7 @@ export default function WeeklyReport({ membership }: WeeklyReportProps) {
         <WeeklyReportPrint
           key={printNonce}
           report={report}
-          locationId={source.locationId}
+          clinic={clinic}
           doctorName={doctorName}
           onDone={() => setPrintNonce(null)}
         />
@@ -189,11 +201,11 @@ function WeekDates({ week }: { week: WeekRange }) {
   );
 }
 
-/** `.wk-tab` from 600px; below it each row stacks, so a phone never scrolls sideways. */
+/** `.wk-tab` above 600px; up to it each row stacks (the design's max-width:600px), so a phone never scrolls sideways. */
 function WeeklyTable({ report }: { report: Report }) {
   return (
     <>
-      <table className="hidden w-full border-collapse min-[600px]:table">
+      <table className="hidden w-full border-collapse min-[601px]:table">
         <thead>
           <tr>
             {["", W.colThisWeek, W.colPrevious, W.colDelta].map((label, index) => (
@@ -226,7 +238,7 @@ function WeeklyTable({ report }: { report: Report }) {
           ))}
         </tbody>
       </table>
-      <dl className="min-[600px]:hidden">
+      <dl className="min-[601px]:hidden">
         {report.rows.map((row) => (
           <div key={row.key} className="border-b border-hair px-3.5 py-2.5">
             <dt className="text-[13px] text-text">{row.label}</dt>
@@ -280,17 +292,16 @@ function WeeklyBars({ report }: { report: Report }) {
  */
 function WeeklyReportPrint({
   report,
-  locationId,
+  clinic,
   doctorName,
   onDone,
 }: {
   report: Report;
-  locationId: string | null;
+  clinic: PrintClinicLines;
   doctorName: string | null;
   onDone: () => void;
 }) {
   const [printedAt] = useState(() => new Date().toISOString());
-  const clinic = usePrintClinic(locationId ?? "");
   useEffect(() => {
     window.print();
     window.addEventListener("afterprint", onDone);

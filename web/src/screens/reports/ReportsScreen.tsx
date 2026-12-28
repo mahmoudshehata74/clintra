@@ -66,6 +66,7 @@ export default function ReportsScreen({ membership, start }: ReportsScreenProps)
     <PageMain className="flex flex-col gap-3.5 pt-6 pb-16 print:hidden">
       <ToggleGroup
         variant="patientTab"
+        chipClassName="min-h-11"
         label={W.pageTabsLabel}
         value={page}
         onChange={setPage}

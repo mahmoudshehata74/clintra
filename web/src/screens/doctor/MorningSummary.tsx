@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useIdentityAccess } from "../../auth/permissions";
 import Button from "../../components/ui/Button";
 import Card, { CardBody, CardFooter } from "../../components/ui/Card";
@@ -12,7 +13,7 @@ import { VisitStatus } from "../../domain/visitStatus";
 import DayTiles from "../day/DayTiles";
 import { OPEN_SYNC_REVIEW_EVENT } from "../day/SyncStatusChip";
 import { buildFollowUpsModel, type FollowUpsTab } from "../followUps/followUpsModel";
-import { canSeeReports } from "../reports/reportsModel";
+import { canSeeReports, fixedPractitionerId } from "../reports/reportsModel";
 import { buildMorningSummary, MISSING_DIAGNOSIS_DAYS, morningClosedKey, type MorningLine, type MorningSummary as Summary } from "./morningSummaryModel";
 import { morningStrings as M } from "./strings";
 
@@ -26,6 +27,10 @@ export interface MorningSummaryProps {
   onOpenVisitForm?: (visitId: string) => void;
   onOpenFollowUps: (tab: FollowUpsTab) => void;
   onOpenOwedInvoices: () => void;
+  /** The branch whose appointments today count: the doctor's screen's; null (the owner's dashboard) for every branch. */
+  locationId: string | null;
+  /** Changes when the card should count again (the doctor's screen closes a visit form). */
+  refreshKey?: unknown;
 }
 
 /**
@@ -36,13 +41,28 @@ export interface MorningSummaryProps {
  * next day (a device preference, never synced). Money needs reports.view;
  * the missing-diagnosis line needs a clinical reader. Works offline.
  */
-export default function MorningSummary({ membership, practitionerId, today, onOpenVisitForm, onOpenFollowUps, onOpenOwedInvoices }: MorningSummaryProps) {
+export default function MorningSummary({
+  membership,
+  practitionerId,
+  today,
+  onOpenVisitForm,
+  onOpenFollowUps,
+  onOpenOwedInvoices,
+  locationId,
+  refreshKey,
+}: MorningSummaryProps) {
+  const [closeFailed, setCloseFailed] = useState(false);
   const access = useIdentityAccess();
   const money = access.allows("reports.view", canSeeReports(membership));
   const clinical = onOpenVisitForm !== undefined && access.allows("clinical.view", readsClinicalText(membership));
 
   const closedOn = useLiveQuery(async () => (await db.preferences.get(morningClosedKey(membership.id)))?.value ?? "", [membership.id]);
-  const summary = useLiveQuery<Summary>(async () => {
+  // Read once when the card shows, and again when the day, the branch or `refreshKey` changes —
+  // not on every write: on the doctor's screen every arrival, call-in and payment is a write.
+  const [summary, setSummary] = useState<Summary | undefined>(undefined);
+  useEffect(() => {
+    let current = true;
+    void (async () => {
     const [patients, visits, invoices, invoiceItems, payments, practitioners, services, followUps, carePlans, carePlanItems, messages,
       reviews, locationLinks, practitionerLinks, user, definition] = await Promise.all([
       db.patients.toArray(), db.visits.toArray(), db.invoices.toArray(), db.invoice_items.toArray(), db.payments.toArray(),
@@ -72,7 +92,7 @@ export default function MorningSummary({ membership, practitionerId, today, onOp
       now,
     });
     const doctor = practitionerId ? practitioners.find((practitioner) => practitioner.id === practitionerId) : undefined;
-    return buildMorningSummary({
+    const built = buildMorningSummary({
       orgId: membership.org_id,
       greetName: doctor?.full_name ?? staffName(membership, user) ?? "",
       isDoctor: doctor !== undefined,
@@ -80,10 +100,18 @@ export default function MorningSummary({ membership, practitionerId, today, onOp
       diagnosisByVisitId,
       followUps: followUpsModel,
       syncReviews: reviews.filter((review) => review.needs_review).length,
-      access: { practitionerId, money, clinical },
+      access: { practitionerId, reportPractitionerId: fixedPractitionerId(membership), locationId, money, clinical },
       now,
     });
-  }, [membership.id, membership.org_id, practitionerId, money, clinical, today]);
+    if (current) {
+      setSummary(built);
+    }
+    })();
+    return () => {
+      current = false;
+    };
+    // The membership's scope fields are what followUpsModel.ts reads; refreshKey asks for a recount.
+  }, [membership, practitionerId, money, clinical, today, locationId, refreshKey]);
 
   if (closedOn === undefined || closedOn === today || !summary) {
     return null;
@@ -141,10 +169,18 @@ export default function MorningSummary({ membership, practitionerId, today, onOp
         <CardFooter count={summary.lines.length > 0 ? M.emptyNote : M.nothingNeeded}>
           <Button
             variant="secondary"
-            onClick={() => void db.preferences.put({ key: morningClosedKey(membership.id), value: today })}
+            onClick={() => {
+              setCloseFailed(false);
+              db.preferences.put({ key: morningClosedKey(membership.id), value: today }).catch(() => setCloseFailed(true));
+            }}
           >
             {M.closeForToday}
           </Button>
+          {closeFailed && (
+            <span role="alert" className="text-[12px] font-semibold text-danger">
+              {M.closeFailed}
+            </span>
+          )}
         </CardFooter>
       </section>
     </Card>

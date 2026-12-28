@@ -148,7 +148,6 @@ export async function gotoRealDay(
   await expect(page.getByRole("button", { name: SLOTS_DR })).toBeVisible();
 }
 
-/** The app-wide rail (AppShell.tsx), by its accessible name. */
 /**
  * Opens the reports page on its range reports: since P2 the page opens on
  * the weekly report (screen 21), and the range reports are its second tab.
@@ -159,6 +158,7 @@ export async function openRangeReports(page: Page): Promise<void> {
     .getByRole("button", { name: weeklyReportStrings.tabReports, exact: true }).click();
 }
 
+/** The app-wide rail (AppShell.tsx), by its accessible name. */
 export function sidebar(page: Page): Locator {
   return page.getByRole("navigation", { name: SIDEBAR.navAriaLabel });
 }

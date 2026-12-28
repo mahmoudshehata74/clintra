@@ -19,6 +19,9 @@ import {
 /** The number series the history's invoices and receipts sit in: another device's, so this one's own numbers are untouched. */
 export const HISTORY_SERIES = 2;
 
+/** The history's visits take day positions from here on, so a booking made on those days keeps 1 up. */
+export const HISTORY_FIRST_POSITION = 100;
+
 /** Each doctor's visits per day, Saturday to Friday: the last finished week, then the week before. */
 const SLOTS_DOCTOR_DAYS = { last: [9, 11, 10, 12, 10, 0, 0], previous: [8, 9, 10, 8, 12, 0, 0] } as const;
 const QUEUE_DOCTOR_DAYS = { last: [3, 2, 3, 2, 3, 0, 0], previous: [2, 3, 2, 3, 2, 0, 0] } as const;
@@ -123,7 +126,8 @@ export function buildWeeklyHistory(sources: WeeklyHistorySources): WeeklyHistory
             service_id: service.id,
             care_plan_item_id: null,
             visit_date: day,
-            position,
+            // From 100, clear of the positions a day's own bookings take (1 up).
+            position: HISTORY_FIRST_POSITION + position,
             scheduled_at: scheduledAt,
             ...(scheduledAt ? { unique_scheduled_at: scheduledAt } : {}),
             status,

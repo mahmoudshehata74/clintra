@@ -4,7 +4,7 @@ import type { Piastres } from "../../domain/money";
 import { cairoInstant, type ClinicDay } from "../../domain/time";
 import { VisitSource } from "../../domain/visitSource";
 import { VisitStatus } from "../../domain/visitStatus";
-import { buildDashboard, type DashboardData } from "./dashboardModel";
+import { buildDashboardRange, type DashboardData } from "./dashboardModel";
 import {
   buildWeeklyReport,
   lastFinishedWeek,
@@ -87,10 +87,25 @@ describe("weekFigures", () => {
       visit("2026-12-22", VisitStatus.NoShow),
       visit("2026-12-23", VisitStatus.Cancelled),
     ];
-    const figures = weekFigures(data({ visits }), "org-1", week, null);
-    const dashboard = buildDashboard(data({ visits }), "org-1", "2026-12-25", "this_month");
-    expect(figures).toMatchObject({ completed: 2, noShows: 1, cancellations: 1, newPatients: 1, patientsSeen: 2 });
-    expect(dashboard.noShowRate).toBe(Math.round((1 * 100) / 4));
+    const invoices: Invoice[] = [{
+      id: "inv-1", org_id: "org-1", location_id: "loc-1", number: 1, issued_year: 2026, series: 1, patient_id: "new",
+      practitioner_id: "doc-1", visit_id: null, total: 30000 as Piastres, paid: 30000 as Piastres, status: InvoiceStatus.Paid,
+      issued_at: cairoInstant("2026-12-21", "11:00"), rev: 1,
+    }];
+    const payments: Payment[] = [{
+      id: "pay-1", invoice_id: "inv-1", location_id: "loc-1", amount: 30000 as Piastres, method: PaymentMethod.Cash, receipt_number: "1",
+      series: 1, note: null, after_close: false, created_by: "m-1", created_at: cairoInstant("2026-12-21", "11:00"), rev: 1,
+    }];
+    const rows = data({ visits, invoices, payments });
+    const figures = weekFigures(rows, "org-1", week, null);
+    expect(figures).toMatchObject({ completed: 2, noShows: 1, cancellations: 1, newPatients: 1, patientsSeen: 2, collected: 30000 });
+    // Field by field against the dashboard's own range over the same days.
+    const dashboard = buildDashboardRange(rows, "org-1", week.from, week.to, "day");
+    expect([figures.completed, figures.noShows, figures.newPatients, figures.patientsSeen, figures.collected]).toEqual([
+      dashboard.completedVisits, dashboard.noShows, dashboard.newPatients, dashboard.patientsSeen, dashboard.collected,
+    ]);
+    expect(noShowPercent(figures)).toBeNull();
+    expect(dashboard.noShowRate).toBe(Math.round((1 * 100) / 3));
   });
 
   it("takes the median wait from arrival to being called in, and the median consultation", () => {

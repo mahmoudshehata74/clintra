@@ -153,6 +153,7 @@ export const morningStrings = {
   see: "شوفهم",
   review: "راجعها",
   closeForToday: "اقفله لحد بكرة",
+  closeFailed: "ما اتقفلش، جرّب تاني",
   emptyNote: "بند مفيهوش حاجة مابيظهرش",
   nothingNeeded: "مفيش حاجة محتاجاك النهارده",
 } as const;

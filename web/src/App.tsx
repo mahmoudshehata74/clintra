@@ -450,11 +450,13 @@ export default function App() {
             orgId={viewingMembership.org_id}
             today={dayScreenToday}
             top={
-              // An owner with no practitioner gets the morning summary above the dashboard (screen 22).
-              viewingMembership.practitioner_id === null ? (
+              // An owner with no doctor's screen (no practitioner, or a stopped one) gets the morning
+              // summary above the dashboard (screen 22).
+              activeDoctorPractitionerId === null ? (
                 <MorningSummary
                   membership={viewingMembership}
                   practitionerId={null}
+                  locationId={null}
                   today={dayScreenToday}
                   onOpenFollowUps={openFollowUps}
                   onOpenOwedInvoices={openOwedInvoices}

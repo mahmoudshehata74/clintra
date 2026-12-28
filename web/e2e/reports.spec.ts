@@ -1,6 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { reportsStrings as R } from "../src/screens/reports/strings";
+import { reportsStrings as R, weeklyStrings as W } from "../src/screens/reports/strings";
+import { lastFinishedWeek } from "../src/screens/reports/weeklyReportModel";
+import { todayInCairo } from "../src/domain/time";
+import { deviceData, expectWeeklyRows, weeklyCard } from "./weeklySupport";
 import { REPORT_KEYS, REPORT_TITLES } from "../src/screens/reports/reportsModel";
 import { AUTH, enterPin, gotoSeededDay, SEEDED_DAY, lockOverlay, openRangeReports, OWNER_NAME, OWNER_PIN, QUEUE_DR, S, sidebar, SIDEBAR, SLOTS_DR } from "./support";
 
@@ -108,6 +111,13 @@ test("a login tied to one doctor reads that doctor's rows only, with no doctor f
   await overlay.getByRole("button", { name: new RegExp(DOCTOR_LOGIN_NAME) }).click();
   await enterPin(page, DOCTOR_LOGIN_PIN);
   await expect(overlay).toBeHidden();
+
+  // The weekly report first: this doctor's rows only, and no doctor to choose.
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navReports, exact: true }).click();
+  await expect(weeklyCard(page).getByText(W.countNote, { exact: true })).toBeVisible();
+  await expect(weeklyCard(page).getByRole("group", { name: W.doctorLabel, exact: true })).toHaveCount(0);
+  const { data, orgId, practitionerIds } = await deviceData(page);
+  await expectWeeklyRows(weeklyCard(page), data, orgId, lastFinishedWeek(todayInCairo()), practitionerIds.get(QUEUE_DR)!);
 
   await openReports(page);
   await expect(sidebar(page).getByRole("button", { name: SIDEBAR.navDashboard, exact: true })).toHaveCount(0);

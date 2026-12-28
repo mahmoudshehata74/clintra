@@ -162,9 +162,12 @@ Decisions taken while building it:
   dashboard); owed invoices, the unpaid-invoices report on the range of
   invoices issued more than a week ago and within a year (the longest
   report range), the same invoices the line counts; the sync review, its
-  sheet. The postponement line arrives with P9.
-- The card reappears on the next Cairo day, and recounts when the app's day
-  changes.
+  sheet. The postponement line arrives with P9. Each line counts what the
+  place it opens lists: the follow-up lines the page's rows for this member,
+  the owed line the doctor the report opens on (every doctor for an owner).
+- The card reappears on the next Cairo day. It is read when it shows, and
+  again when the day or the branch changes or a visit form closes, not on
+  every write. Today's tiles count the doctor's screen's branch.
 - The demo (`?demo=1`) also holds both doctors' last two finished weeks
   (`web/src/db/demoWeeklyHistory.ts`): paid invoices in another device's
   number series, so this device's own numbers are untouched, and every

@@ -42,7 +42,7 @@ function data(overrides: Partial<DashboardData>): DashboardData {
 function sources(overrides: Partial<MorningSources>): MorningSources {
   return {
     orgId: "org-1", greetName: "أحمد المصري", isDoctor: true, data: data({}), diagnosisByVisitId: new Map(),
-    followUps: { overdue: [], stalled: [] }, syncReviews: 0, access: { practitionerId: "doc-1", money: true, clinical: true },
+    followUps: { overdue: [], stalled: [] }, syncReviews: 0, access: { practitionerId: "doc-1", reportPractitionerId: "doc-1", locationId: null, money: true, clinical: true },
     now: NOW, ...overrides,
   };
 }
@@ -66,7 +66,7 @@ describe("buildMorningSummary", () => {
 
   it("greets an owner with no practitioner by name, counts every doctor, and leaves out a missing first appointment", () => {
     const summary = buildMorningSummary(sources({
-      greetName: "منى الشريف", isDoctor: false, access: { practitionerId: null, money: true, clinical: false },
+      greetName: "منى الشريف", isDoctor: false, access: { practitionerId: null, reportPractitionerId: null, locationId: null, money: true, clinical: false },
       data: data({ visits: [visit(TODAY, VisitStatus.Arrived), visit(TODAY, VisitStatus.Booked, { practitioner_id: "doc-2" })] }),
     }));
     expect(summary.greeting).toBe("صباح الخير يا منى");
@@ -96,21 +96,45 @@ describe("buildMorningSummary", () => {
 
   it("leaves the missing-diagnosis line out for someone who does not read clinical text", () => {
     const summary = buildMorningSummary(sources({
-      data: data({ visits: [visit(ago(1), VisitStatus.Completed)] }), access: { practitionerId: "doc-1", money: true, clinical: false },
+      data: data({ visits: [visit(ago(1), VisitStatus.Completed)] }), access: { practitionerId: "doc-1", reportPractitionerId: "doc-1", locationId: null, money: true, clinical: false },
     }));
     expect(summary.lines).toEqual([]);
   });
 
-  it("counts the doctor's overdue follow-ups and stalled plans", () => {
+  it("counts the overdue follow-ups and stalled plans the follow-ups page lists, whoever's they are", () => {
+    // The page lists what the member's scope admits (followUpsModel.ts): "شوفهم" opens exactly these.
     const followUp = (due: ClinicDay, practitionerId = "doc-1") => ({ dueDate: due, followUp: { practitioner_id: practitionerId } }) as unknown as FollowUpRow;
-    const stalled = (left: number) => ({ sessionsLeft: left, plan: { practitioner_id: "doc-1" } }) as unknown as StalledRow;
+    const stalled = (left: number, practitionerId = "doc-1") => ({ sessionsLeft: left, plan: { practitioner_id: practitionerId } }) as unknown as StalledRow;
     const summary = buildMorningSummary(sources({
-      followUps: { overdue: [followUp(ago(3)), followUp(ago(12)), followUp(ago(30), "doc-2")], stalled: [stalled(8), stalled(22)] },
+      followUps: { overdue: [followUp(ago(3)), followUp(ago(12)), followUp(ago(30), "doc-2")], stalled: [stalled(8), stalled(22, "doc-2")] },
     }));
     expect(summary.lines).toEqual([
-      { kind: "overdue_follow_ups", count: 2, title: "مرضى متابعتهم اتأخرت", detail: "أقدمهم من 12 يوم", action: "شوفهم" },
+      { kind: "overdue_follow_ups", count: 3, title: "مرضى متابعتهم اتأخرت", detail: "أقدمهم من 30 يوم", action: "شوفهم" },
       { kind: "stalled_plans", count: 2, title: "مرضى متوقفين عن الخطة", detail: "30 جلسة لسه ما اتعملتش", action: "شوفهم" },
     ]);
+  });
+
+  it("counts owed invoices as the unpaid report it opens reads them: an owner's for every doctor, another doctor's own", () => {
+    const owedData = data({ invoices: [invoice("mine", ago(10), 10000, 0), invoice("theirs", ago(10), 20000, 0, { practitioner_id: "doc-2" })] });
+    const owner = buildMorningSummary(sources({ data: owedData, access: { practitionerId: "doc-1", reportPractitionerId: null, locationId: null, money: true, clinical: true } }));
+    expect(owner.lines.find((line) => line.kind === "owed_invoices")).toMatchObject({ count: 2, detail: "300 ج.م" });
+    const doctor = buildMorningSummary(sources({ data: owedData }));
+    expect(doctor.lines.find((line) => line.kind === "owed_invoices")).toMatchObject({ count: 1, detail: "100 ج.م" });
+  });
+
+  it("counts today's appointments and the first one at the screen's branch", () => {
+    const here = visit(TODAY, VisitStatus.Booked, { scheduled_at: cairoInstant(TODAY, "11:00") });
+    const elsewhere = visit(TODAY, VisitStatus.Booked, { location_id: "loc-2", scheduled_at: cairoInstant(TODAY, "09:00") });
+    const summary = buildMorningSummary(sources({
+      data: data({ visits: [here, elsewhere] }),
+      access: { practitionerId: "doc-1", reportPractitionerId: "doc-1", locationId: "loc-1", money: false, clinical: true },
+    }));
+    expect(summary.tiles[0]).toEqual({ label: "مواعيد النهارده", value: "1" });
+    expect(summary.dateLine).toContain("أول ميعاد 11:00");
+  });
+
+  it("marks محتاج منك only when something needs the doctor", () => {
+    expect(buildMorningSummary(sources({})).tiles.at(-1)).toEqual({ label: "محتاج منك", value: "0" });
   });
 
   it("shows money only with reports.view: invoices owed more than a week, and the week's collected since Saturday", () => {
@@ -122,7 +146,7 @@ describe("buildMorningSummary", () => {
     expect(withMoney.lines).toEqual([{ kind: "owed_invoices", count: 1, title: "مرضى عليهم فلوس من أكتر من أسبوع", detail: "300 ج.م", action: "شوفهم" }]);
     expect(withMoney.tiles[1]).toEqual({ label: "تحصيل الأسبوع", value: "200", unit: "ج.م", sub: "من السبت", tone: "copper" });
 
-    const without = buildMorningSummary(sources({ data: owedData, access: { practitionerId: "doc-1", money: false, clinical: true } }));
+    const without = buildMorningSummary(sources({ data: owedData, access: { practitionerId: "doc-1", reportPractitionerId: "doc-1", locationId: null, money: false, clinical: true } }));
     expect(without.lines).toEqual([]);
     expect(without.tiles.map((tile) => tile.label)).toEqual(["مواعيد النهارده", "الغياب الأسبوع اللي فات", "محتاج منك"]);
   });

@@ -19,8 +19,16 @@ import { morningStrings as M } from "./strings";
 
 /** Lines about money ("محتاج منك"'s invoices, the week's collected tile) need reports.view. */
 export interface MorningAccess {
-  /** The doctor whose rows count; null counts every doctor's (an owner with no practitioner). */
+  /** The doctor whose day, tiles and missing diagnoses count; null counts every doctor's (an owner with no practitioner). */
   practitionerId: string | null;
+  /**
+   * The doctor whose owed invoices count: the one the unpaid-invoices report
+   * opens on for this member (reportsModel.ts's fixedPractitionerId), so the
+   * line and its report list the same invoices; null for every doctor's.
+   */
+  reportPractitionerId: string | null;
+  /** The branch whose appointments today count (the doctor's screen's); null for every branch. */
+  locationId: string | null;
   /** reports.view: money is shown. */
   money: boolean;
   /** Reads clinical text (domain/clinicalAccess.ts): the missing-diagnosis line. */
@@ -110,7 +118,10 @@ export function buildMorningSummary(sources: MorningSources): MorningSummary {
   const mine = (visit: Pick<Visit, "org_id" | "practitioner_id">) =>
     visit.org_id === orgId && (access.practitionerId === null || visit.practitioner_id === access.practitionerId);
 
-  const todays = data.visits.filter((visit) => mine(visit) && visit.visit_date === today && occupiesSlot(visit.status));
+  const todays = data.visits.filter(
+    (visit) => mine(visit) && (access.locationId === null || visit.location_id === access.locationId)
+      && visit.visit_date === today && occupiesSlot(visit.status),
+  );
   const first = todays
     .map((visit) => visit.scheduled_at)
     .filter((at): at is Instant => at !== null)
@@ -143,7 +154,8 @@ export function buildMorningSummary(sources: MorningSources): MorningSummary {
       });
     }
   }
-  const overdue = sources.followUps.overdue.filter((row) => access.practitionerId === null || row.followUp.practitioner_id === access.practitionerId);
+  // As the follow-ups page lists them for this member ("شوفهم" opens it): already scoped by followUpsModel.ts.
+  const overdue = sources.followUps.overdue;
   if (overdue.length > 0) {
     const oldest = overdue.reduce((min, row) => (row.dueDate < min ? row.dueDate : min), overdue[0].dueDate);
     lines.push({
@@ -154,7 +166,7 @@ export function buildMorningSummary(sources: MorningSources): MorningSummary {
       action: M.see,
     });
   }
-  const stalled = sources.followUps.stalled.filter((row) => access.practitionerId === null || row.plan.practitioner_id === access.practitionerId);
+  const stalled = sources.followUps.stalled;
   if (stalled.length > 0) {
     const sessions = stalled.reduce((sum, row) => sum + row.sessionsLeft, 0);
     lines.push({
@@ -170,7 +182,8 @@ export function buildMorningSummary(sources: MorningSources): MorningSummary {
     const owed = data.invoices.filter((invoice: Invoice) => {
       const issued = todayInCairo(new Date(invoice.issued_at));
       return (
-        mine(invoice) &&
+        invoice.org_id === orgId &&
+        (access.reportPractitionerId === null || invoice.practitioner_id === access.reportPractitionerId) &&
         invoice.status !== InvoiceStatus.Void &&
         invoice.total - invoice.paid > 0 &&
         issued >= range.from &&
@@ -207,7 +220,8 @@ export function buildMorningSummary(sources: MorningSources): MorningSummary {
     ...(lastRate !== null && beforeRate !== null ? { sub: `${M.was} ${beforeRate}%` } : {}),
     tone: lastRate !== null && beforeRate !== null && lastRate > beforeRate ? "warn" : "ok",
   });
-  tiles.push({ label: M.tileNeeds, value: String(lines.reduce((sum, line) => sum + line.count, 0)), tone: "warn" });
+  const needs = lines.reduce((sum, line) => sum + line.count, 0);
+  tiles.push({ label: M.tileNeeds, value: String(needs), ...(needs > 0 ? { tone: "warn" as const } : {}) });
 
   return { greeting, dateLine, tiles, lines };
 }

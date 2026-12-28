@@ -5,7 +5,7 @@ import { followUpsStrings as FU } from "../src/screens/followUps/strings";
 import { reportsStrings as R, weeklyStrings as W } from "../src/screens/reports/strings";
 import { withDoctorPrefix } from "../src/screens/day/doctorName";
 import { addDaysToClinicDay, cairoInstant, todayInCairo, type ClinicDay } from "../src/domain/time";
-import { gotoRealDay, OWNER_NAME, OWNER_PIN, putRows, readStore, reloadAs, sidebar, SIDEBAR, syncSettled } from "./support";
+import { gotoRealDay, OWNER_NAME, OWNER_PIN, putRows, QUEUE_DR, readStore, reloadAs, sidebar, SIDEBAR, syncSettled } from "./support";
 
 // The morning summary (screen 22, docs/design-phase-2-4.md's P2): the first
 // card of شاشة الطبيب, and above the dashboard for an owner with no
@@ -102,15 +102,19 @@ test("invoices owed for more than a week open the unpaid-invoices report on the 
   await page.clock.install({ time: new Date(cairoInstant(monday, "08:00")) });
   await gotoRealDay(page, OWNER);
   await syncSettled(page);
-  // One of the demo's paid history invoices, made owed: the line counts it, the report lists it.
-  const doctorId = (await readStore<{ id: string; full_name: string }>(page, "practitioners")).find((row) => row.full_name === OWNER_NAME)!.id;
-  const [invoice] = (await readStore<{ id: string; practitioner_id: string; patient_id: string; issued_at: string }>(page, "invoices"))
-    .filter((row) => row.practitioner_id === doctorId && todayInCairo(new Date(row.issued_at)) < addDaysToClinicDay(monday, -7));
-  await putRows(page, [{ store: "invoices", value: { ...invoice, paid: 0, status: "unpaid" } }]);
-  const patient = (await readStore<{ id: string; full_name: string }>(page, "patients")).find((row) => row.id === invoice.patient_id)!;
+  // Two of the demo's paid history invoices, one per doctor, made owed. The owner's line counts both,
+  // as the unpaid-invoices report it opens lists every doctor's for the owner.
+  const doctors = await readStore<{ id: string; full_name: string }>(page, "practitioners");
+  const owedOf = async (doctorId: string) => (await readStore<{ id: string; practitioner_id: string; patient_id: string; issued_at: string }>(page, "invoices"))
+    .find((row) => row.practitioner_id === doctorId && todayInCairo(new Date(row.issued_at)) < addDaysToClinicDay(monday, -7))!;
+  const mine = await owedOf(doctors.find((row) => row.full_name === OWNER_NAME)!.id);
+  const theirs = await owedOf(doctors.find((row) => row.full_name === QUEUE_DR)!.id);
+  await putRows(page, [mine, theirs].map((invoice) => ({ store: "invoices", value: { ...invoice, paid: 0, status: "unpaid" } })));
+  const patients = await readStore<{ id: string; full_name: string }>(page, "patients");
+  const names = [mine, theirs].map((invoice) => patients.find((row) => row.id === invoice.patient_id)!.full_name);
   await reloadAs(page, OWNER);
   await openDoctorDay(page);
-  await expect(line(page, M.owedInvoices)).toContainText("1");
+  await expect(line(page, M.owedInvoices).locator("span").first()).toHaveText(String(new Set(names).size));
 
   await line(page, M.owedInvoices).getByRole("button", { name: M.see, exact: true }).click();
   const pages = page.getByRole("group", { name: W.pageTabsLabel, exact: true });
@@ -120,5 +124,7 @@ test("invoices owed for more than a week open the unpaid-invoices report on the 
   const range = owedReportRange(monday);
   await expect(page.getByLabel(R.fromLabel, { exact: true })).toHaveValue(range.from);
   await expect(page.getByLabel(R.toLabel, { exact: true })).toHaveValue(range.to);
-  await expect(page.getByRole("main")).toContainText(patient.full_name);
+  for (const name of names) {
+    await expect(page.getByRole("main")).toContainText(name);
+  }
 });
