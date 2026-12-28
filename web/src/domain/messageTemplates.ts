@@ -97,7 +97,7 @@ export const MESSAGE_TEMPLATES: readonly MessageTemplateDefinition[] = [
     description: "لما ميعاد المتابعة يعدّي",
     kind: MessageTemplateKind.Suggested,
     defaultBody:
-      "مرحباً {{patient_name}}،\nميعاد متابعتك مع {{doctor_name}} في {{clinic_name}} كان {{date}}.\nعشان تحجز ميعاد، كلّمنا: {{clinic_phone}}",
+      "مرحباً {{patient_name}}،\nميعاد متابعتك يوم {{date}} مع {{doctor_name}} في {{clinic_name}}.\nعشان تحجز ميعاد، كلّمنا: {{clinic_phone}}",
     editable: true,
   },
   {

@@ -51,7 +51,7 @@ describe("the template definitions", () => {
       balance_reminder:
         "مرحباً {{patient_name}}،\nفيه مبلغ متبقي {{balance}} على زيارتك في {{clinic_name}}.\nلأي استفسار: {{clinic_phone}}",
       followup_due:
-        "مرحباً {{patient_name}}،\nميعاد متابعتك مع {{doctor_name}} في {{clinic_name}} كان {{date}}.\nعشان تحجز ميعاد، كلّمنا: {{clinic_phone}}",
+        "مرحباً {{patient_name}}،\nميعاد متابعتك يوم {{date}} مع {{doctor_name}} في {{clinic_name}}.\nعشان تحجز ميعاد، كلّمنا: {{clinic_phone}}",
       custom: "",
     });
   });

@@ -146,7 +146,7 @@ test("the owner sees the stalled plans' value; a reminder opens WhatsApp with th
   await row(page, DEMO.overdue[0]).getByRole("button", { name: FU.sendReminder, exact: true }).click();
   const sheet = sendSheet(page);
   const due = addDaysToClinicDay(todayInCairo(), -20);
-  expect(await sheet.getByLabel(MSG.sendBodyLabel, { exact: true }).inputValue()).toContain(`كان ${formatCairoDisplayDate(due)}`);
+  expect(await sheet.getByLabel(MSG.sendBodyLabel, { exact: true }).inputValue()).toContain(`ميعاد متابعتك يوم ${formatCairoDisplayDate(due)}`);
   await sheet.getByRole("button", { name: MSG.openWhatsApp, exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(row(page, DEMO.overdue[0])).toContainText(`${FU.remindedHer} النهارده`);
