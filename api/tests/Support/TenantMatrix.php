@@ -53,7 +53,7 @@ final class TenantMatrix
     private const FRESH = [
         'memberships.user_id', 'member_passwords.membership_id', 'prescriptions.visit_id',
         'visit_form_data.visit_id', 'visit_form_revisions.visit_form_data_id', 'member_credentials.device_id',
-        'follow_ups.visit_id',
+        'follow_ups.visit_id', 'patient_clinical_profiles.patient_id',
     ];
 
     /** Nullable foreign keys a valid row must still fill (a closed follow-up names who closed it). */
@@ -282,6 +282,7 @@ final class TenantMatrix
             'prescriptions' => ['id' => $id, 'series' => $small, 'issued_year' => 2026, 'number' => $n, 'created_at' => $now],
             'prescription_items' => ['id' => $id, 'name' => 'matrix', 'instructions' => 'once', 'position' => 1],
             // An active name is one per practitioner: each base row names its own.
+            'patient_clinical_profiles' => ['id' => $id, 'updated_at' => $now],
             'prescription_templates' => ['id' => $id, 'name' => "matrix {$n}", 'items' => '[{"name": "x", "instructions": "y", "is_ongoing": false}]',
                 'created_at' => $now],
             'message_templates' => ['id' => $id, 'key' => ['booking_confirmation', 'appointment_reminder', 'post_visit_followup',

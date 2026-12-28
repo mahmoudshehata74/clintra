@@ -1574,3 +1574,44 @@ Server: `2026_09_12_000092_add_prescription_durations_and_templates.php`;
 pull carries the rows, the bootstrap sends every active one (stage 13).
 Policy: the organization and `allowed_practitioners()` for USING and WITH
 CHECK. `api/docs/rls.md`'s "Saved prescription lists".
+
+## v34 additions
+
+### patient_clinical_profiles (phases 2 and 4, P5)
+
+`docs/design-phase-2-4.md`, P5; screen 23's `.clin`. One per patient, clinical.
+
+| Column | Type | Null | Meaning |
+|---|---|---|---|
+| `id` | uuid | no | client-generated |
+| `org_id` | uuid → organizations | no | |
+| `patient_id` | uuid → patients, unique | no | |
+| `allergies` | jsonb, default `[]` | no | trimmed text, at most 20 |
+| `no_known_allergies` | boolean, default false | no | "مفيش حساسية معروفة"; excludes a listed allergy (a CHECK) |
+| `chronic_conditions` | jsonb, default `[]` | no | trimmed text, at most 20 |
+| `current_medications` | jsonb, default `[]` | no | `{name, dose}`, at most 30 |
+| `updated_by` | uuid → memberships | no | who changed it last (an actor claim) |
+| `updated_at` | timestamptz | no | |
+| `rev` | integer, default 1 | no | the shared `enforce_row_rev()` |
+
+Never deleted (`clinical_profile_immutable`); its patient never changes. Writes (`db/clinicalProfiles.ts`):
+`saveClinicalProfile`, by any practitioner of the clinic who sees the patient; lists cleaned (trimmed, empties left
+out, a repeat kept once). The server: `clinical_profile_invalid` for a list out of shape or bounds, or "no known
+allergies" with one listed; `conflict_patient_has_profile` for a second row; `permission_denied` for a member with no
+practitioner in an identity-enforced organization. Clinical: support never receives it; the device shows it only to
+someone who reads clinical text. "Never recorded" (no row, or no allergy and no "none known") reads "مش متسجّل حساسية",
+not "مفيش حساسية معروفة" (`domain/clinicalProfile.ts`'s `clinicalStrip`).
+
+### The general form's exam, investigations and pregnancy
+
+The current general form definition gains optional keys `exam` and `investigations` (text) and `pregnancy`
+(`yes` | `no` | `unknown`), on the same definition (`contract/reference-data.json`; the server's 000093 updates the
+stored row; `ensureContractReferenceData` now also refreshes a device's stored definition whose content differs). Old
+rows read them as empty. "حمل" is asked only of a patient recorded female, aged 12 to 55 or of unknown age
+(`asksPregnancy`). The keys go through autosave, corrections and their history, the profile's timeline, the audit
+verbs and the lost-correction review text; nothing new prints. The server refuses a pregnancy answer outside the three,
+or a non-text exam or investigations (`invalid_form_value`), and the front desk's vitals-only write may carry them only
+empty.
+
+Server: `2026_09_12_000093_add_clinical_profiles_and_visit_fields.php`; pull carries the profiles, the bootstrap sends
+those of the window's patients (stage 14). Policy: `org_id = current_org()` for USING and WITH CHECK.

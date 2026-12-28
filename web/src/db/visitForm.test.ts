@@ -52,7 +52,30 @@ it("refuses vitals before arrival and after completion without writing", async (
 
 it("reads redacted clinical fields as empty values", () => {
   const redacted = { data: { complaint: null, diagnosis: null } } as unknown as Parameters<typeof readVisitFormValues>[0];
-  expect(readVisitFormValues(redacted)).toEqual({ complaint: "", diagnosis: "" });
+  expect(readVisitFormValues(redacted)).toEqual({ complaint: "", exam: "", investigations: "", pregnancy: "", diagnosis: "" });
+  const redactedV34 = { data: { complaint: null, exam: null, investigations: null, pregnancy: null, diagnosis: null } } as unknown as Parameters<
+    typeof readVisitFormValues
+  >[0];
+  expect(readVisitFormValues(redactedV34)).toEqual({ complaint: "", exam: "", investigations: "", pregnancy: "", diagnosis: "" });
+});
+
+it("reads exam, investigations and a known pregnancy answer, and anything else as unanswered", () => {
+  const row = (data: Record<string, unknown>) => ({ data }) as unknown as Parameters<typeof readVisitFormValues>[0];
+  expect(readVisitFormValues(row({ complaint: "تعب", exam: "شحوب", investigations: "Hb 9", pregnancy: "no", diagnosis: "أنيميا" }))).toEqual({
+    complaint: "تعب", exam: "شحوب", investigations: "Hb 9", pregnancy: "no", diagnosis: "أنيميا",
+  });
+  expect(readVisitFormValues(row({ pregnancy: "maybe" })).pregnancy).toBe("");
+});
+
+it("saves exam, investigations and pregnancy beside the first two fields, keeping each", async () => {
+  await seedDatabase(db);
+  const visit = (await db.visits.toArray()).find((candidate) => candidate.status === "in_room") ?? (await db.visits.toArray())[0];
+  await db.visits.update(visit.id, { status: "in_room" });
+  await saveVisitFormField(db, visit.id, "complaint", "تعب");
+  await saveVisitFormField(db, visit.id, "exam", "شحوب");
+  await saveVisitFormField(db, visit.id, "pregnancy", "unknown");
+  const [row] = await db.visit_form_data.where("visit_id").equals(visit.id).toArray();
+  expect(row.data).toEqual({ complaint: "تعب", diagnosis: "", exam: "شحوب", pregnancy: "unknown" });
 });
 
 describe("findGeneralFormDefinition", () => {

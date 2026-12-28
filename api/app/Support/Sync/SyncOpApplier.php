@@ -155,6 +155,16 @@ class SyncOpApplier
             return $this->rejected($op, 'invalid_vitals');
         }
 
+        if ($table === 'visit_form_data' && is_array($formData) && ! $this->validFormText($formData)) {
+            return $this->rejected($op, 'invalid_form_value');
+        }
+
+        $clinicalProfileRule = $this->applyClinicalProfileRule($op, $table);
+
+        if ($clinicalProfileRule !== null) {
+            return $clinicalProfileRule;
+        }
+
         $op = $this->withStoredEmptyTitle($op, $table);
         $profileRule = $this->applyProfileRule($op, $table);
 
@@ -1804,12 +1814,120 @@ class SyncOpApplier
         $clinical = array_diff_key($incoming, array_flip($vitalKeys));
         $earlierClinical = array_diff_key($previous, array_flip($vitalKeys));
         if ($stored === null) {
-            if (array_diff(array_keys($clinical), ['complaint', 'diagnosis']) !== []) return false;
+            if (array_diff(array_keys($clinical), SyncableTables::GENERAL_FORM_TEXT_KEYS) !== []) return false;
             foreach ($clinical as $value) {
                 if ($value !== null && $value !== '') return false;
             }
         } elseif (! $this->sameJson($clinical, $earlierClinical)) {
             return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * The general form's text keys (docs/schema.md's v34 additions): exam and
+     * investigations are text or empty; pregnancy is one of
+     * SyncableTables::PREGNANCY_VALUES or empty. A key left out reads as empty.
+     */
+    private function validFormText(array $data): bool
+    {
+        foreach (['complaint', 'exam', 'investigations', 'diagnosis'] as $key) {
+            $value = $data[$key] ?? null;
+            if ($value !== null && ! is_string($value)) {
+                return false;
+            }
+        }
+        $pregnancy = $data['pregnancy'] ?? null;
+
+        return $pregnancy === null || $pregnancy === '' || in_array($pregnancy, SyncableTables::PREGNANCY_VALUES, true);
+    }
+
+    /**
+     * The clinical profile rule (patient_clinical_profiles, docs/schema.md's v34
+     * additions):
+     *
+     * - A delete is `clinical_profile_immutable`.
+     * - The merged row's lists must be lists of trimmed, non-empty text of at
+     *   most 200 characters (allergies and chronic conditions, 20 each) and of
+     *   `{name, dose}` (current medications, 30; a name, a dose or none), and
+     *   "مفيش حساسية معروفة" excludes a recorded allergy
+     *   (`clinical_profile_invalid`).
+     * - In an enforced organization only a practitioner writes it
+     *   (`permission_denied`); the front desk neither reads nor writes it.
+     *
+     * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
+     */
+    private function applyClinicalProfileRule(array $op, string $table): ?array
+    {
+        if ($table !== 'patient_clinical_profiles') {
+            return null;
+        }
+
+        if ($op['action'] === 'delete') {
+            return $this->rejected($op, 'clinical_profile_immutable');
+        }
+
+        $payload = is_array($op['payload'] ?? null) ? $op['payload'] : [];
+        $stored = $op['action'] === 'update' ? DB::table('patient_clinical_profiles')->where('id', $op['entity_id'])->first() : null;
+
+        if ($op['action'] === 'update' && $stored === null) {
+            return null;
+        }
+
+        $row = array_merge($stored === null ? [] : (array) $stored, $payload);
+        foreach (['allergies', 'chronic_conditions', 'current_medications'] as $column) {
+            if (is_string($row[$column] ?? null)) {
+                $row[$column] = json_decode($row[$column], true);
+            }
+        }
+
+        $noKnown = $row['no_known_allergies'] ?? false;
+        $valid = $this->isTextList($row['allergies'] ?? [], SyncableTables::PROFILE_MAX_ALLERGIES)
+            && $this->isTextList($row['chronic_conditions'] ?? [], SyncableTables::PROFILE_MAX_CONDITIONS)
+            && $this->isMedicationList($row['current_medications'] ?? [])
+            && is_bool($noKnown) && ! ($noKnown && ($row['allergies'] ?? []) !== []);
+        if (! $valid) {
+            return $this->rejected($op, 'clinical_profile_invalid');
+        }
+
+        if ($this->identity !== null
+            && DB::table('memberships')->where('id', $this->identity['membership_id'])->value('practitioner_id') === null) {
+            return $this->rejected($op, 'permission_denied');
+        }
+
+        return null;
+    }
+
+    private function isTextList(mixed $list, int $max): bool
+    {
+        if (! is_array($list) || ! array_is_list($list) || count($list) > $max) {
+            return false;
+        }
+        foreach ($list as $entry) {
+            if (! is_string($entry) || trim($entry) === '' || mb_strlen($entry) > SyncableTables::PROFILE_TEXT_MAX_LENGTH) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function isMedicationList(mixed $list): bool
+    {
+        if (! is_array($list) || ! array_is_list($list) || count($list) > SyncableTables::PROFILE_MAX_MEDICATIONS) {
+            return false;
+        }
+        foreach ($list as $entry) {
+            if (! is_array($entry) || array_is_list($entry) || array_diff(array_keys($entry), ['name', 'dose']) !== []) {
+                return false;
+            }
+            $name = $entry['name'] ?? null;
+            $dose = $entry['dose'] ?? null;
+            if (! is_string($name) || trim($name) === '' || mb_strlen($name) > SyncableTables::PROFILE_TEXT_MAX_LENGTH
+                || ($dose !== null && (! is_string($dose) || mb_strlen($dose) > SyncableTables::PROFILE_TEXT_MAX_LENGTH))) {
+                return false;
+            }
         }
 
         return true;

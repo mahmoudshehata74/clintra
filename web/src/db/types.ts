@@ -997,3 +997,34 @@ export interface FollowUp {
   /** Server-assigned; see rev's own doc comment on Visit. */
   rev: number;
 }
+
+/** One current medication on a clinical profile: its name, and its dose when given. */
+export interface ProfileMedication {
+  name: string;
+  dose: string | null;
+}
+
+/**
+ * A patient's clinical profile (docs/schema.md's v34 additions): allergies
+ * — or "مفيش حساسية معروفة", never both — chronic conditions and current
+ * medications. One per patient, clinical: practitioners write it, the front
+ * desk is shown none of it. Never deleted.
+ */
+export interface PatientClinicalProfile {
+  id: string;
+  org_id: string;
+  /** Unique: one profile per patient. */
+  patient_id: string;
+  /** Trimmed, at most 20. */
+  allergies: string[];
+  no_known_allergies: boolean;
+  /** Trimmed, at most 20. */
+  chronic_conditions: string[];
+  /** At most 30. */
+  current_medications: ProfileMedication[];
+  /** Membership id: who changed it last. */
+  updated_by: string;
+  updated_at: Instant;
+  /** Server-assigned; see rev's own doc comment on Visit. */
+  rev: number;
+}

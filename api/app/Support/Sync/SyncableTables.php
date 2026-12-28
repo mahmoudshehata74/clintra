@@ -23,7 +23,7 @@ class SyncableTables
     public const NAMES = [
         'care_plan_items', 'care_plans', 'cash_close', 'day_state', 'follow_ups', 'invoice_items', 'invoices',
         'membership_locations', 'membership_practitioners', 'memberships',
-        'message_templates', 'messages', 'patients', 'payments',
+        'message_templates', 'messages', 'patient_clinical_profiles', 'patients', 'payments',
         'practitioner_locations', 'practitioners', 'prescription_items', 'prescription_templates', 'prescriptions',
         'schedule_exceptions', 'schedules',
         'service_price_overrides', 'services', 'visit_form_data', 'visit_form_revisions', 'visits',
@@ -40,7 +40,7 @@ class SyncableTables
      * etc.) and surfaces as a generic `failed` — see
      * SyncPushController::isRlsRefusal().
      */
-    public const DIRECT_ORG_ID_TABLES = ['care_plans', 'follow_ups', 'invoices', 'memberships', 'message_templates', 'messages', 'patients', 'practitioners', 'prescription_templates', 'prescriptions', 'services', 'visit_form_revisions', 'visits'];
+    public const DIRECT_ORG_ID_TABLES = ['care_plans', 'follow_ups', 'invoices', 'memberships', 'message_templates', 'messages', 'patient_clinical_profiles', 'patients', 'practitioners', 'prescription_templates', 'prescriptions', 'services', 'visit_form_revisions', 'visits'];
 
     /**
      * table => the payload column naming the acting membership: the person
@@ -56,6 +56,7 @@ class SyncableTables
         'cash_close' => 'closed_by',
         'message_templates' => 'updated_by',
         'messages' => 'created_by',
+        'patient_clinical_profiles' => 'updated_by',
         'payments' => 'created_by',
         'prescription_templates' => 'created_by',
         'prescriptions' => 'created_by',
@@ -128,6 +129,7 @@ class SyncableTables
         // Not a parent: one active saved list per name for a practitioner. The rule checks it first; this
         // names the reason when two pushes race past that check.
         'prescription_templates' => ['prescription_templates_active_name_unique' => 'conflict_template_name_taken'],
+        'patient_clinical_profiles' => ['patient_clinical_profiles_patient_id_unique' => 'conflict_patient_has_profile'],
     ];
 
     /**
@@ -222,6 +224,21 @@ class SyncableTables
 
     /** The longest number of days a prescribed drug runs (prescription_items.duration_days). */
     public const PRESCRIPTION_MAX_DURATION_DAYS = 730;
+
+    /** A clinical profile's limits (patient_clinical_profiles, docs/design-phase-2-4.md's P5). */
+    public const PROFILE_MAX_ALLERGIES = 20;
+
+    public const PROFILE_MAX_CONDITIONS = 20;
+
+    public const PROFILE_MAX_MEDICATIONS = 30;
+
+    public const PROFILE_TEXT_MAX_LENGTH = 200;
+
+    /** The general form's answers to "حمل" (visit_form_data.data.pregnancy). */
+    public const PREGNANCY_VALUES = ['yes', 'no', 'unknown'];
+
+    /** The general form's text keys besides the vitals: what the front desk may never write. */
+    public const GENERAL_FORM_TEXT_KEYS = ['complaint', 'exam', 'investigations', 'pregnancy', 'diagnosis'];
 
     /** The longest template body the push endpoint accepts, in characters. */
     public const TEMPLATE_BODY_MAX_LENGTH = 4000;

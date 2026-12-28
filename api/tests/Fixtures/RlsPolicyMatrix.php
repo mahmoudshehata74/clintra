@@ -122,6 +122,11 @@ return [
         'visit_id' => ['visits', false, true],
     ],
     'organizations' => [],
+    'patient_clinical_profiles' => [
+        'org_id' => ['organizations', true, false],
+        'patient_id' => ['patients', true, true],
+        'updated_by' => ['memberships', true, true],
+    ],
     'patients' => [
         'org_id' => ['organizations', true, false],
     ],

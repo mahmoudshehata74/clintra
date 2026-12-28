@@ -40,6 +40,7 @@ export async function seedPhaseTwoDemo(db: ClintraDatabase, now: Date = new Date
       db.organizations, db.locations, db.practitioners, db.memberships, db.services, db.patients, db.visits, db.follow_ups,
       db.care_plans, db.care_plan_items, db.schedules, db.invoices, db.invoice_items, db.payments, db.visit_form_data,
       db.form_definitions, db.specialty_templates, db.prescription_templates, db.prescriptions, db.prescription_items,
+      db.patient_clinical_profiles,
     ],
     async () => {
       if ((await db.follow_ups.count()) > 0) {
@@ -203,6 +204,19 @@ export async function seedPhaseTwoDemo(db: ClintraDatabase, now: Date = new Date
       await db.prescription_templates.bulkAdd(prescribing.templates);
       await db.prescriptions.bulkAdd(prescribing.prescriptions);
       await db.prescription_items.bulkAdd(prescribing.items);
+
+      // P5: كريم's clinical profile (the demo day's in-room patient), as screen 23 shows one; سلوى's too.
+      const karim = (await db.patients.toArray()).find((row) => row.full_name === "كريم فتحي");
+      const profiles = [
+        karim && { patient: karim.id, allergies: ["بنسلين"], conditions: ["ضغط"], medications: [{ name: "Amlodipine 5mg", dose: "قرص مرة يوميًا" }] },
+        { patient: huda.id, allergies: [], conditions: ["سكر"], medications: [{ name: "Metformin 500mg", dose: null }] },
+      ].filter((row) => row !== undefined);
+      await db.patient_clinical_profiles.bulkAdd(
+        profiles.map((row) => ({
+          id: id(), org_id: organization.id, patient_id: row.patient, allergies: row.allergies, no_known_allergies: row.allergies.length === 0,
+          chronic_conditions: row.conditions, current_medications: row.medications, updated_by: owner.id, updated_at: createdAt, rev: 1,
+        })),
+      );
     },
   );
 }
