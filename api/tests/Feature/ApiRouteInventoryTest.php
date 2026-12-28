@@ -217,6 +217,9 @@ function apiRouteInventory(): array
                     ['id' => (string) Str::uuid(), 'item' => null, 'mark' => 'useful', 'marked_by' => $orgB['membershipId']])->assertNotFound();
                 expect(test()->fx()->table('visit_review_marks')->where('review_id', $review->id)->count())->toBe(0);
             }],
+        // The WhatsApp webhook (P9): no device token; Meta's signature or verify token, else 403.
+        'GET api/webhooks/whatsapp' => ['body' => [], 'unauthenticated' => 403, 'revoked' => 403, 'otherOrg' => null],
+        'POST api/webhooks/whatsapp' => ['body' => [], 'unauthenticated' => 403, 'revoked' => 403, 'otherOrg' => null],
         'POST api/audit/push' => ['body' => ['rows' => []], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => null],
         'GET api/audit/pull' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => $reads('/api/audit/pull')],
         // Identity (A1). Resetting a password and revoking a credential need a

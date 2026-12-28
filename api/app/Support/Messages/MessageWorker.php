@@ -29,9 +29,11 @@ class MessageWorker
             return false;
         }
         $db = DB::connection('pgsql_worker');
-        $db->selectOne('SELECT messages_enqueue(now()) AS queued');
+        // The app's clock, not the database's: the rules are about Cairo hours, and tests pin the time.
+        $now = now()->toIso8601String();
+        $db->selectOne('SELECT messages_enqueue(?::timestamptz) AS queued', [$now]);
         $token = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
-        $claimed = json_decode((string) $db->selectOne('SELECT messages_claim(now(), ?) AS job', [hash('sha256', $token)])->job, true);
+        $claimed = json_decode((string) $db->selectOne('SELECT messages_claim(?::timestamptz, ?) AS job', [$now, hash('sha256', $token)])->job, true);
         if (! is_array($claimed)) {
             return false;
         }

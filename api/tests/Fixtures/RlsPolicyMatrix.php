@@ -27,6 +27,12 @@ return [
         'removed_by' => ['memberships', false, true],
         'visit_id' => ['visits', false, true],
     ],
+    'auto_messages' => [
+        'location_id' => ['locations', true, true],
+        'org_id' => ['organizations', true, false],
+        'patient_id' => ['patients', true, true],
+        'visit_id' => ['visits', true, true],
+    ],
     'audit_log' => [
         'actor_membership_id' => ['memberships', true, true],
         'org_id' => ['organizations', true, false],
@@ -47,6 +53,9 @@ return [
     'cash_close' => [
         'closed_by' => ['memberships', true, false],
         'location_id' => ['locations', true, false],
+    ],
+    'clinic_message_settings' => [
+        'org_id' => ['organizations', true, false],
     ],
     'clinic_review_settings' => [
         'org_id' => ['organizations', true, false],
