@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, lazy, Suspense } from "react";
 import { useGuardedActingMembership } from "../../auth/useActingMembership";
 import { isSupportMode } from "../../auth/supportMode";
 import Ltr from "../../components/Ltr";
@@ -51,9 +51,11 @@ import PrescriptionPrintSheet from "../prescription/PrescriptionPrintSheet";
 import { computeRxPrintState } from "../prescription/printModel";
 import { visitWorkspaceStrings as T } from "./strings";
 import CompletedVisitFields from "./VisitCorrection";
-import VisitSpecialtyForm from "./VisitSpecialtyForm";
+// A chunk of its own (phases 2 and 4): loaded when it is first shown.
+const VisitSpecialtyForm = lazy(() => import("./VisitSpecialtyForm"));
 import PrevisitSummaryCard from "./PrevisitSummaryCard";
-import VisitReviewPanel from "./VisitReviewPanel";
+// A chunk of its own (phases 2 and 4): loaded when it is first shown.
+const VisitReviewPanel = lazy(() => import("./VisitReviewPanel"));
 import FollowUpChips from "./FollowUpChips";
 import VisitVitalsFields from "./VisitVitalsFields";
 import {
@@ -417,13 +419,13 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
         )}
 
         {canReadClinical && (
-          <VisitSpecialtyForm
+          <Suspense fallback={null}><VisitSpecialtyForm
             key={`specialty-${visit.id}`}
             visit={visit}
             canWrite={actingPractitionerId !== null && actingPractitionerId === visit.practitioner_id && !isSupportMode()}
             canCorrect={canWriteClinical && !isSupportMode() && canCorrectVisit(actingMembership, visit)}
             pendingSaves={pendingSaves}
-          />
+          /></Suspense>
         )}
 
         {access.isShown && (
@@ -443,7 +445,7 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
       </div>
       {canReadClinical && (
         <div className="px-5 pb-5 empty:hidden @[820px]:ps-0 @[820px]:pt-5">
-          <VisitReviewPanel
+          <Suspense fallback={null}><VisitReviewPanel
             visit={visit}
             practitionerMemberId={actingMembership && !isSupportMode() && actingPractitionerId !== null && actingPractitionerId === visit.practitioner_id
               ? actingMembership.id : null}
@@ -452,7 +454,7 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
             complaint={data.values.complaint ?? ""}
             diagnosis={data.values.diagnosis ?? ""}
             pendingSaves={pendingSaves}
-          />
+          /></Suspense>
         </div>
       )}
       </div>

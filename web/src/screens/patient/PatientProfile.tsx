@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
-import AttachmentsPanel from "./AttachmentsPanel";
+import { useState, type ReactNode, lazy, Suspense } from "react";
+// A chunk of its own (phases 2 and 4): loaded when it is first shown.
+const AttachmentsPanel = lazy(() => import("./AttachmentsPanel"));
 import { useAttachmentFile } from "./attachmentFiles";
 import type { FormSchemaV2 } from "../../domain/formSchema";
 import { specialtyTimelineLine } from "../visit/specialtyFormModel";
@@ -231,12 +232,12 @@ export default function PatientProfile({ patientId, initialTab = "all" }: Patien
       </div>
 
       {tab === "attachments" && (
-        <AttachmentsPanel
+        <Suspense fallback={null}><AttachmentsPanel
           patientId={patientId}
           patientName={data.patient.full_name}
           locationId={attachmentContext?.locationId ?? null}
           readsContent={clinical}
-        />
+        /></Suspense>
       )}
 
       {/* `.pt-timeline` */}
