@@ -236,10 +236,12 @@ PHP-FPM وnginx وTLS والمؤقتات. بعد ذلك افتح جلسة `clint
   كل نشر بيعيد تشغيلهم. للتأكد: `systemctl status clintra-worker@reviews clintra-worker@messages`، والسجل:
   `journalctl -u clintra-worker@messages`. `selftest.sh` بيتأكد إنهم شغالين وإن العامل داخل بحساب `clintra_worker`.
 - مراجعة الكشف مقفولة لكل العيادات لحد ما: `REVIEW_ENABLED=true` و`REVIEW_MODEL` في ملفات `api-http.env` و`api-cli.env`
-  و`api-worker.env`، ومفتاح المزوّد `REVIEW_PROVIDER_KEY` في `api-worker.env` بس. بعدها كل عيادة بتتفتح من صفحتها في
+  و`api-worker.env`، ومفتاح المزوّد `REVIEW_PROVIDER_KEY` في `api-worker.env` بس، وبعدين `sudo bash deploy/recache.sh`. بعدها كل عيادة بتتفتح من صفحتها في
   اللوحة (كود التحقق، وتعليم إن دكتور راجع نتيجة الاختبار والعيادة وافقت كتابةً).
 - الرسايل الأوتوماتيك مقفولة لحد ما يتعمل تطبيق واتساب عند Meta ويتوافق على قالبين (تأكيد وتذكير) جسمهم بياخد ستة
   قيم بالترتيب: العيادة، اليوم، الساعة، الدكتور، تليفون العيادة، لينك التأكيد. القيم في `deploy/README.md`. بعدها كل
   عيادة بتتفتح من اللوحة.
 - لقفل أي واحدة فورًا لكل العيادات: `REVIEW_ENABLED=false` أو `MESSAGES_ENABLED=false` في الملفات التلاتة، وبعدين
-  `systemctl restart php8.3-fpm clintra-worker@reviews clintra-worker@messages`.
+  `sudo bash deploy/recache.sh` من نسخة الإصدار الشغال. الإعدادات متخزنة جوه كل إصدار وقت النشر، فتعديل الملفات لوحده
+  أو إعادة تشغيل الخدمات مش بيغيّر حاجة، ونشر نفس الإصدار تاني بيقول "Already active" ومش بيعمل حاجة. السكربت بيعيد
+  تخزين الإعدادات التلاتة، وبيعمل reload لـ PHP-FPM، وبيعيد تشغيل العاملين. ونفس الكلام لأي تعديل تاني في الملفات دي.

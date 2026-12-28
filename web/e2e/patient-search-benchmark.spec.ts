@@ -9,10 +9,11 @@ import { gotoSeededDay, openBookingSheet, OWNER_NAME, OWNER_PIN, PATIENTS, reloa
  * BENCH_CHROMIUM=<chrome.exe> to drive another Chromium build) runs it on the
  * desktop project. It times the booking sheet's patient search (typing to the
  * first visible result, the 120 ms debounce included) 15 times among 5,000
- * patients, without and with 200 attachments and 20,000 completed visits, each sample cold (see measure); with the
- * attachments it also times opening the day (reload, sign in, the day's rows shown). It splits the in-page
- * cost into the IndexedDB reads and the name normalisation. Results go to
- * the console and to BENCH_OUT (JSON) when set.
+ * patients, without and with 200 attachments and then 20,000 completed visits (the attachments stay), each sample
+ * cold (see measure); without and with the attachments it also times opening the day inside the page (see
+ * measureDayOpen). It splits the in-page cost into the IndexedDB reads and the name normalisation. Results go to
+ * the console and to BENCH_OUT (JSON) when set. BENCH_BASELINE=1 runs only the parts a checkout of main has (no
+ * attachments table): docs/hardening.md's baseline is this file copied into such a checkout and run that way.
  */
 test.skip(!process.env.SEARCH_BENCHMARK, "manual benchmark (SEARCH_BENCHMARK=1)");
 if (process.env.BENCH_CHROMIUM) test.use({ launchOptions: { executablePath: process.env.BENCH_CHROMIUM } });
@@ -102,6 +103,41 @@ async function breakdown(page: Page): Promise<Record<string, number>> {
 }
 
 /**
+ * Opening the day, timed inside the page so neither the test driver nor its polling counts: from the reload's
+ * navigation start to the first render of the day row holding Mona (the day renders under the lock screen,
+ * App.tsx), read from performance.now() by an observer the init script installs on every navigation.
+ */
+async function installDayOpenProbe(page: Page): Promise<void> {
+  await page.addInitScript((name: string) => {
+    const probe = window as unknown as { __benchDayRowAt?: number };
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element && node.textContent?.includes(name)) {
+            probe.__benchDayRowAt = performance.now();
+            observer.disconnect();
+            return;
+          }
+        }
+      }
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  }, PATIENTS.mona);
+}
+
+async function measureDayOpen(page: Page): Promise<number[]> {
+  const samples: number[] = [];
+  for (let i = 0; i < SAMPLES; i++) {
+    await reloadAs(page, { name: OWNER_NAME, pin: OWNER_PIN });
+    await expect(rowFor(page, PATIENTS.mona)).toBeVisible();
+    const at = await page.evaluate(() => (window as unknown as { __benchDayRowAt?: number }).__benchDayRowAt);
+    if (at === undefined) throw new Error("the day row was never rendered");
+    samples.push(Math.round(at));
+  }
+  return samples;
+}
+
+/**
  * Each sample is a cold search: a reload (signing in again past the lock) empties Dexie's query cache, as
  * any write or sync pull does in use, so the search reads the tables from IndexedDB again.
  */
@@ -138,8 +174,13 @@ test("patient search benchmark, 5,000 patients", async ({ page, browser }) => {
   const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
   const result: Record<string, unknown> = { chromium: browser.version() };
 
+  await installDayOpenProbe(page);
   const few = await measure(page);
-  result.fewVisits = { medianMs: median(few), samples: few, ...(await breakdown(page)) };
+  const dayOpenFew = await measureDayOpen(page);
+  result.fewVisits = { medianMs: median(few), samples: few, dayOpenMedianMs: median(dayOpenFew), dayOpenSamples: dayOpenFew,
+    ...(await breakdown(page)) };
+
+  if (!process.env.BENCH_BASELINE) {
 
   // Phases 2 and 4 (docs/hardening.md): 200 attachments' metadata must not slow the search or opening the day.
   const [location] = await readStore<{ id: string }>(page, "locations");
@@ -150,15 +191,10 @@ test("patient search benchmark, 5,000 patients", async ({ page, browser }) => {
     has_thumb: false, created_by: owner.id, created_at: now, removed_at: null, removed_by: null, rev: 1,
   })));
   const withAttachments = await measure(page);
-  const dayOpen: number[] = [];
-  for (let i = 0; i < SAMPLES; i++) {
-    const start = Date.now();
-    await reloadAs(page, { name: OWNER_NAME, pin: OWNER_PIN });
-    await expect(rowFor(page, PATIENTS.mona)).toBeVisible();
-    dayOpen.push(Date.now() - start);
-  }
+  const dayOpen = await measureDayOpen(page);
   result.withAttachments = { searchMedianMs: median(withAttachments), searchSamples: withAttachments,
     dayOpenMedianMs: median(dayOpen), dayOpenSamples: dayOpen };
+  }
 
   const [template] = await readStore<Visit>(page, "visits");
   const visits = Array.from({ length: 20_000 }, (_, index) => ({

@@ -236,13 +236,19 @@ The visit review (AI.md) stays off everywhere until both are set: in
 `REVIEW_PROVIDER_KEY=<key>`. `REVIEW_ENABLED=false` in any of them is the kill
 switch: the API asks nothing and the worker sends nothing it still holds.
 
+Each release caches its config when it is deployed, so an edit to these env files does nothing on its own: restarting
+the services keeps the old cache, and deploying the same commit again exits as "Already active". After any edit (a
+switch turned on or off, a rotated key), run `sudo bash deploy/recache.sh` from the active release's checkout: it
+rebuilds the API's CLI, worker and HTTP config caches, reloads PHP-FPM and restarts both workers.
+
 Automatic messages (P9) stay off until set: a Meta app with WhatsApp Cloud API, a phone number, and two approved
 templates (confirmation and reminder) whose body takes six parameters in this order — clinic, day, time, doctor,
 clinic phone, confirmation link. In `api-cli.env`, `api-http.env` and `api-worker.env`: `MESSAGES_ENABLED=true`,
 `WHATSAPP_GRAPH_VERSION`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_CONFIRMATION`, `WHATSAPP_TEMPLATE_REMINDER`
 (`MESSAGES_LINK_BASE` is the app's address already). In `api-worker.env` alone `WHATSAPP_TOKEN`; in `api-http.env`
 alone `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN` (the webhook, `https://$API_HOST/api/webhooks/whatsapp`).
-The worker runs as `clintra-worker@messages`. Then each clinic is turned on from the panel.  Hosts
+The worker runs as `clintra-worker@messages`. Then `recache.sh` (above), and each clinic is turned on from the panel.
+`MESSAGES_ENABLED=false` and `recache.sh` is the kill switch.  Hosts
 bootstrapped before this kit have no `api-worker.env` and no `REVIEW_*`
 lines: create the file as bootstrap.sh does (mode 640, `root:clintra`) and
 add the lines by hand, then deploy.

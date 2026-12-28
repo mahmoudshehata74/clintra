@@ -15,9 +15,10 @@ import { closeSheet, gotoRealDay, karimInRoom, openDoctorDay, openProfileFromSea
 // app, as the design numbers them (local/build/clintra-screens-v2.html #s20–#s30), desktop and phone, light and dark,
 // into local/build/shots/ as s20-desktop-light.png and so on. Screen 31 is the API's own page and 32 the panel's
 // (their own captures). Opt-in like every capture: `playwright test --grep @screenshot e2e/final-shots.spec.ts`.
+// FINAL_SHOTS_DIR moves them elsewhere; the default is the build notes' folder beside this repository's worktree.
 
 const OWNER = { name: OWNER_NAME, pin: OWNER_PIN };
-const SHOTS = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../../build/shots");
+const SHOTS = process.env.FINAL_SHOTS_DIR ?? resolve(fileURLToPath(new URL(".", import.meta.url)), "../../../build/shots");
 
 async function shoot(page: Page, screen: number, project: string): Promise<void> {
   mkdirSync(SHOTS, { recursive: true });

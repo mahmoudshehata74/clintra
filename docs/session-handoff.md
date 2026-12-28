@@ -696,5 +696,6 @@ Standing rules that came with them:
   the link page shows no patient; automatic messages store no body and no phone.
 - The worker (`clintra:work reviews|messages`) logs in as `clintra_worker`, which may only execute the job functions,
   and calls out with no transaction open. The review assistant and automatic messages are off everywhere until the
-  panel turns a clinic on; `REVIEW_ENABLED` and `MESSAGES_ENABLED` are the kill switches.
+  panel turns a clinic on; `REVIEW_ENABLED` and `MESSAGES_ENABLED` are the kill switches, applied with `deploy/recache.sh` (each release
+  caches its config, so editing the env files alone changes nothing).
 - The front desk sees attachments' titles, kinds and dates, never their contents, and no review.
