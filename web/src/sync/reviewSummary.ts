@@ -83,6 +83,13 @@ const REASON_LABELS: Record<string, string> = {
   follow_up_immutable: "المتابعة مينفعش تتمسح",
   attachment_immutable: "المرفق مينفعش يتمسح، بيتشال بس",
   attachment_invalid: "المرفق ده مش صالح: الاسم لحد 120 حرف، والنوع صورة أو PDF لحد 8 ميجا",
+  // An attachment's bytes the server refused (sync/attachmentUploader.ts): the file stays on this device.
+  quota_exceeded: "مساحة المرفقات بتاعة العيادة خلصت، والملف لسه على الجهاز ده",
+  attachment_size: "حجم الملف مش زي ما اتسجّل، والملف لسه على الجهاز ده",
+  attachment_hash: "الملف اتغيّر قبل ما يترفع، والملف لسه على الجهاز ده",
+  attachment_type: "نوع الملف مش مسموح، والملف لسه على الجهاز ده",
+  attachment_exists: "اترفع ملف تاني بنفس المرفق، والملف ده لسه على الجهاز ده",
+  attachment_removed: "المرفق اتشال قبل ما الملف يترفع، والملف لسه على الجهاز ده",
   prescription_template_invalid: "الروشتة المحفوظة دي مش صالحة: لازم يكون ليها اسم، ومن دوا لـ20 دوا",
   prescription_template_immutable: "الروشتة المحفوظة مينفعش تتمسح، بتتشال بس",
   conflict_template_name_taken: "فيه روشتة محفوظة تانية بنفس الاسم",

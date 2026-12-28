@@ -3,6 +3,14 @@ import { AuditAction, type AttachmentBlob } from "../db/types";
 import { id } from "../domain/id";
 import { resolveAttachmentTransport, type AttachmentTransport } from "./attachmentTransport";
 
+/** A sync review line for an upload the server refused carries this before its blob id (not an op id). */
+export const UPLOAD_REVIEW_PREFIX = "upload:";
+
+/** Whether a sync review line is an upload refusal: its file is still on this device, to open. */
+export function isUploadReview(review: { op_id: string }): boolean {
+  return review.op_id.startsWith(UPLOAD_REVIEW_PREFIX);
+}
+
 /** Uploaded copies kept on this device: a cache, dropped oldest-used first past this. Waiting ones never count or go. */
 export const UPLOADED_CACHE_BYTES = 200 * 1024 * 1024;
 
@@ -67,7 +75,7 @@ export async function uploadWaitingAttachments(db: ClintraDatabase, transport: A
       await db.sync_review.add({
         id: id(),
         // Not an op: the upload of a row the server already holds.
-        op_id: `upload:${blob.id}`,
+        op_id: `${UPLOAD_REVIEW_PREFIX}${blob.id}`,
         entity: "attachments",
         entity_id: blob.attachment_id,
         reason: result.reason,
