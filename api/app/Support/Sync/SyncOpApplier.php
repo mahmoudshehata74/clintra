@@ -1547,7 +1547,7 @@ class SyncOpApplier
      * and never changed or deleted (`visit_link_immutable`); its token hash is
      * lower-case sha256 hex, it ends no later than the end of its visit's day
      * in Cairo (and after it was made), and its visit is one still to come
-     * (`visit_link_invalid`); who made it is the acting member.
+     * (`visit_link_invalid`); who made it is held as an actor column.
      *
      * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
      */
@@ -1571,7 +1571,9 @@ class SyncOpApplier
             return $this->rejected($op, 'visit_link_invalid');
         }
 
-        return $this->followUpActorRefusal($op, $row['created_by'] ?? null, $orgId, $membershipId);
+        // Who made it is an actor column (SyncableTables::ACTOR_COLUMNS): filled with the acting member when left out,
+        // refused when it names someone outside the clinic, as every actor claim is.
+        return null;
     }
 
     /**

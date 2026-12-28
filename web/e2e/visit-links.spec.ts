@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { messagesStrings as MSG } from "../src/screens/messages/strings";
 import { morningStrings as M } from "../src/screens/doctor/strings";
 import { shotDirectory } from "./browserArtifacts";
-import { gotoRealDay, openMessagesPage, OWNER_NAME, OWNER_PIN, putRows, readStore, reloadAs, rowFor, S, SLOTS_DR, syncSettled } from "./support";
+import { cairoInstant, todayInCairo } from "../src/domain/time";
+import { bookFirstOpenSlot, gotoRealDay, openDoctorDay, openMessagesPage, OWNER_NAME, OWNER_PIN, PATIENTS, putRows, readStore, reloadAs, rowFor, S, selectPractitioner, sidebar, SIDEBAR, SLOTS_DR, syncSettled } from "./support";
 
 // The confirmation link's answers and the automatic messages on the device
 // (SPEC, P9): rows the server writes and devices only pull, put straight
@@ -14,30 +15,36 @@ const OWNER = { name: OWNER_NAME, pin: OWNER_PIN };
 
 type StoredVisit = { id: string; org_id: string; location_id: string; patient_id: string; status: string; visit_date: string };
 
-/** A booked visit of the day with its patient's name. */
+/** كريم booked into the slots doctor's first open slot today (as karimInRoom does, before arrival): his visit. */
 async function bookedVisit(page: Page): Promise<{ visit: StoredVisit; name: string }> {
-  const visits = await readStore<StoredVisit & { practitioner_id: string }>(page, "visits");
+  const day = todayInCairo();
+  await page.clock.install({ time: new Date(cairoInstant(day, "08:30")) });
+  await gotoRealDay(page, OWNER);
+  await selectPractitioner(page, SLOTS_DR);
+  await bookFirstOpenSlot(page, PATIENTS.karim, "كشف عام");
+  await syncSettled(page);
+  const visits = await readStore<StoredVisit>(page, "visits");
   const patients = await readStore<{ id: string; full_name: string }>(page, "patients");
-  const doctor = (await readStore<{ id: string; full_name: string }>(page, "practitioners")).find((row) => row.full_name === SLOTS_DR)!;
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date());
-  // The slots doctor's, whose day the page shows (reloadAs opens it).
-  const visit = visits.find((row) => row.status === "booked" && row.visit_date === today && row.practitioner_id === doctor.id)!;
-  return { visit, name: patients.find((patient) => patient.id === visit.patient_id)!.full_name };
+  const karim = patients.find((patient) => patient.full_name === PATIENTS.karim)!;
+  const visit = visits.find((row) => row.patient_id === karim.id && row.visit_date === day && row.status === "booked")!;
+  return { visit, name: PATIENTS.karim };
 }
 
 test("a patient who asked from the link to move shows on the day row and in the morning summary; the button opens the move sheet", async ({ page }, info) => {
-  await gotoRealDay(page, OWNER);
-  await syncSettled(page);
   const { visit, name } = await bookedVisit(page);
   const now = new Date().toISOString();
   await putRows(page, [{ store: "visit_responses", value: { id: crypto.randomUUID(), org_id: visit.org_id, visit_id: visit.id, link_id: null,
     response: "postpone", created_at: now, rev: 1 } }]);
   await reloadAs(page, OWNER);
 
+  // The morning summary is the doctor's screen's first card.
+  await openDoctorDay(page);
+  await expect(page.getByRole("listitem").filter({ hasText: M.postponeRequests })).toContainText("1");
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navDay, exact: true }).click();
+  await selectPractitioner(page, SLOTS_DR);
   const row = rowFor(page, name);
   const button = row.getByRole("button", { name: S.responsePostponeBadge, exact: true });
   await expect(button).toBeVisible();
-  await expect(page.getByText(M.postponeRequests, { exact: true })).toBeVisible();
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await row.screenshot({ path: `${shotDirectory("e2e/screenshots")}/p9-day-row-postpone-${info.project.name}-${colorScheme}.png` });
@@ -48,8 +55,6 @@ test("a patient who asked from the link to move shows on the day row and in the 
 });
 
 test("an answer of هاجي is a quiet tag on the row", async ({ page }) => {
-  await gotoRealDay(page, OWNER);
-  await syncSettled(page);
   const { visit, name } = await bookedVisit(page);
   await putRows(page, [{ store: "visit_responses", value: { id: crypto.randomUUID(), org_id: visit.org_id, visit_id: visit.id, link_id: null,
     response: "coming", created_at: new Date().toISOString(), rev: 1 } }]);
@@ -59,8 +64,6 @@ test("an answer of هاجي is a quiet tag on the row", async ({ page }) => {
 });
 
 test("the messages page lists automatic messages as تلقائي with how far each got", async ({ page }, info) => {
-  await gotoRealDay(page, OWNER);
-  await syncSettled(page);
   const { visit, name } = await bookedVisit(page);
   const now = new Date().toISOString();
   await putRows(page, [{ store: "auto_messages", value: { id: crypto.randomUUID(), org_id: visit.org_id, location_id: visit.location_id,

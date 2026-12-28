@@ -41,9 +41,9 @@ describe("the template definitions", () => {
     const bodies = Object.fromEntries(MESSAGE_TEMPLATES.map((t) => [t.key, t.defaultBody]));
     expect(bodies).toEqual({
       booking_confirmation:
-        "مرحباً {{patient_name}}،\nاتأكد حجزك في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nلو محتاج تعدّل أو تلغي، اتصل: {{clinic_phone}}\nشكراً لثقتك.",
+        "مرحباً {{patient_name}}،\nاتأكد حجزك في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nأكّد حضورك أو أجّل من هنا: {{confirm_link}}\nلو محتاج تعدّل أو تلغي، اتصل: {{clinic_phone}}\nشكراً لثقتك.",
       appointment_reminder:
-        "مرحباً {{patient_name}}،\nبنفكّرك بموعدك بكرة في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nلو مش هتقدر تيجي، كلّمنا: {{clinic_phone}}",
+        "مرحباً {{patient_name}}،\nبنفكّرك بموعدك بكرة في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nأكّد حضورك أو أجّل من هنا: {{confirm_link}}\nلو مش هتقدر تيجي، كلّمنا: {{clinic_phone}}",
       post_visit_followup:
         "مرحباً {{patient_name}}،\nشكراً لزيارتك {{clinic_name}}. إزاي حالتك دلوقتي؟\nلو محتاج أي حاجة، كلّمنا: {{clinic_phone}}",
       care_plan_session_reminder:
