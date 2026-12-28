@@ -1,11 +1,14 @@
 import {
   CarePlanItemStatus,
   CarePlanStatus,
+  FollowUpStatus,
   InvoiceStatus,
   MessageChannel,
   PaymentMethod,
+  type Attachment,
   type CarePlan,
   type CarePlanItem,
+  type FollowUp,
   type Invoice,
   type Message,
   type Patient,
@@ -25,7 +28,7 @@ import { formatEgyptianPhoneForDisplay } from "../../domain/phone";
 import { todayInCairo, type ClinicDay, type Instant } from "../../domain/time";
 import { VisitStatus } from "../../domain/visitStatus";
 import { formatShortClock } from "../carePlan/carePlanModel";
-import { formatSlashDate } from "../../domain/slashDate";
+import { formatSlashDate, formatSlashDayMonth } from "../../domain/slashDate";
 import { visitStatusLabel } from "../day/statusStyle";
 import { formatInvoiceNumber } from "../day/invoiceNumber";
 import { dayScreenStrings } from "../day/strings";
@@ -34,6 +37,15 @@ import { formatMoneyAmount } from "../money";
 import { countPhrase, RX_COUNT_FORMS, sortRxItems } from "../visit/workspace";
 import { messageSnippet } from "../messages/messagesModel";
 import { attachmentStrings as A, patientProfileStrings as T } from "./strings";
+
+/** An attachment's kind as screen 29 names it. */
+export const ATTACHMENT_KIND_LABELS: Readonly<Record<string, string>> = {
+  photo: A.kindPhoto,
+  xray: A.kindXray,
+  lab: A.kindLab,
+  report: A.kindReport,
+  other: A.kindOther,
+};
 
 // Pure derivations behind the patient profile (reference screen 18): the
 // hero's numbers, the timeline's events and their text, the tab counts, the
@@ -65,6 +77,12 @@ export interface PatientProfileSource {
   staffNames: ReadonlyMap<string, string>;
   /** How many corrections each visit's form has had (visit_form_revisions); absent or missing means none. */
   revisionCountByVisitId?: ReadonlyMap<string, number>;
+  /** The patient's attachments (P7); removed ones are left out here. */
+  attachments?: readonly Attachment[];
+  /** The patient's follow-ups (P1). */
+  followUps?: readonly FollowUp[];
+  /** A visit's specialty form as one line ("أسنان: حشو 36", screens/visit/specialtyFormModel.ts), by visit. */
+  specialtyLineByVisitId?: ReadonlyMap<string, string>;
 }
 
 // ── `.pt-hero` ───────────────────────────────────────────────────────────
@@ -155,7 +173,7 @@ export function buildProfileHero(source: PatientProfileSource, now: Date): Profi
 
 // ── `.pt-timeline` events ────────────────────────────────────────────────
 
-export type ProfileEventKind = "visit" | "rx" | "msg" | "pay" | "note";
+export type ProfileEventKind = "visit" | "rx" | "msg" | "pay" | "note" | "att" | "fu";
 
 /** One piece of an event's `.d` line: plain, bold (`b`), or the diagnosis (`.dx`). */
 export interface DetailPart {
@@ -169,7 +187,9 @@ export interface DetailPart {
 export type ProfileEventTarget =
   | { kind: "visit"; visitId: string }
   | { kind: "rx"; prescriptionId: string }
-  | { kind: "invoice"; invoiceId: string };
+  | { kind: "invoice"; invoiceId: string }
+  /** The مرفقات tab. */
+  | { kind: "attachments" };
 
 export interface ProfileEvent {
   /** Unique across kinds: "{kind}:{row id}". */
@@ -194,6 +214,8 @@ export interface ProfileEvent {
    * clinical text, and only when true.
    */
   corrected?: true;
+  /** An attachment's thumbnail to show, for who reads clinical content only. */
+  thumbAttachmentId?: string;
 }
 
 /** The visits the timeline shows: history only, never what is still to come. */
@@ -313,6 +335,9 @@ function visitEvents(
     if (drugCount > 0) {
       details.push([{ text: `${T.prescribedPrefix} ${countPhrase(drugCount, RX_COUNT_FORMS)}`, tone: "plain" }]);
     }
+    // The visit's specialty form, one line ("أسنان: حشو 36"); clinical, so only for who reads it.
+    const specialtyLine = clinical ? source.specialtyLineByVisitId?.get(visit.id) : undefined;
+    if (specialtyLine) details.push([{ text: specialtyLine, tone: "plain" }]);
 
     const at = visitInstant(visit);
     // A cancelled or no-show visit reads with the status word every screen
@@ -459,7 +484,58 @@ function paymentEvents(source: PatientProfileSource): ProfileEvent[] {
 }
 
 // Within one time, the visit leads, its note follows it, then the rest.
-const KIND_ORDER: Record<ProfileEventKind, number> = { visit: 0, note: 1, rx: 2, msg: 3, pay: 4 };
+const KIND_ORDER: Record<ProfileEventKind, number> = { visit: 0, note: 1, rx: 2, att: 3, fu: 4, msg: 5, pay: 6 };
+
+/**
+ * The patient's attachments (P7), by the day they record: title, kind and
+ * date, which the front desk sees too; the thumbnail only for who reads
+ * clinical content. Tapping one opens the مرفقات tab.
+ */
+function attachmentEvents(source: PatientProfileSource, clinical: boolean): ProfileEvent[] {
+  return (source.attachments ?? [])
+    .filter((attachment) => !attachment.removed_at)
+    .map((attachment) => ({
+      key: `att:${attachment.id}`,
+      kind: "att" as const,
+      day: attachment.taken_on,
+      at: attachment.created_at,
+      time: null,
+      title: `${T.attachmentTitlePrefix} ${attachment.title ?? ""}`.trim(),
+      details: [[{ text: ATTACHMENT_KIND_LABELS[attachment.kind], tone: "plain" as const }]],
+      muted: false,
+      target: { kind: "attachments" as const },
+      ...(clinical && attachment.has_thumb ? { thumbAttachmentId: attachment.id } : {}),
+    }));
+}
+
+const FOLLOW_UP_CLOSED: Record<string, string> = {
+  not_needed: T.followUpClosedNotNeeded,
+  refused: T.followUpClosedRefused,
+  unreachable: T.followUpClosedUnreachable,
+};
+
+/** The patient's follow-ups (P1): an open one on its due day, a closed one on the day it was closed, with why. No clinical text. */
+function followUpEvents(source: PatientProfileSource, today: ClinicDay): ProfileEvent[] {
+  return (source.followUps ?? []).map((followUp) => {
+    const closed = followUp.status === FollowUpStatus.Closed && followUp.closed_at !== null;
+    return {
+      key: `fu:${followUp.id}`,
+      kind: "fu" as const,
+      day: closed ? todayInCairo(new Date(followUp.closed_at!)) : followUp.due_date,
+      at: closed ? followUp.closed_at : null,
+      time: null,
+      title: closed ? T.followUpClosedTitle : T.followUpTitle,
+      details: [[{
+        text: closed
+          ? (FOLLOW_UP_CLOSED[followUp.closed_reason ?? ""] ?? "")
+          : `${followUp.due_date < today ? T.followUpWasDue : T.followUpDue} ${formatSlashDayMonth(followUp.due_date)}`,
+        tone: "plain" as const,
+      }]],
+      muted: closed,
+      target: null,
+    };
+  });
+}
 
 /**
  * Every event of the patient's history, newest first: by day, then by time
@@ -478,6 +554,8 @@ export function buildProfileEvents(source: PatientProfileSource, clinical = true
     ...prescriptionEvents(source, itemsByPrescriptionId, clinical),
     ...messageEvents(source),
     ...paymentEvents(source),
+    ...attachmentEvents(source, clinical),
+    ...followUpEvents(source, todayInCairo()),
   ].sort(
     (a, b) =>
       b.day.localeCompare(a.day) ||

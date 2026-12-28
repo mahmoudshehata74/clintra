@@ -93,6 +93,17 @@ export const patientProfileStrings = {
 
   // note
   noteIcon: "✎",
+  // P8: attachments, follow-ups and specialty forms in the timeline.
+  attachmentIcon: "م",
+  followUpIcon: "ت",
+  attachmentTitlePrefix: "مرفق:",
+  followUpTitle: "متابعة",
+  followUpDue: "ميعادها",
+  followUpWasDue: "كانت المفروض",
+  followUpClosedTitle: "متابعة اتقفلت",
+  followUpClosedNotNeeded: "مش محتاجة متابعة",
+  followUpClosedRefused: "المريض رفض",
+  followUpClosedUnreachable: "مش عارفين نوصله",
   noteTitle: "ملاحظة الطبيب",
 
   // Entry points elsewhere.

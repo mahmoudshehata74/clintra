@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   CarePlanItemStatus,
   CarePlanStatus,
+  FollowUpStatus,
   InvoiceStatus,
   MessageChannel,
   PaymentMethod,
+  type Attachment,
+  type FollowUp,
   type CarePlan,
   type CarePlanItem,
   type Invoice,
@@ -528,5 +531,50 @@ describe("lastVisitLine", () => {
   it("reads the last visit's date, or that there is none", () => {
     expect(lastVisitLine("2026-09-09")).toEqual({ label: "آخر زيارة", date: "9 / 9 / 2026" });
     expect(lastVisitLine(null)).toEqual({ label: "مفيش زيارات", date: null });
+  });
+});
+
+describe("buildProfileEvents: attachments, follow-ups and specialty forms (P8)", () => {
+  const attachment = (id: string, overrides: Partial<Attachment> = {}): Attachment => ({
+    id, org_id: "org", location_id: "loc", patient_id: karim.id, visit_id: null, kind: "xray", title: "أشعة صدر", taken_on: "2026-10-02",
+    mime: "image/jpeg", size_bytes: 10, sha256: "a".repeat(64), width: 10, height: 10, has_thumb: true, created_by: "m", created_at: at("2026-10-02", "09:00"),
+    removed_at: null, removed_by: null, rev: 1, ...overrides,
+  });
+  const followUp = (id: string, overrides: Partial<FollowUp> = {}): FollowUp => ({
+    id, org_id: "org", location_id: "loc", patient_id: karim.id, practitioner_id: DOCTOR, visit_id: "v-session", due_date: "2026-09-23",
+    status: FollowUpStatus.Open, closed_reason: null, closed_by: null, closed_at: null, created_by: "m", created_at: at("2026-09-09", "09:30"), rev: 1,
+    ...overrides,
+  });
+  const withSources = source({
+    attachments: [attachment("a1"), attachment("a2", { removed_at: at("2026-10-03", "09:00"), removed_by: "m" })],
+    followUps: [
+      followUp("f1"),
+      followUp("f2", { visit_id: "v-today", status: FollowUpStatus.Closed, closed_reason: "refused", closed_by: "m", closed_at: at("2026-10-05", "12:00") }),
+    ],
+    specialtyLineByVisitId: new Map([["v-session", "علاج طبيعي: تمارين تقوية"]]),
+  });
+
+  it("adds each attachment by its date with its kind and thumbnail, and leaves removed ones out", () => {
+    const rows = buildProfileEvents(withSources).filter((event) => event.kind === "att");
+    expect(rows.map((event) => [event.title, event.day, event.thumbAttachmentId, event.target])).toEqual([
+      ["مرفق: أشعة صدر", "2026-10-02", "a1", { kind: "attachments" }],
+    ]);
+  });
+
+  it("adds an open follow-up on its due day and a closed one on the day it closed, with why", () => {
+    const rows = buildProfileEvents(withSources).filter((event) => event.kind === "fu");
+    expect(rows.map((event) => [event.title, event.day, event.details[0][0].text])).toEqual([
+      ["متابعة اتقفلت", "2026-10-05", "المريض رفض"],
+      ["متابعة", "2026-09-23", "كانت المفروض 23 / 9"],
+    ]);
+  });
+
+  it("reads a visit's specialty form as one line, for who reads clinical content only", () => {
+    const visitRow = (clinical: boolean) => buildProfileEvents(withSources, clinical).find((event) => event.key === "visit:v-session")!;
+    expect(visitRow(true).details.flat().map((part) => part.text)).toContain("علاج طبيعي: تمارين تقوية");
+    expect(visitRow(false).details.flat().map((part) => part.text)).not.toContain("علاج طبيعي: تمارين تقوية");
+    // The front desk sees an attachment's title, kind and date, never its thumbnail.
+    const desk = buildProfileEvents(withSources, false).find((event) => event.kind === "att")!;
+    expect([desk.title, desk.thumbAttachmentId]).toEqual(["مرفق: أشعة صدر", undefined]);
   });
 });
