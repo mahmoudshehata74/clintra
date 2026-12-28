@@ -91,7 +91,7 @@ test('no public or platform function exposes PUBLIC EXECUTE and crypto is schema
 });
 
 test('every auth function has the exact owner security settings and EXECUTE callers of 6.5', function () {
-    $actions = ['clintra_admin_device', 'clintra_admin_mint', 'clintra_admin_org', 'clintra_admin_provision', 'clintra_admin_stats', 'clintra_admin_support'];
+    $actions = ['clintra_admin_device', 'clintra_admin_features', 'clintra_admin_mint', 'clintra_admin_org', 'clintra_admin_provision', 'clintra_admin_stats', 'clintra_admin_support'];
     $expected = [
         'admin_whoami' => ['clintra_admin_app'], 'admin_log_page' => ['clintra_admin_app'],
         'totp_at' => [], 'admin_login' => ['clintra_admin_app'], 'admin_logout' => ['clintra_admin_app'],

@@ -31,7 +31,8 @@ export default function PrevisitSummaryCard({ visit, onOpenAttachments, compact 
       <ul className="mt-1.5 text-[12.5px] text-text">
         {summary.lines.map((line, index) => (
           <li key={`${line.kind}-${index}`} className="flex flex-wrap items-baseline gap-x-2 border-b border-dashed border-green-line py-[5px] last:border-b-0">
-            <b className="font-bold">{line.label}</b>
+            {/* A real space between label and value, so the line reads (and is read aloud) as one phrase. */}
+            <b className="font-bold">{line.label}</b>{" "}
             <span className="tabular-nums">{line.value}</span>
             {line.kind === "attachment" && onOpenAttachments && (
               <button
