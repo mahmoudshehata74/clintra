@@ -78,7 +78,8 @@ test('patient_clinical_profiles is forced under RLS by organization, keys bound,
         SELECT a.attname FROM pg_constraint k JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]
         WHERE k.conrelid = 'patient_clinical_profiles'::regclass AND k.contype = 'f' AND cardinality(k.conkey) = 2 ORDER BY 1
     SQL))->pluck('attname')->all();
-    expect($bound)->toBe(['patient_id', 'updated_by']);
+    // P10's consent claimant is bound to the organization too.
+    expect($bound)->toBe(['patient_id', 'review_consent_by', 'updated_by']);
 });
 
 test('the general form holds exam, investigations and pregnancy, as the contract does', function () {
