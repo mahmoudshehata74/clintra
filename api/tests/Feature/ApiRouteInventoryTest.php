@@ -179,6 +179,44 @@ function apiRouteInventory(): array
             'otherOrg' => fn (TestCase $test, array $orgA, array $orgB) => inventoryForeignAttachment($test, $orgA, $orgB, 'GET', 'file')],
         'GET api/attachments/{attachment}/thumb' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
             'otherOrg' => fn (TestCase $test, array $orgA, array $orgB) => inventoryForeignAttachment($test, $orgA, $orgB, 'GET', 'thumb')],
+        // The visit review (P10): another clinic's token reads only its own clinic's settings, and finds none of A's
+        // visits or reviews to ask, read, cancel or mark.
+        'GET api/reviews/settings' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                config(['reviews.enabled' => true]);
+                inventoryForeignReview($orgA);
+                $test->withToken($orgB['token'])->getJson('/api/reviews/settings')->assertOk()->assertJsonPath('mode', 'off')->assertJsonPath('remaining', 500);
+            }],
+        'POST api/visits/{visit}/reviews' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                $review = inventoryForeignReview($orgA);
+                $test->withToken($orgB['token'])->postJson("/api/visits/{$review->visit_id}/reviews", ['id' => (string) Str::uuid(), 'requested_by' => $orgB['membershipId']])
+                    ->assertNotFound();
+                expect(test()->fx()->table('visit_reviews')->where('visit_id', $review->visit_id)->count())->toBe(1);
+            }],
+        'GET api/visits/{visit}/reviews' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                $review = inventoryForeignReview($orgA);
+                $test->withToken($orgB['token'])->getJson("/api/visits/{$review->visit_id}/reviews")->assertNotFound();
+            }],
+        'GET api/reviews/{review}' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                $review = inventoryForeignReview($orgA);
+                $test->withToken($orgB['token'])->getJson("/api/reviews/{$review->id}")->assertNotFound();
+            }],
+        'POST api/reviews/{review}/cancel' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                $review = inventoryForeignReview($orgA, 'queued');
+                $test->withToken($orgB['token'])->postJson("/api/reviews/{$review->id}/cancel", ['by' => $orgB['membershipId']])->assertNotFound();
+                expect(test()->fx()->table('visit_reviews')->where('id', $review->id)->value('status'))->toBe('queued');
+            }],
+        'POST api/reviews/{review}/marks' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                $review = inventoryForeignReview($orgA);
+                $test->withToken($orgB['token'])->postJson("/api/reviews/{$review->id}/marks",
+                    ['id' => (string) Str::uuid(), 'item' => null, 'mark' => 'useful', 'marked_by' => $orgB['membershipId']])->assertNotFound();
+                expect(test()->fx()->table('visit_review_marks')->where('review_id', $review->id)->count())->toBe(0);
+            }],
         'POST api/audit/push' => ['body' => ['rows' => []], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => null],
         'GET api/audit/pull' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => $reads('/api/audit/pull')],
         // Identity (A1). Resetting a password and revoking a credential need a
@@ -270,8 +308,8 @@ test('a valid token of another organization never reads or writes its rows', fun
         $checked++;
     }
 
-    // Nine routes, P6's two form routes and P7's four attachment routes.
-    expect($checked)->toBe(15);
+    // Nine routes, P6's two form routes, P7's four attachment routes and P10's six review routes.
+    expect($checked)->toBe(21);
 });
 
 /** A form A's owner published, through the endpoint. */
@@ -284,6 +322,27 @@ function inventoryClinicForm(array $orgA): string
     ])->assertCreated();
 
     return $template;
+}
+
+/** A's visit in the room with a review of it (done unless named), and A's clinic set to visible. */
+function inventoryForeignReview(array $orgA, string $status = 'done'): object
+{
+    $test = test();
+    $template = $test->makeSpecialtyTemplate(null);
+    $practitioner = $test->makePractitioner($orgA['orgId'], $template, 'inventory doctor');
+    $visit = $test->makeVisit($orgA['orgId'], $orgA['locationId'], $practitioner, $orgA['patientId'], $orgA['membershipId'], ['status' => 'in_room']);
+    $id = (string) Str::uuid();
+    $test->fx()->table('clinic_review_settings')->updateOrInsert(['org_id' => $orgA['orgId']], ['mode' => 'visible', 'monthly_cap' => 500]);
+    $test->fx()->table('visit_reviews')->insert(['id' => $id, 'org_id' => $orgA['orgId'], 'location_id' => $orgA['locationId'], 'visit_id' => $visit,
+        'patient_id' => $orgA['patientId'], 'practitioner_id' => $practitioner, 'requested_by' => $orgA['membershipId'], 'mode' => 'visible',
+        'status' => $status, 'input' => $status === 'queued' ? '{}' : null, 'input_hash' => str_repeat('a', 64), 'provider' => 'fake', 'prompt_version' => 'v1']);
+    $test->cleanupFirst(function () use ($id, $orgA) {
+        test()->fx()->table('visit_review_marks')->where('review_id', $id)->delete();
+        test()->fx()->table('visit_reviews')->where('id', $id)->delete();
+        test()->fx()->table('clinic_review_settings')->where('org_id', $orgA['orgId'])->delete();
+    });
+
+    return $test->fx()->table('visit_reviews')->where('id', $id)->first();
 }
 
 /** B's token on A's attachment: not found, and A's row keeps no bytes. */

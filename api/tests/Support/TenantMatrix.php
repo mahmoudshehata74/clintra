@@ -47,7 +47,8 @@ final class TenantMatrix
     SQL;
 
     /** Tables whose primary key is not `id`. */
-    private const KEY = ['sync_ledger' => 'op_id', 'sync_ops' => 'op_id', 'member_passwords' => 'membership_id', 'attachment_files' => 'attachment_id'];
+    private const KEY = ['sync_ledger' => 'op_id', 'sync_ops' => 'op_id', 'member_passwords' => 'membership_id', 'attachment_files' => 'attachment_id',
+        'clinic_review_settings' => 'org_id'];
 
     /** Foreign keys that must name a new parent every time (a unique key on them). */
     private const FRESH = [
@@ -57,7 +58,7 @@ final class TenantMatrix
     ];
 
     /** Nullable foreign keys a valid row must still fill (a closed follow-up names who closed it). */
-    private const FILLED = ['follow_ups.closed_by', 'attachments.removed_by'];
+    private const FILLED = ['follow_ups.closed_by', 'attachments.removed_by', 'patient_clinical_profiles.review_consent_by'];
 
     /**
      * Tables whose key clintra_app may not assign (an identity column, or a
@@ -282,11 +283,17 @@ final class TenantMatrix
             'prescriptions' => ['id' => $id, 'series' => $small, 'issued_year' => 2026, 'number' => $n, 'created_at' => $now],
             'prescription_items' => ['id' => $id, 'name' => 'matrix', 'instructions' => 'once', 'position' => 1],
             // An active name is one per practitioner: each base row names its own.
-            'patient_clinical_profiles' => ['id' => $id, 'updated_at' => $now],
+            // With its consent recorded, so review_consent_by (a key the matrix points at either clinic) passes the set-together CHECK.
+            'patient_clinical_profiles' => ['id' => $id, 'updated_at' => $now, 'review_consent' => 'yes', 'review_consent_at' => $now],
             'attachments' => ['id' => $id, 'kind' => 'photo', 'title' => 'matrix', 'taken_on' => '2026-12-20', 'mime' => 'image/jpeg',
                 // Removed, so removed_by (a key the matrix points at either clinic) is allowed by the both-or-neither CHECK.
                 'size_bytes' => 1, 'sha256' => str_repeat('a', 64), 'created_at' => $now, 'removed_at' => $now],
             'attachment_files' => ['content' => 'matrix'],
+            'clinic_review_settings' => ['mode' => 'off'],
+            // Done, so it holds no input (the ended-review CHECK).
+            'visit_reviews' => ['id' => $id, 'mode' => 'visible', 'status' => 'done', 'input_hash' => str_repeat('a', 64), 'provider' => 'fake',
+                'prompt_version' => 'v1', 'created_at' => $now],
+            'visit_review_marks' => ['id' => $id, 'mark' => 'useful', 'marked_at' => $now],
             'prescription_templates' => ['id' => $id, 'name' => "matrix {$n}", 'items' => '[{"name": "x", "instructions": "y", "is_ongoing": false}]',
                 'created_at' => $now],
             'message_templates' => ['id' => $id, 'key' => ['booking_confirmation', 'appointment_reminder', 'post_visit_followup',
