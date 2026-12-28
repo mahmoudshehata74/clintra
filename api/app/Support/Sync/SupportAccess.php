@@ -14,6 +14,7 @@ final class SupportAccess
 
     /** Entity columns whose unrestricted text or JSON can describe clinical care. */
     public const CLINICAL_COLUMNS = [
+        'attachments' => ['title'],
         'care_plans' => ['diagnosis', 'goal'],
         'cash_close' => ['difference_note'],
         'invoice_items' => ['description'],

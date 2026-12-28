@@ -469,7 +469,10 @@ describe("tabs", () => {
   const events = buildProfileEvents(source());
 
   it("counts every tab", () => {
-    expect(profileTabCounts(events)).toEqual({ all: 9, visits: 4, rx: 1, messages: 1, payments: 2, notes: 1 });
+    expect(profileTabCounts(events)).toEqual({ all: 9, visits: 4, rx: 1, messages: 1, payments: 2, notes: 1, attachments: 0 });
+    // مرفقات counts the patient's attachments, which are no timeline event (P7).
+    expect(profileTabCounts(events, 3).attachments).toBe(3);
+    expect(filterProfileEvents(events, "attachments")).toEqual([]);
   });
 
   it("filters each tab to its kind, and shows notes only under الكل and ملاحظات", () => {

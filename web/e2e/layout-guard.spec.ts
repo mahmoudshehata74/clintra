@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registrationStrings as activation } from "../src/auth/registrationStrings";
 import { followUpsStrings as FU } from "../src/screens/followUps/strings";
-import { clinicalProfileStrings as CLIN } from "../src/screens/patient/strings";
 import { formBuilderStrings as FORMS } from "../src/screens/day/formBuilderStrings";
 import { specialtyFormStrings as SPECIALTY } from "../src/screens/visit/strings";
+import { attachmentStrings as ATT, clinicalProfileStrings as CLIN } from "../src/screens/patient/strings";
+import { demoPicture } from "../src/domain/pngImage";
 import { bookAllStrings as BOOK_ALL } from "../src/screens/carePlan/strings";
 import { reportsStrings as R, weeklyStrings as W } from "../src/screens/reports/strings";
 import { morningStrings as MORNING } from "../src/screens/doctor/strings";
@@ -390,6 +391,25 @@ test("visit sheet: the dental chart and the physiotherapy form", async ({ page }
     await guard(page, `visit sheet, ${form}`);
     await closeTop(page);
   }
+});
+
+test("attachments: the tab, the new attachment sheet and the viewer", async ({ page }) => {
+  await karimInRoom(page);
+  await lengthenNames(page);
+  const workspace = await openVisitSheet(page);
+  await workspace.getByRole("button", { name: ATT.visitButton, exact: true }).click();
+  const panel = page.getByRole("region", { name: new RegExp(`^${ATT.headingPrefix} `) });
+  await expect(panel).toBeVisible();
+  await guard(page, "attachments tab");
+  await panel.locator(`input[type=file][aria-label="${ATT.pickFile}"]`).setInputFiles({ name: "x.png", mimeType: "image/png", buffer: Buffer.from(demoPicture(400, 300)) });
+  const sheet = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: ATT.newTitle, exact: true }) });
+  await expect(sheet.getByRole("img", { name: ATT.previewLabel, exact: true })).toBeVisible();
+  await guard(page, "new attachment sheet");
+  await sheet.getByLabel(ATT.titleLabel, { exact: true }).fill("أشعة صدر بعد العلاج الطبيعي بأسبوعين");
+  await sheet.getByRole("button", { name: ATT.save, exact: true }).click();
+  await panel.getByRole("button", { name: new RegExp(`^أشعة صدر بعد`) }).click();
+  await expect(page.getByRole("img", { name: "أشعة صدر بعد العلاج الطبيعي بأسبوعين", exact: true })).toBeVisible();
+  await guard(page, "attachment viewer");
 });
 
 test("care plan sheet", async ({ page }) => {

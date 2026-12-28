@@ -236,5 +236,5 @@ test('a new device\'s bootstrap brings the clinic\'s own forms, archived ones to
         ->toBe(collect([$kept['definition_id'], $archived['definition_id']])->sort()->values()->all());
     expect($rows->firstWhere('entity_id', $kept['definition_id'])['payload']['schema'])->toEqual($kept['schema']);
     bootstrapPull($credential['token'], '16:')->assertOk();
-    bootstrapPull($credential['token'], '17:')->assertStatus(422);
+    bootstrapPull($credential['token'], '18:')->assertStatus(422);
 });

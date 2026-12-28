@@ -1033,3 +1033,65 @@ export interface PatientClinicalProfile {
   /** Server-assigned; see rev's own doc comment on Visit. */
   rev: number;
 }
+
+/** What an attachment is (docs/design-phase-2-4.md, P7; screen 29's chips). */
+export const AttachmentKind = {
+  Photo: "photo",
+  Xray: "xray",
+  Lab: "lab",
+  Report: "report",
+  Other: "other",
+} as const;
+export type AttachmentKind = (typeof AttachmentKind)[keyof typeof AttachmentKind];
+
+export type AttachmentMime = "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
+
+/**
+ * A patient's file (docs/schema.md's v36 additions): its metadata, synced;
+ * the bytes go up through the attachment endpoints and stay on this device
+ * in attachment_blobs. Only title, kind, taken_on and the removal change.
+ */
+export interface Attachment {
+  id: string;
+  org_id: string;
+  location_id: string;
+  patient_id: string;
+  visit_id: string | null;
+  kind: AttachmentKind;
+  /** 1 to 120 characters, trimmed. A support session receives none (null). */
+  title: string | null;
+  taken_on: ClinicDay;
+  mime: AttachmentMime;
+  size_bytes: number;
+  /** Lower-case hex of the file's bytes. */
+  sha256: string;
+  width: number | null;
+  height: number | null;
+  has_thumb: boolean;
+  /** Membership id: who added it. */
+  created_by: string;
+  created_at: Instant;
+  removed_at: Instant | null;
+  removed_by: string | null;
+  /** Server-assigned; see rev's own doc comment on Visit. */
+  rev: number;
+}
+
+/**
+ * This device's copy of an attachment's file or thumbnail, never synced. A
+ * waiting one is the only copy until it is uploaded and is never dropped; an
+ * uploaded one is a cache, dropped oldest-used first past the cap
+ * (db/attachmentBlobs.ts).
+ */
+export interface AttachmentBlob {
+  /** "<attachment id>:file" or "<attachment id>:thumb". */
+  id: string;
+  attachment_id: string;
+  part: "file" | "thumb";
+  blob: Blob;
+  size: number;
+  state: "waiting" | "uploaded" | "refused";
+  /** Why the server refused it, kept for the sync review (the file stays openable). */
+  refusal: string | null;
+  used_at: Instant;
+}

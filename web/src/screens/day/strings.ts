@@ -267,6 +267,7 @@ export const dayScreenStrings = {
   syncReviewNoServerRow: "مفيش نسخة على السيرفر — الميعاد ده اتحجز لمريض تاني",
   // The one action on a row the server's version already replaced (sync/pullCollisions.ts's displaced_by_server).
   syncReviewAcknowledgeAction: "تمام",
+  syncReviewOpenFile: "افتح الملف",
   // A create conflict whose local row is already gone (sync/reviewActions.ts's rowGone): neither action is offered, only syncReviewAcknowledgeAction.
   syncReviewRowGone: "النسخة دي مبقتش موجودة على الجهاز",
   // A refused correction, or a refused late write of a completed visit's

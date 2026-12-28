@@ -9,6 +9,7 @@
                 <div class="clinic-title"><h1 id="clinic-name" data-clinic-name>{{ $clinic['name'] }}</h1><span class="state-chip {{ $clinic['disabled_at'] ? '' : 'state-chip-success' }}" data-clinic-state>{{ $clinic['disabled_at'] ? 'موقوفة' : 'شغّالة' }}</span></div>
                 <p>التخصص: <span data-clinic-specialty>{{ App\Support\Specialties::label($clinic['specialty'] ?? 'general') }}</span></p>
                 @if ($clinic['disabled_at'])<p data-disabled-reason>موقوفة من <bdi dir="ltr">{{ (new DateTimeImmutable($clinic['disabled_at']))->setTimezone(new DateTimeZone('Africa/Cairo'))->format('Y-m-d H:i') }}</bdi> — السبب: {{ $clinic['disabled_reason'] }}</p>@endif
+                @if ($attachmentUsage)<p data-attachment-usage>المرفقات: <bdi dir="ltr">{{ App\Support\Bytes::words($attachmentUsage['used']) }}</bdi> من <bdi dir="ltr">{{ App\Support\Bytes::words($attachmentUsage['quota']) }}</bdi>@if ($attachmentUsage['used'] >= $attachmentUsage['quota']) — <strong>المساحة خلصت</strong>@endif</p>@endif
                 <a class="text-link" href="{{ route('filament.admin.pages.admin-log', ['org_id'=>$clinic['id']]) }}">سجل الإدارة للعيادة</a>
             </section>
             <section class="detail-card location-card" aria-labelledby="clinic-locations"><h2 id="clinic-locations">الفروع ({{ count($clinic['locations']) }})</h2><ul>@forelse ($clinic['locations'] as $location)<li data-location-name>{{ $location['name'] }}</li>@empty<li>مفيش فروع</li>@endforelse</ul></section>

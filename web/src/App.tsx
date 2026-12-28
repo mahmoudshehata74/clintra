@@ -56,6 +56,7 @@ import { visitWorkspaceStrings } from "./screens/visit/strings";
 import { SYNC_AUTH_ERROR_EVENT_NAME, startSyncEngine, type SyncEngineHandle } from "./sync/engine";
 import { FakeTransport } from "./sync/fakeTransport";
 import { selectSyncTransport } from "./sync/httpTransport";
+import { startAttachmentUploads } from "./sync/attachmentUploader";
 
 // Idle auto-lock window — 10 minutes, decided by the owner in
 // docs/auth-plan.md (Layer 3): long enough to survive a reschedule phone call,
@@ -145,6 +146,7 @@ export default function App() {
     }
     let handle: SyncEngineHandle | null = null;
     let unsubscribeUnlock: (() => void) | undefined;
+    let stopUploads: (() => void) | undefined;
     let cancelled = false;
 
     function onAuthError() {
@@ -167,6 +169,8 @@ export default function App() {
           ? async () => (await db.device_keys.get(device.id))?.private_key
           : undefined);
         handle = startSyncEngine(db, transport, undefined, deviceReadiness);
+        // Attachments' bytes follow their accepted rows (sync/attachmentUploader.ts); a support device adds none.
+        if (!isSupportMode()) stopUploads = startAttachmentUploads(db);
         unsubscribeUnlock = subscribeSession(() => {
           if (getActiveMembershipId()) handle?.triggerSync();
         });
@@ -176,6 +180,7 @@ export default function App() {
       cancelled = true;
       window.removeEventListener(SYNC_AUTH_ERROR_EVENT_NAME, onAuthError);
       unsubscribeUnlock?.();
+      stopUploads?.();
       handle?.stop();
     };
   }, [bootStatus]);

@@ -264,5 +264,5 @@ test('the bootstrap sends the profiles of the window\'s patients, never another 
     expect($sent->pluck('entity_id')->all())->toBe([$row['id']]);
     expect($sent->first()['payload']['current_medications'])->toEqual($row['current_medications']);
     bootstrapPull($credential['token'], '14:')->assertOk();
-    bootstrapPull($credential['token'], '17:')->assertStatus(422);
+    bootstrapPull($credential['token'], '18:')->assertStatus(422);
 });

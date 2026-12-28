@@ -10,6 +10,7 @@ import { useLiveQuery } from "../../db/useLiveQuery";
 import { DISPLACED_BY_SERVER_REASON, SERVER_UNIQUE_CONFLICT_REASON, type DisplacedPayload } from "../../sync/pullCollisions";
 import { isRefusedGroupReview } from "../../sync/syncGroups";
 import { acknowledgeReview, discardMine, getReviewComparison, keepMine, type ReviewComparison } from "../../sync/reviewActions";
+import { isUploadReview, UPLOAD_REVIEW_PREFIX } from "../../sync/attachmentUploader";
 import {
   describeDisplacedContent,
   describeLostBooking,
@@ -108,7 +109,8 @@ export default function SyncStatusChip() {
   }, []);
   const [openVisitId, setOpenVisitId] = useState<string | null>(null);
   const access = useIdentityAccess();
-  const clinical = access.allows("clinical.view", readsClinicalText(useGuardedActingMembership()));
+  const actingMembership = useGuardedActingMembership();
+  const clinical = access.allows("clinical.view", readsClinicalText(actingMembership));
   const { advance, isCoolingDown, advanceError } = useVisitAdvance();
 
   const reviewRows =
@@ -205,6 +207,13 @@ export default function SyncStatusChip() {
                       </button>
                     </div>
                   </>
+                ) : isUploadReview(review) ? (
+                  <RefusedUploadActions
+                    blobId={review.op_id.slice(UPLOAD_REVIEW_PREFIX.length)}
+                    // The content is clinical: who reads clinical text, or who added it, opens it; others close the line only.
+                    canOpen={clinical || (review.payload as { created_by?: string } | null)?.created_by === actingMembership?.id}
+                    onDone={() => void resolve(review.id, acknowledgeReview)}
+                  />
                 ) : isRefusedGroupReview(review) ? (
                   <div className="flex shrink-0 gap-2">
                     <button
@@ -360,3 +369,35 @@ function ReviewComparisonTable({ comparison }: { comparison: ReviewComparison })
   );
 }
 import { useIdentityAccess } from "../../auth/permissions";
+
+/**
+ * An attachment the server would not take: its file is still on this device
+ * (sync/attachmentUploader.ts keeps it, refused, never dropped) — "افتح الملف"
+ * saves a copy, "تمام" closes the line and keeps the file.
+ */
+function RefusedUploadActions({ blobId, canOpen, onDone }: { blobId: string; canOpen: boolean; onDone: () => void }) {
+  const blob = useLiveQuery(() => db.attachment_blobs.get(blobId), [blobId]);
+
+  function save() {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob.blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = blobId;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return (
+    <div className="flex shrink-0 gap-2">
+      {blob && canOpen && (
+        <button type="button" onClick={save} className="rounded-control border border-rule px-2 py-1 text-sm">
+          {dayScreenStrings.syncReviewOpenFile}
+        </button>
+      )}
+      <button type="button" onClick={onDone} className="rounded-control border border-rule px-2 py-1 text-sm">
+        {dayScreenStrings.syncReviewAcknowledgeAction}
+      </button>
+    </div>
+  );
+}

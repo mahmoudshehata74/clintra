@@ -15,6 +15,18 @@ return [
     'admin_code_notices' => [
         'org_id' => ['organizations', true, false],
     ],
+    'attachment_files' => [
+        'attachment_id' => ['attachments', true, true],
+        'org_id' => ['organizations', true, false],
+    ],
+    'attachments' => [
+        'created_by' => ['memberships', true, true],
+        'location_id' => ['locations', true, true],
+        'org_id' => ['organizations', true, false],
+        'patient_id' => ['patients', true, true],
+        'removed_by' => ['memberships', false, true],
+        'visit_id' => ['visits', false, true],
+    ],
     'audit_log' => [
         'actor_membership_id' => ['memberships', true, true],
         'org_id' => ['organizations', true, false],

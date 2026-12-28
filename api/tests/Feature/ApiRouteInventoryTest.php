@@ -170,6 +170,15 @@ function apiRouteInventory(): array
                 expect(test()->fx()->table('specialty_templates')->where('id', $template)->value('archived_at'))->toBeNull();
             },
         ],
+        // An attachment's bytes (P7): another clinic's token finds nothing to read or write.
+        'PUT api/attachments/{attachment}/file' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => fn (TestCase $test, array $orgA, array $orgB) => inventoryForeignAttachment($test, $orgA, $orgB, 'PUT', 'file')],
+        'PUT api/attachments/{attachment}/thumb' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => fn (TestCase $test, array $orgA, array $orgB) => inventoryForeignAttachment($test, $orgA, $orgB, 'PUT', 'thumb')],
+        'GET api/attachments/{attachment}/file' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => fn (TestCase $test, array $orgA, array $orgB) => inventoryForeignAttachment($test, $orgA, $orgB, 'GET', 'file')],
+        'GET api/attachments/{attachment}/thumb' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => fn (TestCase $test, array $orgA, array $orgB) => inventoryForeignAttachment($test, $orgA, $orgB, 'GET', 'thumb')],
         'POST api/audit/push' => ['body' => ['rows' => []], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => null],
         'GET api/audit/pull' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => $reads('/api/audit/pull')],
         // Identity (A1). Resetting a password and revoking a credential need a
@@ -261,8 +270,8 @@ test('a valid token of another organization never reads or writes its rows', fun
         $checked++;
     }
 
-    // Nine routes, and P6's two form routes.
-    expect($checked)->toBe(11);
+    // Nine routes, P6's two form routes and P7's four attachment routes.
+    expect($checked)->toBe(15);
 });
 
 /** A form A's owner published, through the endpoint. */
@@ -275,4 +284,32 @@ function inventoryClinicForm(array $orgA): string
     ])->assertCreated();
 
     return $template;
+}
+
+/** B's token on A's attachment: not found, and A's row keeps no bytes. */
+function inventoryForeignAttachment(TestCase $test, array $orgA, array $orgB, string $method, string $part): void
+{
+    $id = (string) Str::uuid();
+    $bytes = "\xFF\xD8\xFF\xE0".str_repeat('x', 60);
+    $test->withToken($orgA['token'])->postJson('/api/sync/push', ['ops' => [[
+        'op_id' => (string) Str::uuid(), 'entity' => 'attachments', 'entity_id' => $id, 'action' => 'create',
+        'payload' => ['id' => $id, 'org_id' => $orgA['orgId'], 'location_id' => $orgA['locationId'], 'patient_id' => $orgA['patientId'],
+            'visit_id' => null, 'kind' => 'photo', 'title' => 'inventory', 'taken_on' => '2026-12-20', 'mime' => 'image/jpeg',
+            'size_bytes' => strlen($bytes), 'sha256' => hash('sha256', $bytes), 'width' => null, 'height' => null, 'has_thumb' => false,
+            'created_by' => $orgA['membershipId'], 'created_at' => now()->toIso8601String(), 'removed_at' => null, 'removed_by' => null],
+        'created_at' => now()->toIso8601String(),
+    ]]])->assertJsonPath('results.0.status', 'accepted');
+    test()->cleanupFirst(function () use ($id) {
+        test()->fx()->table('attachment_files')->where('attachment_id', $id)->delete();
+        test()->fx()->table('audit_log')->where('entity_id', $id)->delete();
+        test()->fx()->table('sync_ledger')->where('entity_id', $id)->delete();
+        test()->fx()->table('attachments')->where('id', $id)->delete();
+    });
+    $test->flushHeaders();
+    $response = $method === 'PUT'
+        ? $test->call('PUT', "/api/attachments/{$id}/{$part}", [], [], [], ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.$orgB['token']], $bytes)
+        : $test->withToken($orgB['token'])->get("/api/attachments/{$id}/{$part}");
+    $response->assertNotFound();
+    expect(test()->fx()->table('attachment_files')->where('attachment_id', $id)->exists())->toBeFalse();
 }

@@ -22,7 +22,7 @@ class SyncBootstrapRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'cursor' => ['nullable', 'string', 'regex:/^([0-9]|1[0-6]):[0-9a-fA-F-]*$/'],
+            'cursor' => ['nullable', 'string', 'regex:/^([0-9]|1[0-7]):[0-9a-fA-F-]*$/'],
         ];
     }
 }

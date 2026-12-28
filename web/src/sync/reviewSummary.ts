@@ -18,6 +18,7 @@ export const SLOT_TAKEN_REASON = "conflict_slot_taken";
 // device_series_conflict row (sync/engine.ts's recordDeviceSeries), never an
 // op.
 const ENTITY_LABELS: Record<string, string> = {
+  attachments: "مرفق",
   care_plan_items: "جلسة في خطة رعاية",
   care_plans: "خطة رعاية",
   cash_close: "إقفال اليوم",
@@ -80,6 +81,16 @@ const REASON_LABELS: Record<string, string> = {
   follow_up_invalid: "المتابعة دي مش صالحة: التاريخ لازم يكون بعد يوم الزيارة، وتتحدّد والمريض في الكشف أو بعد ما يخلص",
   conflict_visit_has_follow_up: "الزيارة دي اتحدّدلها متابعة من جهاز تاني",
   follow_up_immutable: "المتابعة مينفعش تتمسح",
+  attachment_immutable: "المرفق مينفعش يتمسح، بيتشال بس",
+  attachment_invalid: "المرفق ده مش صالح: الاسم لحد 120 حرف، والنوع صورة أو PDF لحد 8 ميجا",
+  // An attachment's bytes the server refused (sync/attachmentUploader.ts): the file stays on this device.
+  quota_exceeded: "مساحة المرفقات بتاعة العيادة خلصت، والملف لسه على الجهاز ده",
+  attachment_size: "حجم الملف مش زي ما اتسجّل، والملف لسه على الجهاز ده",
+  attachment_hash: "الملف اتغيّر قبل ما يترفع، والملف لسه على الجهاز ده",
+  attachment_type: "نوع الملف مش مسموح، والملف لسه على الجهاز ده",
+  attachment_exists: "اترفع ملف تاني بنفس المرفق، والملف ده لسه على الجهاز ده",
+  attachment_removed: "المرفق اتشال قبل ما الملف يترفع، والملف لسه على الجهاز ده",
+  attachment_row_refused: "بيانات المرفق ماتقبلتش، والملف لسه على الجهاز ده",
   prescription_template_invalid: "الروشتة المحفوظة دي مش صالحة: لازم يكون ليها اسم، ومن دوا لـ20 دوا",
   prescription_template_immutable: "الروشتة المحفوظة مينفعش تتمسح، بتتشال بس",
   conflict_template_name_taken: "فيه روشتة محفوظة تانية بنفس الاسم",
@@ -298,6 +309,8 @@ export function describeDisplacedContent(review: SyncReview, patientNames: Reado
       ].filter((part) => part !== null);
       return parts.length > 0 ? parts.join(" · ") : "من غير بيانات";
     }
+    case "attachments":
+      return typeof row.title === "string" ? `المرفق: ${row.title}` : null;
     case "cash_close":
       return `المحصّل ${formatPiastresForDisplay(row.total_collected as Piastres)}`;
     default:

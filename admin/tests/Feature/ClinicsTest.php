@@ -502,3 +502,18 @@ test('a minted code is shown once and kept nowhere: not in the session, the log 
         clinicPage($path)->assertOk()->assertDontSee($code);
     }
 });
+
+test('clinic detail shows its attachments against the quota (P7)', function () {
+    panelFixtureCommand('clinic', $this->fixture['id']);
+    config(['panel.attachments_quota_bytes' => 2 * 1024 * 1024 * 1024]);
+    $xpath = logPresentationDocument(clinicPage('/panel/clinic/'.$this->fixture['org'])->assertOk());
+    // A new clinic has stored nothing yet.
+    expect(trim(preg_replace('/\s+/u', ' ', $xpath->query('//*[@data-attachment-usage]')->item(0)->textContent)))->toBe('المرفقات: 0 B من 2 GB');
+});
+
+test('byte counts read in the panel\'s words', function () {
+    expect(App\Support\Bytes::words(0))->toBe('0 B')
+        ->and(App\Support\Bytes::words(1536))->toBe('1.5 KB')
+        ->and(App\Support\Bytes::words(320 * 1024 * 1024))->toBe('320 MB')
+        ->and(App\Support\Bytes::words(2 * 1024 * 1024 * 1024))->toBe('2 GB');
+});

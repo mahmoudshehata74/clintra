@@ -12,7 +12,7 @@ final class Platform
     private const SIGNATURES = [
         'admin_whoami' => ['uuid'], 'admin_login' => ['jsonb'], 'admin_logout' => ['uuid'],
         'admin_log_page' => ['uuid', 'jsonb'], 'admin_change_password' => ['jsonb'], 'admin_log_refusal' => ['jsonb'],
-        'admin_org_figures' => ['uuid', 'date', 'date', 'uuid'], 'admin_org_detail' => ['uuid', 'uuid'],
+        'admin_org_figures' => ['uuid', 'date', 'date', 'uuid'], 'admin_org_detail' => ['uuid', 'uuid'], 'admin_org_attachment_usage' => ['uuid', 'uuid'],
         'admin_org_names' => ['uuid', 'uuid[]'], 'admin_org_list' => ['uuid'],
         'admin_set_org_disabled' => ['uuid', 'text', 'uuid', 'boolean', 'text', 'uuid'],
         'admin_org_devices' => ['uuid', 'uuid'], 'admin_org_approvals' => ['uuid', 'uuid'],
@@ -79,6 +79,12 @@ final class Platform
     public function orgDetail(string $session, string $org): array
     {
         return $this->call('admin_org_detail', [$session, $org]);
+    }
+
+    /** The bytes of the clinic's stored attachments (P7), for its quota line. */
+    public function orgAttachmentUsage(string $session, string $org): array
+    {
+        return $this->call('admin_org_attachment_usage', [$session, $org]);
     }
 
     public function orgDevices(string $session, string $org): array

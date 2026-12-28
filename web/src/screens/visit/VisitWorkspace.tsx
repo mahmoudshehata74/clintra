@@ -46,7 +46,7 @@ import { dayScreenStrings } from "../day/strings";
 import ClinicalStrip from "../patient/ClinicalStrip";
 import PatientProfileSheet from "../patient/PatientProfileSheet";
 import type { ProfileTab } from "../patient/profileModel";
-import { patientProfileStrings } from "../patient/strings";
+import { attachmentStrings, patientProfileStrings } from "../patient/strings";
 import PrescriptionPrintSheet from "../prescription/PrescriptionPrintSheet";
 import { computeRxPrintState } from "../prescription/printModel";
 import { visitWorkspaceStrings as T } from "./strings";
@@ -333,6 +333,9 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
             </button>
             <button type="button" data-support-nav onClick={() => setProfileTab("payments")} className={QUICK_BUTTON}>
               {patientProfileStrings.invoicesQuick}
+            </button>
+            <button type="button" data-support-nav onClick={() => setProfileTab("attachments")} className={QUICK_BUTTON}>
+              {attachmentStrings.visitButton}
             </button>
           </div>
         )}

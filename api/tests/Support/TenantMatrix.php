@@ -47,17 +47,17 @@ final class TenantMatrix
     SQL;
 
     /** Tables whose primary key is not `id`. */
-    private const KEY = ['sync_ledger' => 'op_id', 'sync_ops' => 'op_id', 'member_passwords' => 'membership_id'];
+    private const KEY = ['sync_ledger' => 'op_id', 'sync_ops' => 'op_id', 'member_passwords' => 'membership_id', 'attachment_files' => 'attachment_id'];
 
     /** Foreign keys that must name a new parent every time (a unique key on them). */
     private const FRESH = [
         'memberships.user_id', 'member_passwords.membership_id', 'prescriptions.visit_id',
         'visit_form_data.visit_id', 'visit_form_revisions.visit_form_data_id', 'member_credentials.device_id',
-        'follow_ups.visit_id', 'patient_clinical_profiles.patient_id',
+        'follow_ups.visit_id', 'patient_clinical_profiles.patient_id', 'attachment_files.attachment_id',
     ];
 
     /** Nullable foreign keys a valid row must still fill (a closed follow-up names who closed it). */
-    private const FILLED = ['follow_ups.closed_by'];
+    private const FILLED = ['follow_ups.closed_by', 'attachments.removed_by'];
 
     /**
      * Tables whose key clintra_app may not assign (an identity column, or a
@@ -283,6 +283,10 @@ final class TenantMatrix
             'prescription_items' => ['id' => $id, 'name' => 'matrix', 'instructions' => 'once', 'position' => 1],
             // An active name is one per practitioner: each base row names its own.
             'patient_clinical_profiles' => ['id' => $id, 'updated_at' => $now],
+            'attachments' => ['id' => $id, 'kind' => 'photo', 'title' => 'matrix', 'taken_on' => '2026-12-20', 'mime' => 'image/jpeg',
+                // Removed, so removed_by (a key the matrix points at either clinic) is allowed by the both-or-neither CHECK.
+                'size_bytes' => 1, 'sha256' => str_repeat('a', 64), 'created_at' => $now, 'removed_at' => $now],
+            'attachment_files' => ['content' => 'matrix'],
             'prescription_templates' => ['id' => $id, 'name' => "matrix {$n}", 'items' => '[{"name": "x", "instructions": "y", "is_ongoing": false}]',
                 'created_at' => $now],
             'message_templates' => ['id' => $id, 'key' => ['booking_confirmation', 'appointment_reminder', 'post_visit_followup',

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AttachmentFileController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DeviceAuditController;
 use App\Http\Controllers\DeviceRegistrationController;
@@ -57,6 +58,15 @@ Route::middleware(['membership', 'throttle:sync', 'person:enforced'])
 Route::middleware(['membership', 'throttle:sync', 'person:enforced'])->post('/forms', [FormsController::class, 'publish']);
 Route::middleware(['membership', 'throttle:sync', 'person:enforced'])
     ->post('/forms/{template}/archive', [FormsController::class, 'archive']);
+
+// An attachment's bytes (P7), never synced — see
+// App\Http\Controllers\AttachmentFileController.
+Route::middleware(['membership', 'throttle:attachments', 'person:enforced'])->group(function () {
+    Route::put('/attachments/{attachment}/file', [AttachmentFileController::class, 'putFile']);
+    Route::put('/attachments/{attachment}/thumb', [AttachmentFileController::class, 'putThumb']);
+    Route::get('/attachments/{attachment}/file', [AttachmentFileController::class, 'getFile']);
+    Route::get('/attachments/{attachment}/thumb', [AttachmentFileController::class, 'getThumb']);
+});
 
 // Identity (docs/design-identity-permissions.md, 6.5, and its "A1
 // decisions"): signing in, passwords, owner recovery, credentials and

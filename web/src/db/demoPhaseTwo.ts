@@ -1,3 +1,5 @@
+import { sha256Hex } from "../attachments/prepare";
+import { demoPicture } from "../domain/pngImage";
 import { GENERAL_SPECIALTY_TEMPLATE_ID } from "../domain/referenceData";
 import { id } from "../domain/id";
 import type { Piastres } from "../domain/money";
@@ -36,13 +38,15 @@ import {
  */
 export async function seedPhaseTwoDemo(db: ClintraDatabase, now: Date = new Date()): Promise<void> {
   const today = todayInCairo(now);
+  // P7's demo files, hashed here: a digest awaited inside the transaction below would end it early.
+  const demoFiles = await buildDemoAttachmentFiles();
   await db.transaction(
     "rw",
     [
       db.organizations, db.locations, db.practitioners, db.memberships, db.services, db.patients, db.visits, db.follow_ups,
       db.care_plans, db.care_plan_items, db.schedules, db.invoices, db.invoice_items, db.payments, db.visit_form_data,
       db.form_definitions, db.specialty_templates, db.prescription_templates, db.prescriptions, db.prescription_items,
-      db.patient_clinical_profiles,
+      db.patient_clinical_profiles, db.attachments, db.attachment_blobs,
     ],
     async () => {
       if ((await db.follow_ups.count()) > 0) {
@@ -278,6 +282,45 @@ export async function seedPhaseTwoDemo(db: ClintraDatabase, now: Date = new Date
           ],
         },
       });
+
+      // P7: سلوى's attachments (screen 29): a chest x-ray and a blood test from her visit, and a photo still waiting to upload.
+      const attachmentRows = demoFiles.map((file) => ({
+        id: id(), org_id: organization.id, location_id: location.id, patient_id: huda.id, visit_id: file.fromVisit ? hudaVisit.id : null,
+        kind: file.kind, title: file.title, taken_on: file.fromVisit ? hudaVisit.visit_date : daysAgo(1), mime: file.mime, size_bytes: file.file.size,
+        sha256: file.sha256, width: file.width, height: file.height, has_thumb: file.thumb !== null, created_by: owner.id,
+        created_at: createdAt, removed_at: null, removed_by: null, rev: 1,
+      }));
+      await db.attachments.bulkAdd(attachmentRows);
+      await db.attachment_blobs.bulkAdd(attachmentRows.flatMap((row, index) => {
+        const file = demoFiles[index];
+        const parts: ["file" | "thumb", Blob | null][] = [["file", file.file], ["thumb", file.thumb]];
+        return parts.flatMap(([part, blob]) => (blob ? [{
+          id: `${row.id}:${part}`, attachment_id: row.id, part, blob, size: blob.size, state: file.state, refusal: null, used_at: createdAt,
+        }] : []));
+      }));
     },
   );
+}
+
+/** The demo's invented files: pictures drawn in code (domain/pngImage.ts) and a one-page PDF. */
+async function buildDemoAttachmentFiles() {
+  const pdf = new Blob([[
+    "%PDF-1.4",
+    "1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj",
+    "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj",
+    "trailer<</Root 1 0 R>>",
+    "%%EOF",
+    "",
+  ].join("\n")], { type: "application/pdf" });
+  const files = [
+    { kind: "xray" as const, title: "أشعة صدر", fromVisit: true, state: "uploaded" as const, mime: "image/png" as const,
+      file: new Blob([demoPicture(320, 240, [24, 28, 34])], { type: "image/png" }), thumb: new Blob([demoPicture(160, 120, [24, 28, 34])], { type: "image/png" }),
+      width: 320, height: 240 },
+    { kind: "lab" as const, title: "تحليل دم", fromVisit: true, state: "uploaded" as const, mime: "application/pdf" as const,
+      file: pdf, thumb: null, width: null, height: null },
+    { kind: "photo" as const, title: "الركبة قبل", fromVisit: false, state: "waiting" as const, mime: "image/png" as const,
+      file: new Blob([demoPicture(320, 240, [92, 70, 58])], { type: "image/png" }), thumb: new Blob([demoPicture(160, 120, [92, 70, 58])], { type: "image/png" }),
+      width: 320, height: 240 },
+  ];
+  return Promise.all(files.map(async (file) => ({ ...file, sha256: await sha256Hex(file.file) })));
 }

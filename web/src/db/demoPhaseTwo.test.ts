@@ -130,3 +130,24 @@ describe("seedPhaseTwoDemo: specialty forms on the seed's own day", () => {
     expect(await db.follow_ups.count()).toBe(3);
   });
 });
+
+describe("seedPhaseTwoDemo: attachments", () => {
+  it("gives سلوى an x-ray and a blood test from her visit and a photo still waiting, each with its bytes on this device", async () => {
+    await seedPhaseTwoDemo(db, NOW);
+    const huda = (await db.patients.toArray()).find((row) => row.full_name === "سلوى إبراهيم")!;
+    const rows = await db.attachments.where("patient_id").equals(huda.id).toArray();
+    expect(rows.map((row) => [row.title, row.kind, row.mime]).sort()).toEqual([
+      ["أشعة صدر", "xray", "image/png"],
+      ["الركبة قبل", "photo", "image/png"],
+      ["تحليل دم", "lab", "application/pdf"],
+    ].sort());
+    const blobs = await db.attachment_blobs.toArray();
+    for (const row of rows) {
+      const file = blobs.find((blob) => blob.id === `${row.id}:file`)!;
+      expect(file.size).toBe(row.size_bytes);
+      expect(row.sha256).toMatch(/^[0-9a-f]{64}$/);
+    }
+    expect(blobs.filter((blob) => blob.state === "waiting").length).toBe(2);
+    expect(await db.sync_ops.count()).toBe(0);
+  });
+});

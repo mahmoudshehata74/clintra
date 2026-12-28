@@ -7,6 +7,7 @@
  * label, and database.test.ts to a real local store.
  */
 export const SYNCABLE_TABLES = [
+  "attachments",
   "care_plan_items",
   "care_plans",
   "cash_close",

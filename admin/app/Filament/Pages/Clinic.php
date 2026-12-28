@@ -36,6 +36,10 @@ final class Clinic extends Page
     #[Locked]
     public int $activeAdminCount = 0;
 
+    /** The clinic's stored attachments and its quota, in bytes (P7); null when the figure could not be read. */
+    #[Locked]
+    public ?array $attachmentUsage = null;
+
     #[Locked]
     public ?string $error = null;
 
@@ -70,6 +74,8 @@ final class Clinic extends Page
             'location_name' => $locationNames[$approval['location_id']] ?? '',
         ], $approvals['approvals']);
         $this->activeAdminCount = $approvals['active_admin_count'];
+        $usage = $platform->orgAttachmentUsage(Auth::guard('platform')->id(), $org);
+        $this->attachmentUsage = $usage['ok'] ? ['used' => (int) $usage['used_bytes'], 'quota' => (int) config('panel.attachments_quota_bytes')] : null;
     }
 
     public function getHeading(): string

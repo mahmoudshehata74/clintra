@@ -23,6 +23,7 @@ const ENTITY_GROUP: Partial<Record<string, AuditGroup>> = {
   care_plan_items: "visits",
   follow_ups: "visits",
   patient_clinical_profiles: "visits",
+  attachments: "visits",
   patients: "visits",
   messages: "visits",
   invoices: "invoices",
