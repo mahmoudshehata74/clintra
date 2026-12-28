@@ -5,6 +5,7 @@ import { LocationScope, PractitionerScope } from "../domain/scope";
 import { ClintraDatabase } from "./database";
 import { seedPhaseTwoDemo } from "./demoPhaseTwo";
 import { seedDatabase } from "./seed";
+import { runOutItems } from "../domain/rxRunOut";
 
 let db: ClintraDatabase;
 const TODAY = "2026-12-27";
@@ -48,5 +49,17 @@ describe("seedPhaseTwoDemo", () => {
     const empty = new ClintraDatabase(`clintra-demo-phase-two-empty-${crypto.randomUUID()}`);
     await seedPhaseTwoDemo(empty, NOW);
     expect(await empty.follow_ups.count()).toBe(0);
+  });
+});
+
+describe("seedPhaseTwoDemo: prescriptions", () => {
+  it("gives the doctor two saved lists and سلوى a printed prescription whose month has run out", async () => {
+    await seedPhaseTwoDemo(db, NOW);
+    const templates = await db.prescription_templates.toArray();
+    expect(templates.map((template) => [template.name, template.items.length]).sort()).toEqual([["ضغط: أول شهر", 2], ["نزلة برد", 3]]);
+    const [prescription] = await db.prescriptions.toArray();
+    expect(prescription.printed_at).not.toBeNull();
+    const items = await db.prescription_items.toArray();
+    expect(runOutItems([prescription], items, prescription.patient_id, TODAY).map((row) => row.item.name)).toEqual(["Amlodipine 5mg"]);
   });
 });

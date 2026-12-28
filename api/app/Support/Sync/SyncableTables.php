@@ -24,7 +24,8 @@ class SyncableTables
         'care_plan_items', 'care_plans', 'cash_close', 'day_state', 'follow_ups', 'invoice_items', 'invoices',
         'membership_locations', 'membership_practitioners', 'memberships',
         'message_templates', 'messages', 'patients', 'payments',
-        'practitioner_locations', 'practitioners', 'prescription_items', 'prescriptions', 'schedule_exceptions', 'schedules',
+        'practitioner_locations', 'practitioners', 'prescription_items', 'prescription_templates', 'prescriptions',
+        'schedule_exceptions', 'schedules',
         'service_price_overrides', 'services', 'visit_form_data', 'visit_form_revisions', 'visits',
     ];
 
@@ -39,7 +40,7 @@ class SyncableTables
      * etc.) and surfaces as a generic `failed` — see
      * SyncPushController::isRlsRefusal().
      */
-    public const DIRECT_ORG_ID_TABLES = ['care_plans', 'follow_ups', 'invoices', 'memberships', 'message_templates', 'messages', 'patients', 'practitioners', 'prescriptions', 'services', 'visit_form_revisions', 'visits'];
+    public const DIRECT_ORG_ID_TABLES = ['care_plans', 'follow_ups', 'invoices', 'memberships', 'message_templates', 'messages', 'patients', 'practitioners', 'prescription_templates', 'prescriptions', 'services', 'visit_form_revisions', 'visits'];
 
     /**
      * table => the payload column naming the acting membership: the person
@@ -56,6 +57,7 @@ class SyncableTables
         'message_templates' => 'updated_by',
         'messages' => 'created_by',
         'payments' => 'created_by',
+        'prescription_templates' => 'created_by',
         'prescriptions' => 'created_by',
         'visit_form_revisions' => 'corrected_by',
         'visits' => 'created_by',
@@ -123,6 +125,9 @@ class SyncableTables
     public const PARENT_UNIQUE_CONSTRAINTS = [
         'prescriptions' => ['prescriptions_visit_id_unique' => 'conflict_visit_has_prescription'],
         'follow_ups' => ['follow_ups_visit_id_unique' => 'conflict_visit_has_follow_up'],
+        // Not a parent: one active saved list per name for a practitioner. The rule checks it first; this
+        // names the reason when two pushes race past that check.
+        'prescription_templates' => ['prescription_templates_active_name_unique' => 'conflict_template_name_taken'],
     ];
 
     /**
@@ -206,6 +211,17 @@ class SyncableTables
 
     /** The visit states in which its practitioner sets or changes the follow-up. */
     public const FOLLOW_UP_VISIT_STATUSES = ['in_room', 'completed'];
+
+    /** A saved prescription list's limits (prescription_templates, docs/design-phase-2-4.md's P3). */
+    public const PRESCRIPTION_TEMPLATE_MAX_ITEMS = 20;
+
+    public const PRESCRIPTION_TEMPLATE_NAME_MAX_LENGTH = 80;
+
+    /** The keys a saved list's item may hold: the prescription_items columns a doctor types. */
+    public const PRESCRIPTION_TEMPLATE_ITEM_KEYS = ['name', 'form', 'instructions', 'duration', 'duration_days', 'is_ongoing', 'note'];
+
+    /** The longest number of days a prescribed drug runs (prescription_items.duration_days). */
+    public const PRESCRIPTION_MAX_DURATION_DAYS = 730;
 
     /** The longest template body the push endpoint accepts, in characters. */
     public const TEMPLATE_BODY_MAX_LENGTH = 4000;

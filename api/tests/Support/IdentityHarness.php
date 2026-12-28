@@ -197,6 +197,7 @@ final class IdentityHarness
         $fx->table('invoice_items')->whereIn('invoice_id', $invoiceIds)->delete();
         $fx->table('invoices')->whereIn('id', $invoiceIds)->delete();
         $fx->table('follow_ups')->whereIn('org_id', $orgIds)->delete();
+        $fx->table('prescription_templates')->whereIn('org_id', $orgIds)->delete();
         $fx->table('visits')->whereIn('org_id', $orgIds)->delete();
         $fx->table('patients')->whereIn('org_id', $orgIds)->delete();
         $fx->table('services')->whereIn('org_id', $orgIds)->delete();

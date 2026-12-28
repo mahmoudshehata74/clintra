@@ -36,6 +36,7 @@ const ENTITY_GROUP: Partial<Record<string, AuditGroup>> = {
   membership_practitioners: "settings",
   practitioners: "settings",
   message_templates: "settings",
+  prescription_templates: "settings",
 };
 
 /** The filter a row's entity is listed under, or null for one listed under "الكل" only. */

@@ -67,7 +67,8 @@ class SyncBootstrapPuller
      * a corrected visit in the window. follow_ups come when their visit is in
      * the window or they are still open and due within the last 180 days, so
      * an overdue follow-up of an older visit reaches a fresh device too, as an
-     * active care plan does. Each
+     * active care plan does. prescription_templates come whole while active:
+     * a practitioner's saved lists are not tied to a day. Each
      * stage was appended after the existing ones, so a cursor minted before it
      * existed keeps its meaning.
      */
@@ -100,7 +101,9 @@ class SyncBootstrapPuller
     /** Open follow-ups due at most this many days ago come with the bootstrap. */
     private const OPEN_FOLLOW_UP_DAYS = 180;
 
-    private const STAGE_DONE = 13;
+    private const STAGE_PRESCRIPTION_TEMPLATES = 13;
+
+    private const STAGE_DONE = 14;
 
     /**
      * @return array{cursor: string, has_more: bool, rows: list<array{entity: string, entity_id: string, rev: int, payload: array<string, mixed>}>}
@@ -254,6 +257,12 @@ class SyncBootstrapPuller
                 ->orderBy('id')
                 ->limit(self::PAGE_SIZE + 1)
                 ->get(),
+            self::STAGE_PRESCRIPTION_TEMPLATES => DB::table('prescription_templates')
+                ->whereNull('archived_at')
+                ->when($afterId !== null, fn ($q) => $q->where('id', '>', $afterId))
+                ->orderBy('id')
+                ->limit(self::PAGE_SIZE + 1)
+                ->get(),
             default => throw new InvalidArgumentException("unknown bootstrap stage: {$stage}"),
         };
     }
@@ -308,6 +317,7 @@ class SyncBootstrapPuller
             self::STAGE_SCHEDULE_EXCEPTIONS => 'schedule_exceptions',
             self::STAGE_VISIT_FORM_REVISIONS => 'visit_form_revisions',
             self::STAGE_FOLLOW_UPS => 'follow_ups',
+            self::STAGE_PRESCRIPTION_TEMPLATES => 'prescription_templates',
         };
     }
 
@@ -320,7 +330,7 @@ class SyncBootstrapPuller
             return [self::STAGE_DAY_STATE, null];
         }
 
-        if (! preg_match('/^([0-9]|1[0-2]):([0-9a-fA-F-]*)$/', $cursor, $matches)) {
+        if (! preg_match('/^([0-9]|1[0-3]):([0-9a-fA-F-]*)$/', $cursor, $matches)) {
             throw new InvalidArgumentException("malformed bootstrap cursor: {$cursor}");
         }
 

@@ -187,6 +187,18 @@ class SyncOpApplier
             return $followUpRule;
         }
 
+        $prescriptionTemplateRule = $this->applyPrescriptionTemplateRule($op, $table);
+
+        if ($prescriptionTemplateRule !== null) {
+            return $prescriptionTemplateRule;
+        }
+
+        $prescriptionItemRule = $this->applyPrescriptionItemDurationRule($op, $table);
+
+        if ($prescriptionItemRule !== null) {
+            return $prescriptionItemRule;
+        }
+
         $paymentBranchRule = $this->applyPaymentBranchRule($op, $table);
 
         if ($paymentBranchRule !== null) {
@@ -1340,6 +1352,146 @@ class SyncOpApplier
         return $status === 'closed'
             && in_array($row['closed_reason'] ?? null, SyncableTables::FOLLOW_UP_CLOSE_REASONS, true)
             && is_string($row['closed_by'] ?? null) && $this->isTimestamp($row['closed_at'] ?? null);
+    }
+
+    /**
+     * The saved prescription list rule ("روشتات محفوظة", docs/design-phase-2-4.md's
+     * P3; docs/schema.md's v33 additions):
+     *
+     * - A delete is `prescription_template_immutable` (a list is archived).
+     * - The merged row must hold a name (1 to 80 characters), 1 to 20 items
+     *   each shaped as a drug line (SyncableTables::PRESCRIPTION_TEMPLATE_ITEM_KEYS
+     *   only; a name and instructions; a duration of 1 to 730 days or none,
+     *   and none when ongoing), and archived_at empty or a time
+     *   (`prescription_template_invalid`).
+     * - An active list's name, compared trimmed and case-blind, is not
+     *   another active list's of the same practitioner
+     *   (`conflict_template_name_taken`).
+     * - In an enforced organization only the practitioner it belongs to
+     *   creates or changes it (`permission_denied`). In an unenforced one that
+     *   is the web writer's rule only, as for prescriptions.
+     *
+     * An update of a row the caller cannot see is left to the update itself.
+     *
+     * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
+     */
+    private function applyPrescriptionTemplateRule(array $op, string $table): ?array
+    {
+        if ($table !== 'prescription_templates') {
+            return null;
+        }
+
+        if ($op['action'] === 'delete') {
+            return $this->rejected($op, 'prescription_template_immutable');
+        }
+
+        $payload = is_array($op['payload'] ?? null) ? $op['payload'] : [];
+        $stored = $op['action'] === 'update' ? DB::table('prescription_templates')->where('id', $op['entity_id'])->first() : null;
+
+        if ($op['action'] === 'update' && $stored === null) {
+            return null;
+        }
+
+        $row = array_merge($stored === null ? [] : (array) $stored, $payload);
+        if (is_string($row['items'] ?? null)) {
+            $row['items'] = json_decode($row['items'], true);
+        }
+
+        $name = $row['name'] ?? null;
+        $archivedAt = $row['archived_at'] ?? null;
+        if (! is_string($name) || trim($name) === '' || mb_strlen($name) > SyncableTables::PRESCRIPTION_TEMPLATE_NAME_MAX_LENGTH
+            || ! $this->isTemplateItemList($row['items'] ?? null)
+            || ($archivedAt !== null && ! $this->isTimestamp($archivedAt))
+            || ! is_string($row['practitioner_id'] ?? null) || ! Str::isUuid($row['practitioner_id'])) {
+            return $this->rejected($op, 'prescription_template_invalid');
+        }
+
+        if ($this->identity !== null) {
+            $practitioner = DB::table('memberships')->where('id', $this->identity['membership_id'])->value('practitioner_id');
+            if ($practitioner === null || strtolower((string) $practitioner) !== strtolower($row['practitioner_id'])) {
+                return $this->rejected($op, 'permission_denied');
+            }
+        }
+
+        if ($archivedAt === null && DB::table('prescription_templates')
+            ->where('practitioner_id', $row['practitioner_id'])
+            ->whereNull('archived_at')
+            ->where('id', '<>', $op['entity_id'])
+            ->whereRaw('lower(btrim(name)) = lower(btrim(?))', [$name])
+            ->exists()) {
+            return $this->rejected($op, 'conflict_template_name_taken');
+        }
+
+        return null;
+    }
+
+    /** A saved list's items: 1 to 20 drug lines, each holding only the keys a doctor types, shaped as prescription_items holds them. */
+    private function isTemplateItemList(mixed $items): bool
+    {
+        if (! is_array($items) || ! array_is_list($items) || $items === []
+            || count($items) > SyncableTables::PRESCRIPTION_TEMPLATE_MAX_ITEMS) {
+            return false;
+        }
+
+        foreach ($items as $item) {
+            if (! is_array($item) || array_is_list($item)
+                || array_diff(array_keys($item), SyncableTables::PRESCRIPTION_TEMPLATE_ITEM_KEYS) !== []) {
+                return false;
+            }
+            foreach (['name', 'instructions'] as $required) {
+                if (! is_string($item[$required] ?? null) || trim($item[$required]) === '' || mb_strlen($item[$required]) > 500) {
+                    return false;
+                }
+            }
+            foreach (['form', 'duration', 'note'] as $optional) {
+                $value = $item[$optional] ?? null;
+                if ($value !== null && (! is_string($value) || mb_strlen($value) > 500)) {
+                    return false;
+                }
+            }
+            if (! $this->isDuration($item['duration_days'] ?? null, $item['is_ongoing'] ?? false)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** A drug line's number of days and its "مستمر": days 1 to 730 or none, a boolean, and no days when ongoing. */
+    private function isDuration(mixed $days, mixed $ongoing): bool
+    {
+        if (! is_bool($ongoing)) {
+            return false;
+        }
+        if ($days === null) {
+            return true;
+        }
+
+        return is_int($days) && $days >= 1 && $days <= SyncableTables::PRESCRIPTION_MAX_DURATION_DAYS && ! $ongoing;
+    }
+
+    /**
+     * prescription_items' duration_days and is_ongoing (docs/schema.md's v33
+     * additions), on a create or wherever an update names either: the merged
+     * row must hold a duration of 1 to 730 days or none, a boolean, and no
+     * days when ongoing (`prescription_item_invalid`). A device from before
+     * them names neither; the columns' defaults then apply.
+     *
+     * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
+     */
+    private function applyPrescriptionItemDurationRule(array $op, string $table): ?array
+    {
+        $payload = is_array($op['payload'] ?? null) ? $op['payload'] : [];
+        if ($table !== 'prescription_items' || $op['action'] === 'delete'
+            || (! array_key_exists('duration_days', $payload) && ! array_key_exists('is_ongoing', $payload))) {
+            return null;
+        }
+
+        $stored = $op['action'] === 'update' ? DB::table('prescription_items')->where('id', $op['entity_id'])->first() : null;
+        $days = array_key_exists('duration_days', $payload) ? $payload['duration_days'] : ($stored->duration_days ?? null);
+        $ongoing = array_key_exists('is_ongoing', $payload) ? $payload['is_ongoing'] : ($stored === null ? false : (bool) $stored->is_ongoing);
+
+        return $this->isDuration($days === null ? null : $days, $ongoing) ? null : $this->rejected($op, 'prescription_item_invalid');
     }
 
     /** A follow-up's created_by or closed_by claim, held as SyncableTables::ACTOR_COLUMNS are (claimsActorInOrg, claimsProvenActor). */

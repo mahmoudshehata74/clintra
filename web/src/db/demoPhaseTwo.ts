@@ -5,6 +5,7 @@ import { addDaysToClinicDay, cairoInstant, todayInCairo, type ClinicDay } from "
 import { VisitSource } from "../domain/visitSource";
 import { VisitStatus } from "../domain/visitStatus";
 import type { ClintraDatabase } from "./database";
+import { buildDemoPrescriptions } from "./demoPrescriptions";
 import {
   CarePlanItemStatus,
   CarePlanStatus,
@@ -30,7 +31,10 @@ export async function seedPhaseTwoDemo(db: ClintraDatabase, now: Date = new Date
   const today = todayInCairo(now);
   await db.transaction(
     "rw",
-    [db.organizations, db.locations, db.practitioners, db.memberships, db.services, db.patients, db.visits, db.follow_ups, db.care_plans, db.care_plan_items],
+    [
+      db.organizations, db.locations, db.practitioners, db.memberships, db.services, db.patients, db.visits, db.follow_ups,
+      db.care_plans, db.care_plan_items, db.prescription_templates, db.prescriptions, db.prescription_items,
+    ],
     async () => {
       if ((await db.follow_ups.count()) > 0) {
         return;
@@ -161,6 +165,18 @@ export async function seedPhaseTwoDemo(db: ClintraDatabase, now: Date = new Date
       ]);
       await db.care_plans.add(plan);
       await db.care_plan_items.bulkAdd(items);
+
+      // P3: the doctor's saved lists, and سلوى's printed prescription from her visit (db/demoPrescriptions.ts).
+      const prescribing = buildDemoPrescriptions({
+        owner,
+        practitionerId: practitioner.id,
+        earlierVisit: hudaVisit,
+        printedAt: hudaVisit.ended_at ?? createdAt,
+        createdAt,
+      });
+      await db.prescription_templates.bulkAdd(prescribing.templates);
+      await db.prescriptions.bulkAdd(prescribing.prescriptions);
+      await db.prescription_items.bulkAdd(prescribing.items);
     },
   );
 }

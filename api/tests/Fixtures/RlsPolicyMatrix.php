@@ -143,6 +143,11 @@ return [
     'prescription_items' => [
         'prescription_id' => ['prescriptions', true, false],
     ],
+    'prescription_templates' => [
+        'created_by' => ['memberships', true, true],
+        'org_id' => ['organizations', true, false],
+        'practitioner_id' => ['practitioners', true, true],
+    ],
     'prescriptions' => [
         'created_by' => ['memberships', true, true],
         'location_id' => ['locations', true, true],

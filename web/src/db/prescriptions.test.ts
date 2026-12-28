@@ -13,6 +13,7 @@ import {
   markPrescriptionPrinted,
   PrescriptionError,
   removePrescriptionItem,
+  repeatLastPrescription,
   updatePrescriptionItem,
   type PrescriptionItemFields,
 } from "./prescriptions";
@@ -138,7 +139,10 @@ describe("addPrescriptionItem", () => {
       rev: 1,
     });
     expect(formatPrescriptionNumber(result.prescription)).toBe(`RX-${year}-0001`);
-    expect(result.item).toEqual({ id: result.item.id, prescription_id: result.prescription.id, ...DICLOFENAC, position: 1, rev: 1 });
+    // "7 أيام" prints as typed; its number of days is read from it (domain/rxDuration.ts).
+    expect(result.item).toEqual({
+      id: result.item.id, prescription_id: result.prescription.id, ...DICLOFENAC, duration_days: 7, is_ongoing: false, position: 1, rev: 1,
+    });
     expect(await db.prescriptions.get(result.prescription.id)).toEqual(result.prescription);
     expect(await db.prescription_items.get(result.item.id)).toEqual(result.item);
 
@@ -311,7 +315,7 @@ describe("updatePrescriptionItem", () => {
     const auditLogId = await updatePrescriptionItem(db, item.id, { ...DICLOFENAC, duration: " 5 أيام ", note: "" });
 
     const stored = await db.prescription_items.get(item.id);
-    expect(stored).toEqual({ ...item, duration: "5 أيام", note: null });
+    expect(stored).toEqual({ ...item, duration: "5 أيام", duration_days: 5, note: null });
     const audit = await db.audit_log.get(auditLogId!);
     expect([audit?.entity, audit?.action, audit?.before, audit?.after]).toEqual(["prescription_items", AuditAction.Update, item, stored]);
     const ops = await opsFor("prescription_items", item.id);
@@ -517,7 +521,86 @@ describe("PrescriptionItem shape", () => {
     const visit = await makeVisit();
     const { item } = await addPrescriptionItem(db, visit.id, DICLOFENAC);
     expect(Object.keys(item).sort()).toEqual(
-      (["id", "prescription_id", "name", "form", "instructions", "duration", "note", "position", "rev"] satisfies (keyof PrescriptionItem)[]).sort(),
+      ([
+        "id", "prescription_id", "name", "form", "instructions", "duration", "duration_days", "is_ongoing", "note", "position", "rev",
+      ] satisfies (keyof PrescriptionItem)[]).sort(),
     );
   });
 });
+
+describe("repeatLastPrescription", () => {
+  async function prescribe(visit: Visit, lines: PrescriptionItemFields[]): Promise<void> {
+    for (const line of lines) {
+      await addPrescriptionItem(db, visit.id, line);
+    }
+  }
+
+  it("copies the patient's latest earlier prescription, of any doctor, in one write, leaving out a drug already there", async () => {
+    const older = await makeVisit(VisitStatus.Completed, { visit_date: "2026-08-01" });
+    await prescribe(older, [VOLTAREN]);
+    const own = (await db.practitioners.get(prescriber.practitioner_id!))!;
+    const otherDoctor = { ...own, id: id(), full_name: "سارة حسن" };
+    await db.practitioners.add(otherDoctor);
+    const latest = await makeVisit(VisitStatus.Completed, { visit_date: "2026-08-24", practitioner_id: otherDoctor.id });
+    // Written as that doctor would: straight into the store.
+    const rx = await addPrescriptionWithoutChecks(latest);
+    await db.prescription_items.bulkAdd([
+      { id: id(), prescription_id: rx.id, ...DICLOFENAC, form: "Tablet", note: null, duration: "7 أيام", duration_days: 7, is_ongoing: false, position: 1, rev: 1 } as PrescriptionItem,
+      { id: id(), prescription_id: rx.id, name: "Paracetamol 500mg", form: null, instructions: "قرص عند الحاجة", duration: "مستمر", duration_days: null, is_ongoing: true, note: null, position: 2, rev: 1 },
+    ]);
+
+    const today = await makeVisit(VisitStatus.InRoom, { visit_date: "2026-09-07" });
+    await prescribe(today, [{ ...PARACETAMOL, name: "  paracetamol 500MG " }]);
+    const before = await db.sync_ops.count();
+    const result = await repeatLastPrescription(db, today.id);
+
+    expect([result.items.length, result.skipped]).toEqual([1, 1]);
+    const items = await db.prescription_items.where("prescription_id").equals(result.prescription!.id).sortBy("position");
+    expect(items.map((item) => [item.name, item.duration, item.duration_days, item.is_ongoing, item.position])).toEqual([
+      ["paracetamol 500MG", null, null, false, 1],
+      ["Diclofenac 50mg", "7 أيام", 7, false, 2],
+    ]);
+    expect(result.prescription!.printed_at).toBeNull();
+    expect((await db.sync_ops.count()) - before).toBe(1);
+  });
+
+  it("creates the visit's prescription when it has none, and refuses when the patient has nothing to repeat", async () => {
+    const today = await makeVisit(VisitStatus.InRoom);
+    const counts = await writeCounts();
+    await expect(repeatLastPrescription(db, today.id)).rejects.toThrow(PrescriptionError.NoPreviousPrescription);
+    expect(await writeCounts()).toEqual(counts);
+
+    const older = await makeVisit(VisitStatus.Completed, { visit_date: "2026-08-01" });
+    await prescribe(older, [VOLTAREN, PARACETAMOL]);
+    const result = await repeatLastPrescription(db, today.id);
+    expect(result.items.map((item) => item.name)).toEqual([VOLTAREN.name, PARACETAMOL.name]);
+    expect(result.prescriptionAuditLogId).not.toBeNull();
+  });
+
+  it("refuses a printed prescription and a writer who is not the prescriber, writing nothing", async () => {
+    const older = await makeVisit(VisitStatus.Completed, { visit_date: "2026-08-01" });
+    await prescribe(older, [VOLTAREN]);
+    const today = await makeVisit(VisitStatus.InRoom);
+    const { prescription } = await addPrescriptionItem(db, today.id, PARACETAMOL);
+    await markPrescriptionPrinted(db, prescription.id);
+    const counts = await writeCounts();
+    await expect(repeatLastPrescription(db, today.id)).rejects.toThrow(PrescriptionError.Printed);
+
+    const fresh = await makeVisit(VisitStatus.InRoom);
+    const assistant = (await db.memberships.toArray()).find((membership) => membership.practitioner_id === null)!;
+    setActiveMembershipId(assistant.id);
+    await expect(repeatLastPrescription(db, fresh.id)).rejects.toThrow(PrescriptionError.NotPrescriber);
+    expect(await writeCounts()).toEqual(counts);
+  });
+});
+
+/** Another doctor's prescription for a visit, written straight into the store (that doctor's device wrote it). */
+async function addPrescriptionWithoutChecks(visit: Visit): Promise<Prescription> {
+  const prescription: Prescription = {
+    id: id(), org_id: visit.org_id, location_id: visit.location_id, visit_id: visit.id, patient_id: visit.patient_id,
+    practitioner_id: visit.practitioner_id, series: 9, issued_year: 2026, number: 1, diagnosis: null, printed_at: null,
+    created_by: prescriber.id, created_at: "2026-08-24T08:00:00.000Z", rev: 1,
+  };
+  await db.prescriptions.add(prescription);
+  return prescription;
+}

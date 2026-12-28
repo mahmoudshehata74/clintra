@@ -211,7 +211,7 @@ const PAIRS: readonly Pair[] = [
     })),
   ),
   { group: "Tone text on surfaces", text: "copper-ink", background: "copper 12% over card", use: "the care-plan entry's progress" },
-  { group: "Tone text on its wash", text: "green", background: "green-wash", use: "soft badges, secondary and outline buttons, pressed chips (the visit's follow-up chips)" },
+  { group: "Tone text on its wash", text: "green", background: "green-wash", use: "soft badges, secondary and outline buttons, pressed chips (the visit's follow-up and duration chips), "ضيفها" and "كرّر آخر وصفة"" },
   { group: "Tone text on its wash", text: "copper-ink", background: "copper-wash", use: "soft badges, pressed tabs (the follow-ups page's), the in-room row, the next session" },
   { group: "Tone text on its wash", text: "danger", background: "danger-wash", use: "soft badges, danger buttons, the no-show row" },
   { group: "Tone text on its wash", text: "warning", background: "warning-wash", use: "soft badges, the late notes" },

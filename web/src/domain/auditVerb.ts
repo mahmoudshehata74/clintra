@@ -251,6 +251,8 @@ const CREATE_VERBS: Partial<Record<string, string>> = {
   care_plan_items: "أضاف جلسات للخطة",
   // A follow-up set from the visit (db/followUps.ts): its date, never more.
   follow_ups: "حدّد متابعة",
+  // A doctor's saved prescription list (db/prescriptionTemplates.ts): the verb only, never its name or drugs.
+  prescription_templates: "حفظ روشتة",
   // A correction of a completed visit's form (db/visitCorrections.ts); its
   // line names the patient, never the text or the reason.
   visit_form_revisions: "عدّل نموذج زيارة مكتملة",
@@ -295,6 +297,7 @@ const FALLBACK_UPDATE_VERBS: Partial<Record<string, string>> = {
   care_plans: CARE_PLAN_EDIT_VERB,
   care_plan_items: CARE_PLAN_EDIT_VERB,
   follow_ups: "غيّر ميعاد المتابعة",
+  prescription_templates: "عدّل روشتة محفوظة",
   services: "عدّل خدمة",
   service_price_overrides: "عدّل سعر خاص",
   schedules: "عدّل مواعيد العمل",
@@ -361,6 +364,9 @@ export function describeAuditVerb(row: AuditVerbRow): string {
 
   if (row.entity === "follow_ups" && statusChanged) {
     return afterStatus === FollowUpStatus.Closed ? FOLLOW_UP_CLOSE_VERB : FOLLOW_UP_REOPEN_VERB;
+  }
+  if (row.entity === "prescription_templates" && fieldOf(row.before, "archived_at") == null && fieldOf(row.after, "archived_at") != null) {
+    return "شال روشتة محفوظة";
   }
   // A closed follow-up closed again for another reason ("من غير متابعة" over the front desk's close).
   if (row.entity === "follow_ups" && afterStatus === FollowUpStatus.Closed && fieldOf(row.before, "closed_reason") !== fieldOf(row.after, "closed_reason")) {

@@ -286,6 +286,23 @@ test("visit sheet: the follow-up's other-date form", async ({ page }) => {
   await guard(page, "visit sheet, follow-up date form");
 });
 
+test("visit sheet: the prescription's actions, drug form and saved lists", async ({ page }) => {
+  await karimInRoom(page);
+  await lengthenNames(page);
+  const workspace = await openVisitSheet(page);
+  await workspace.getByRole("button", { name: VISIT.rxAdd, exact: true }).click();
+  await expect(workspace.getByRole("group", { name: VISIT.rxDurationChipsLabel, exact: true })).toBeVisible();
+  await guard(page, "visit sheet, drug form with duration chips");
+  await workspace.getByRole("button", { name: VISIT.rxCancel, exact: true }).click();
+  await workspace.getByRole("button", { name: VISIT.rxFromSaved, exact: true }).click();
+  const saved = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: VISIT.rxTemplatesTitle }) });
+  await expect(saved.getByRole("listitem").first()).toBeVisible();
+  await guard(page, "saved prescription lists");
+  await saved.getByRole("button", { name: VISIT.rxTemplateEdit, exact: true }).first().click();
+  await expect(saved.getByLabel(VISIT.rxSaveNameLabel, { exact: true })).toBeVisible();
+  await guard(page, "saved prescription list, editing");
+});
+
 test("care plan sheet", async ({ page }) => {
   const workspace = await karimWorkspaceOnPlanDay(page);
   const plan = await fillNewPlan(page, workspace, PLAN_GOAL, [{ service: "كشف عام", count: "3", gap: "7" }]);
