@@ -51,6 +51,7 @@ import PrescriptionPrintSheet from "../prescription/PrescriptionPrintSheet";
 import { computeRxPrintState } from "../prescription/printModel";
 import { visitWorkspaceStrings as T } from "./strings";
 import CompletedVisitFields from "./VisitCorrection";
+import VisitSpecialtyForm from "./VisitSpecialtyForm";
 import FollowUpChips from "./FollowUpChips";
 import VisitVitalsFields from "./VisitVitalsFields";
 import {
@@ -402,6 +403,16 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
             visitId={visit.id}
             stored={data.values}
             asksPregnancy={asksPregnancy(data.patient, todayInCairo(now))}
+            pendingSaves={pendingSaves}
+          />
+        )}
+
+        {canReadClinical && (
+          <VisitSpecialtyForm
+            key={`specialty-${visit.id}`}
+            visit={visit}
+            canWrite={canWriteClinical && !isSupportMode()}
+            canCorrect={canWriteClinical && !isSupportMode() && canCorrectVisit(actingMembership, visit)}
             pendingSaves={pendingSaves}
           />
         )}

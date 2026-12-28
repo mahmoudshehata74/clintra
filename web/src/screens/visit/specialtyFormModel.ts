@@ -1,4 +1,6 @@
-import type { FormField } from "../../domain/formSchema";
+import { FieldType, type FormField } from "../../domain/formSchema";
+import type { DentalChart } from "../../domain/dentalChart";
+import { findingsLine } from "./dentalChartModel";
 import { formatSlashDayMonth } from "../../domain/slashDate";
 import { specialtyFormStrings as F } from "./strings";
 
@@ -49,11 +51,6 @@ export function compareLine(
   return { text, trend };
 }
 
-/** The badge in a field's label for a session count: "جلسة 5 من 12". */
-export function sessionBadge(done: number, total: number): string {
-  return `${F.session} ${done} ${F.of} ${total}`;
-}
-
 /** "من آخر زيارة 1 / 11": a dental chart started from the patient's latest one. */
 export function fromLastVisit(day: string): string {
   return `${F.fromLastVisit} ${formatSlashDayMonth(day)}`;
@@ -65,4 +62,40 @@ export const SIDE_LABELS: Readonly<Record<"left" | "right", string>> = { left: F
 /** What the field's unit reads after its value ("110°"), or nothing. */
 export function withUnit(field: Pick<FormField, "unit">, value: number): string {
   return field.unit ? `${value}${field.unit}` : String(value);
+}
+
+/**
+ * A specialty field's answer as one line of text, for the corrections
+ * history: numbers with their unit, choices joined, yes/no in words, each
+ * measure row "ثني الركبة يمين 110°", each charted tooth "سن 36: تسوس (…)";
+ * "" for no answer.
+ */
+export function specialtyValueText(field: FormField, value: unknown): string {
+  if (value === null || value === undefined) {
+    return "";
+  }
+  switch (field.type) {
+    case FieldType.Number:
+    case FieldType.Scale:
+      return typeof value === "number" ? withUnit(field, value) : "";
+    case FieldType.YesNo:
+      return value === true ? F.yes : value === false ? F.no : "";
+    case FieldType.Multi:
+      return Array.isArray(value) ? value.join("، ") : "";
+    case FieldType.Measures:
+      return Array.isArray(value)
+        ? (value as MeasureValue[])
+            .map((row) => [row.label, row.side ? SIDE_LABELS[row.side] : null, typeof row.value === "number" ? withUnit(field, row.value) : null].filter(Boolean).join(" "))
+            .join("، ")
+        : "";
+    case FieldType.ToothChart: {
+      const teeth = (value as DentalChart).teeth ?? {};
+      return Object.keys(teeth)
+        .sort()
+        .map((tooth) => `${F.toothPrefix} ${tooth}: ${findingsLine(teeth[tooth])}`)
+        .join("؛ ");
+    }
+    default:
+      return typeof value === "string" ? value.trim() : "";
+  }
 }

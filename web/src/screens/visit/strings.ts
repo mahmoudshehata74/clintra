@@ -177,7 +177,6 @@ export const specialtyFormStrings = {
   same: "زي ما هو",
   session: "جلسة",
   visitWord: "زيارة",
-  of: "من",
   fromLastVisit: "من آخر زيارة",
   sideLeft: "شمال",
   sideRight: "يمين",

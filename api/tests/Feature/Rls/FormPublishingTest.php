@@ -216,3 +216,25 @@ test('a doctor\'s form is a system form or the clinic\'s own, the owner\'s choic
     expect($push(['specialty_id' => $ours['template_id']], 2)['status'])->toBe('accepted');
     expect($this->fx()->table('practitioners')->where('id', $practitionerId)->value('specialty_id'))->toBe($ours['template_id']);
 });
+
+test('a new device\'s bootstrap brings the clinic\'s own forms, archived ones too, never another clinic\'s', function () {
+    $credential = makeAuthenticatedDevice();
+    $kept = publishBody();
+    $archived = publishBody(['name' => 'نموذج قديم']);
+    publishForm($credential['token'], $kept)->assertCreated();
+    publishForm($credential['token'], $archived)->assertCreated();
+    $this->withToken($credential['token'])->postJson('/api/forms/'.$archived['template_id'].'/archive')->assertOk();
+    $other = makeAuthenticatedDevice();
+    $theirs = publishBody();
+    publishForm($other['token'], $theirs)->assertCreated();
+
+    $rows = collect(drainBootstrap(publishSecondDevice($credential)));
+
+    expect($rows->where('entity', 'specialty_templates')->pluck('entity_id')->sort()->values()->all())
+        ->toBe(collect([$kept['template_id'], $archived['template_id']])->sort()->values()->all());
+    expect($rows->where('entity', 'form_definitions')->pluck('entity_id')->sort()->values()->all())
+        ->toBe(collect([$kept['definition_id'], $archived['definition_id']])->sort()->values()->all());
+    expect($rows->firstWhere('entity_id', $kept['definition_id'])['payload']['schema'])->toEqual($kept['schema']);
+    bootstrapPull($credential['token'], '16:')->assertOk();
+    bootstrapPull($credential['token'], '17:')->assertStatus(422);
+});

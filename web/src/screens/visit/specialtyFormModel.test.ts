@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findingsLine, toothButtonName, toothName } from "./dentalChartModel";
-import { compareLine, numberIn, sessionBadge } from "./specialtyFormModel";
+import { compareLine, numberIn, specialtyValueText } from "./specialtyFormModel";
 
 describe("compareLine", () => {
   it("reads the first and the previous value, and which way this one went (lower is better for pain)", () => {
@@ -25,9 +25,17 @@ describe("compareLine", () => {
     expect(numberIn(7)).toBe(7);
     expect(numberIn("7")).toBeNull();
   });
+});
 
-  it("badges the session count", () => {
-    expect(sessionBadge(5, 12)).toBe("جلسة 5 من 12");
+describe("specialtyValueText", () => {
+  it("reads each kind of answer as one line for the corrections history", () => {
+    expect(specialtyValueText({ key: "p", label: "الألم", type: "scale" }, 4)).toBe("4");
+    expect(specialtyValueText({ key: "m", label: "مدى", type: "measures", unit: "°" }, [{ label: "ثني الركبة", side: "right", value: 110 }, { label: "فرد", side: null, value: null }])).toBe("ثني الركبة يمين 110°، فرد");
+    expect(specialtyValueText({ key: "y", label: "؟", type: "yesno" }, false)).toBe("لأ");
+    expect(specialtyValueText({ key: "d", label: "اتعمل", type: "multi" }, ["شد", "كمادات"])).toBe("شد، كمادات");
+    expect(specialtyValueText({ key: "t", label: "الأسنان", type: "tooth_chart" }, { teeth: { "36": [{ finding: "caries", surfaces: ["O"] }], "11": [{ finding: "crown" }] } }))
+      .toBe("سن 11: تركيبة؛ سن 36: تسوس (إطباقي O)");
+    expect(specialtyValueText({ key: "x", label: "نص", type: "text" }, null)).toBe("");
   });
 });
 
