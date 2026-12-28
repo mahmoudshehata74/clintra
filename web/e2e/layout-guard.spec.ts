@@ -318,7 +318,8 @@ test("visit sheet: the prescription's actions, drug form and saved lists", async
   const saved = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: VISIT.rxTemplatesTitle }) });
   await expect(saved.getByRole("listitem").first()).toBeVisible();
   await guard(page, "saved prescription lists");
-  await saved.getByRole("button", { name: VISIT.rxTemplateEdit, exact: true }).first().click();
+  // The lists' own list: the visit sheet around it has its own "عدّل" (the clinical strip's).
+  await saved.getByRole("list", { name: VISIT.rxTemplatesTitle, exact: true }).getByRole("button", { name: VISIT.rxTemplateEdit, exact: true }).first().click();
   await expect(saved.getByLabel(VISIT.rxSaveNameLabel, { exact: true })).toBeVisible();
   await guard(page, "saved prescription list, editing");
 });
