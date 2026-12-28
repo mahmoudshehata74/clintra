@@ -39,7 +39,7 @@ test("a patient who asked from the link to move shows on the day row and in the 
 
   // The morning summary is the doctor's screen's first card.
   await openDoctorDay(page);
-  await expect(page.getByText(M.postponeRequests, { exact: true })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: M.postponeRequests })).toContainText("1");
   await sidebar(page).getByRole("button", { name: SIDEBAR.navDay, exact: true }).click();
   await selectPractitioner(page, SLOTS_DR);
   const row = rowFor(page, name);
