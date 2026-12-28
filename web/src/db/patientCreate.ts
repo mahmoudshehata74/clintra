@@ -1,4 +1,5 @@
 import { id } from "../domain/id";
+import type { PatientGender } from "../domain/patientDetails";
 import { resolveActingMembership } from "./actingMembership";
 import type { ClintraDatabase } from "./database";
 import { mutate } from "./mutate";
@@ -10,6 +11,10 @@ export interface CreatePatientInput {
   fullName: string;
   /** Already normalised E.164, or null when no phone was given. */
   phone: string | null;
+  /** Optional; null when not given. */
+  gender?: PatientGender | null;
+  /** Optional, already checked (domain/patientDetails.ts); null when not given. */
+  birthYear?: number | null;
 }
 
 export interface CreatePatientResult {
@@ -18,9 +23,9 @@ export interface CreatePatientResult {
 }
 
 /**
- * Creates a patient with only the fields the booking sheet's new-patient form
- * collects — no gender, birth year or note, which stay optional and are left
- * for a patient screen that does not exist yet. Written through mutate() like
+ * Creates a patient with the fields the booking sheet's new-patient form
+ * collects: the name, and the optional phone, sex and birth year (no note).
+ * Written through mutate() like
  * every other write, returning the audit_log id so a caller booking a visit
  * for this patient in the same flow can bundle it into a two-step undo (see
  * undoMostRecentPatientMutation in mutate.ts).
@@ -41,8 +46,8 @@ export async function createPatient(
     org_id: input.orgId,
     full_name: input.fullName,
     phone: input.phone,
-    gender: null,
-    birth_year: null,
+    gender: input.gender ?? null,
+    birth_year: input.birthYear ?? null,
     note: null,
     created_at: new Date().toISOString(),
     archived_at: null,

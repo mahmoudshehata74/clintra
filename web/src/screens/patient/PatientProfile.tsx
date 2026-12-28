@@ -10,12 +10,15 @@ import { createPortal } from "react-dom";
 import { useGuardedActingMembership } from "../../auth/useActingMembership";
 import Ltr from "../../components/Ltr";
 import SlashDate from "../../components/SlashDate";
+import { TextInput } from "../../components/ui/Field";
 import Button from "../../components/ui/Button";
 import ToggleGroup from "../../components/ui/ToggleGroup";
 import { db } from "../../db/database";
 import type { Invoice, Patient, PrescriptionItem, Visit } from "../../db/types";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { archivePatient, restorePatient, setMessagesOptOut } from "../../db/patientArchive";
+import { setPatientDetails } from "../../db/patientDetails";
+import { parseBirthYear, PatientGender } from "../../domain/patientDetails";
 import { markVisitCompleted } from "../../db/visitAttendance";
 import { findGeneralFormDefinition, readVisitFormValues, type VisitFormFieldValues } from "../../db/visitForm";
 import { readsClinicalText } from "../../domain/clinicalAccess";
@@ -215,7 +218,14 @@ export default function PatientProfile({ patientId, initialTab = "all" }: Patien
           {hero.stalledLine}
         </p>
       )}
-      {access.allows("patients.archive") && <ArchiveBar patient={data.patient} />}
+      {access.allows("patients.archive") ? (
+        <ArchiveBar patient={data.patient} />
+      ) : (
+        // Sex and birth year are anyone's to record (the visit asks pregnancy by them), archiving is not.
+        <div data-support-write className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule px-6 py-2.5 max-[600px]:px-[18px]">
+          <PatientDetailsEditor patient={data.patient} />
+        </div>
+      )}
 
       {/* `.pt-tabs` */}
       <div data-support-navigation className="border-b border-rule bg-field px-[18px] py-2">
@@ -413,6 +423,95 @@ function ArchiveBar({ patient }: { patient: Patient }) {
       </Button>
       <Button variant="secondary" size="sm" disabled={isSaving} onClick={() => void toggle()}>
         {archived ? T.restoreAction : T.archiveAction}
+      </Button>
+      <PatientDetailsEditor patient={patient} />
+      {error && (
+        <p role="alert" className="m-0 w-full text-[12.5px] font-semibold text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * "النوع وسنة الميلاد": both optional (db/patientDetails.ts). The visit asks
+ * pregnancy only when the sex is recorded. No prototype screen for it: tokens
+ * and shared components only.
+ */
+function PatientDetailsEditor({ patient }: { patient: Patient }) {
+  const [open, setOpen] = useState(false);
+  const [gender, setGender] = useState<PatientGender | null>(null);
+  const [birthYear, setBirthYear] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  function start() {
+    setGender(patient.gender === PatientGender.Male || patient.gender === PatientGender.Female ? patient.gender : null);
+    setBirthYear(patient.birth_year === null ? "" : String(patient.birth_year));
+    setError(null);
+    setOpen(true);
+  }
+
+  async function save() {
+    const year = parseBirthYear(birthYear, new Date().getFullYear());
+    if (year === undefined) {
+      setError(T.detailsBirthYearInvalid);
+      return;
+    }
+    setError(null);
+    setIsSaving(true);
+    try {
+      await setPatientDetails(db, patient.id, { gender, birthYear: year });
+      setOpen(false);
+    } catch (caught) {
+      console.error(caught);
+      setError(T.detailsFailed);
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <Button variant="plain" size="sm" onClick={start}>
+        {T.detailsAction}
+      </Button>
+    );
+  }
+  return (
+    <div role="group" aria-label={T.detailsAction} className="flex w-full flex-wrap items-center gap-2">
+      {([
+        [PatientGender.Male, T.genderMale],
+        [PatientGender.Female, T.genderFemale],
+      ] as const).map(([value, label]) => (
+        <Button
+          key={value}
+          type="button"
+          size="sm"
+          variant={gender === value ? "secondary" : "plain"}
+          aria-pressed={gender === value}
+          onClick={() => setGender((current) => (current === value ? null : value))}
+        >
+          {label}
+        </Button>
+      ))}
+      <label className="flex items-center gap-2 text-[12.5px] font-semibold text-muted">
+        {T.detailsBirthYear}
+        <TextInput
+          type="text"
+          inputMode="numeric"
+          maxLength={4}
+          className="w-[90px]"
+          value={birthYear}
+          onChange={(event) => setBirthYear(event.target.value)}
+        />
+      </label>
+      <Button variant="primary" size="sm" disabled={isSaving} onClick={() => void save()}>
+        {T.detailsSave}
+      </Button>
+      <Button variant="secondary" size="sm" onClick={() => setOpen(false)}>
+        {T.detailsBack}
       </Button>
       {error && (
         <p role="alert" className="m-0 w-full text-[12.5px] font-semibold text-danger">

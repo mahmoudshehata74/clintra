@@ -85,6 +85,7 @@ const REASON_LABELS: Record<string, string> = {
   attachment_immutable: "المرفق مينفعش يتمسح، بيتشال بس",
   visit_link_immutable: "لينك التأكيد مينفعش يتغيّر",
   visit_link_invalid: "لينك التأكيد ماتعملش: الزيارة عدّت أو اتلغت",
+  patient_invalid: "النوع أو سنة الميلاد مش صح: النوع ذكر أو أنثى، والسنة من 1900 لحد السنة دي",
   attachment_invalid: "المرفق ده مش صالح: الاسم لحد 120 حرف، والنوع صورة أو PDF لحد 8 ميجا",
   // An attachment's bytes the server refused (sync/attachmentUploader.ts): the file stays on this device.
   quota_exceeded: "مساحة المرفقات بتاعة العيادة خلصت، والملف لسه على الجهاز ده",

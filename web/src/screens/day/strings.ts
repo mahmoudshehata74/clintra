@@ -157,6 +157,12 @@ export const dayScreenStrings = {
   newPatientOnlyNameRequiredHint: "الاسم هو المطلوب الوحيد",
   newPatientNameRequiredError: "لازم تكتب اسم المريض",
   newPatientPhoneInvalidError: "الرقم ده مش صحيح",
+  // The new-patient form's optional sex and birth year (REPORT-2: not in the design).
+  newPatientGenderLabel: "النوع (اختياري)",
+  newPatientGenderMale: "ذكر",
+  newPatientGenderFemale: "أنثى",
+  newPatientBirthYearLabel: "سنة الميلاد (اختياري)",
+  newPatientBirthYearInvalidError: "اكتب سنة الميلاد بأربع أرقام، زي 1987",
   newPatientSubmitButton: "إضافة",
   // Shown when undoing a new-patient booking reverses the visit but then the
   // patient reversal itself fails: the assistant must know the patient

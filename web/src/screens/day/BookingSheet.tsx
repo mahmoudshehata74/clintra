@@ -30,6 +30,7 @@ import {
   validateNewPatientForm,
   type NewPatientFormState,
 } from "./newPatientForm";
+import { PatientGender } from "../../domain/patientDetails";
 import { submitNewPatientForm } from "./newPatientSubmission";
 import { carePlanErrorMessage } from "../carePlan/carePlanModel";
 import { formatRelativeVisitTime } from "../doctor/doctorDay";
@@ -131,7 +132,7 @@ interface BookingSheetProps {
   onCollision: () => void;
 }
 
-const EMPTY_NEW_PATIENT_FORM: NewPatientFormState = { fullName: "", phone: "", phoneOmitted: false };
+const EMPTY_NEW_PATIENT_FORM: NewPatientFormState = { fullName: "", phone: "", phoneOmitted: false, gender: null, birthYear: "" };
 
 /** `.svc-row .svc`'s own price text, e.g. "كشف عام · 400ج" — the caller supplies the resolved price. */
 function serviceOptionLabel(service: Service, priceInPiastres: ReturnType<typeof resolveServicePrice>): string {
@@ -232,6 +233,7 @@ export default function BookingSheet({
   const newPatientValidation = validateNewPatientForm(newPatientForm);
   const nameError = !newPatientValidation.ok ? newPatientValidation.nameError : null;
   const phoneError = !newPatientValidation.ok ? newPatientValidation.phoneError : null;
+  const birthYearError = !newPatientValidation.ok ? newPatientValidation.birthYearError : null;
 
   function goToSlotsOrAutoConfirm(patient: Patient, newPatientAuditLogId?: string) {
     if (isQueueMode) {
@@ -258,7 +260,7 @@ export default function BookingSheet({
   }
 
   function handleOpenNewPatientForm() {
-    setNewPatientForm({ ...seedNewPatientFormFromQuery(query), phoneOmitted: false });
+    setNewPatientForm({ ...EMPTY_NEW_PATIENT_FORM, ...seedNewPatientFormFromQuery(query) });
     setNewPatientSubmitted(false);
     setStep({ kind: "new_patient" });
   }
@@ -478,6 +480,38 @@ export default function BookingSheet({
                 disabled={newPatientForm.phoneOmitted}
                 onChange={(event) => setNewPatientForm((prev) => ({ ...prev, phone: event.target.value }))}
                 placeholder={dayScreenStrings.newPatientPhonePlaceholder}
+              />
+            </Field>
+            <div role="group" aria-label={dayScreenStrings.newPatientGenderLabel} className="flex flex-wrap items-center gap-2">
+              <span className="text-[12.5px] font-semibold text-muted">{dayScreenStrings.newPatientGenderLabel}</span>
+              {([
+                [PatientGender.Male, dayScreenStrings.newPatientGenderMale],
+                [PatientGender.Female, dayScreenStrings.newPatientGenderFemale],
+              ] as const).map(([value, label]) => (
+                <Button
+                  key={value}
+                  type="button"
+                  size="sm"
+                  variant={newPatientForm.gender === value ? "secondary" : "plain"}
+                  aria-pressed={newPatientForm.gender === value}
+                  onClick={() => setNewPatientForm((prev) => ({ ...prev, gender: prev.gender === value ? null : value }))}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+            <Field
+              label={dayScreenStrings.newPatientBirthYearLabel}
+              id="booking-new-patient-birth-year"
+              error={newPatientSubmitted ? (birthYearError ?? undefined) : undefined}
+            >
+              <TextInput
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                value={newPatientForm.birthYear}
+                onChange={(event) => setNewPatientForm((prev) => ({ ...prev, birthYear: event.target.value }))}
+                placeholder={dayScreenStrings.newPatientBirthYearLabel}
               />
             </Field>
           </>

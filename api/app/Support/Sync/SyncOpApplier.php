@@ -198,6 +198,12 @@ class SyncOpApplier
             return $carePlanRule;
         }
 
+        $patientDetailsRule = $this->applyPatientDetailsRule($op, $table);
+
+        if ($patientDetailsRule !== null) {
+            return $patientDetailsRule;
+        }
+
         $followUpRule = $this->applyFollowUpRule($op, $table, $currentOrgId, $membershipId);
 
         if ($followUpRule !== null) {
@@ -1367,6 +1373,36 @@ class SyncOpApplier
         if ($closes && $row['closed_reason'] === 'not_needed' && ! DB::table('memberships')->where('id', $row['closed_by'])
             ->where('practitioner_id', $row['practitioner_id'] ?? null)->exists()) {
             return $this->rejected($op, 'permission_denied');
+        }
+
+        return null;
+    }
+
+    /**
+     * A patient's sex and birth year, both optional (the new-patient form and
+     * the profile): a sex is male or female, a birth year 1900 to this year in
+     * Cairo (`patient_invalid`). Only a value the op sets or changes is
+     * checked, so an older row is never refused for what it already holds.
+     *
+     * @return array{op_id: string, status: string, reason: string}|null
+     */
+    private function applyPatientDetailsRule(array $op, string $table): ?array
+    {
+        if ($table !== 'patients' || $op['action'] === 'delete' || ! is_array($op['payload'] ?? null)) {
+            return null;
+        }
+        $stored = $op['action'] === 'update' ? DB::table('patients')->where('id', $op['entity_id'])->first(['gender', 'birth_year']) : null;
+        foreach (['gender', 'birth_year'] as $column) {
+            if (! array_key_exists($column, $op['payload']) || ($stored !== null && $this->sameValue($op['payload'][$column], $stored->{$column}))) {
+                continue;
+            }
+            $value = $op['payload'][$column];
+            $valid = $value === null || ($column === 'gender'
+                ? in_array($value, ['male', 'female'], true)
+                : is_int($value) && $value >= 1900 && $value <= (int) now('Africa/Cairo')->format('Y'));
+            if (! $valid) {
+                return $this->rejected($op, 'patient_invalid');
+            }
         }
 
         return null;
