@@ -99,3 +99,24 @@ export function specialtyValueText(field: FormField, value: unknown): string {
       return typeof value === "string" ? value.trim() : "";
   }
 }
+
+/**
+ * A visit's specialty form as one line of the profile's timeline (P8):
+ * "أسنان: حشو 36" — the form's name and the first written answer (a text,
+ * then a choice); null when nothing was written.
+ */
+export function specialtyTimelineLine(name: string, fields: readonly FormField[], data: Record<string, unknown> | null): string | null {
+  if (!data) {
+    return null;
+  }
+  const order = [FieldType.Textarea, FieldType.Text, FieldType.Choice, FieldType.Multi];
+  for (const type of order) {
+    for (const field of fields.filter((candidate) => candidate.type === type)) {
+      const text = specialtyValueText(field, data[field.key]);
+      if (text) {
+        return `${name}: ${text}`;
+      }
+    }
+  }
+  return null;
+}

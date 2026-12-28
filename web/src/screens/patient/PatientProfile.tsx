@@ -1,5 +1,8 @@
 import { useState, type ReactNode } from "react";
 import AttachmentsPanel from "./AttachmentsPanel";
+import { useAttachmentFile } from "./attachmentFiles";
+import type { FormSchemaV2 } from "../../domain/formSchema";
+import { specialtyTimelineLine } from "../visit/specialtyFormModel";
 import ClinicalStrip from "./ClinicalStrip";
 import { isSupportMode } from "../../auth/supportMode";
 import { createPortal } from "react-dom";
@@ -73,6 +76,10 @@ async function loadProfile(patientId: string): Promise<PatientProfileSource | nu
     ]);
   const visits: Visit[] = allVisits.filter((visit) => visit.patient_id === patientId);
   const invoices: Invoice[] = allInvoices.filter((invoice) => invoice.patient_id === patientId);
+  const [attachments, followUps] = await Promise.all([
+    db.attachments.where("patient_id").equals(patientId).toArray(),
+    db.follow_ups.where("patient_id").equals(patientId).toArray(),
+  ]);
   const [formRows, planItems, prescriptionItems, payments, revisions] = await Promise.all([
     visits.length === 0 ? [] : db.visit_form_data.where("visit_id").anyOf(visits.map((visit) => visit.id)).toArray(),
     plans.length === 0 ? [] : db.care_plan_items.where("care_plan_id").anyOf(plans.map((plan) => plan.id)).toArray(),
@@ -89,11 +96,26 @@ async function loadProfile(patientId: string): Promise<PatientProfileSource | nu
 
   const formValuesByVisitId = new Map<string, VisitFormFieldValues>();
   const vitalsByVisitId = new Map<string, VisitVitals>();
+  const specialtyLineByVisitId = new Map<string, string>();
+  // Only the definitions and templates the patient's rows name, by key.
+  const definitions = (await db.form_definitions.bulkGet([...new Set(formRows.map((row) => row.form_definition_id))]))
+    .filter((definition) => definition !== undefined);
+  const templates = (await db.specialty_templates.bulkGet([...new Set(definitions.map((definition) => definition.template_id))]))
+    .filter((template) => template !== undefined);
+  const definitionsById = new Map(definitions.map((definition) => [definition.id, definition]));
+  const templatesById = new Map(templates.map((template) => [template.id, template]));
   for (const row of formRows) {
     if (row.form_definition_id === formDefinition.id) {
       formValuesByVisitId.set(row.visit_id, readVisitFormValues(row));
       vitalsByVisitId.set(row.visit_id, readVitals(row.data));
+      continue;
     }
+    // A specialty form's row (P6): one line for the timeline.
+    const definition = definitionsById.get(row.form_definition_id);
+    const template = definition ? templatesById.get(definition.template_id) : undefined;
+    const schema = definition?.schema as FormSchemaV2 | undefined;
+    const line = template && schema?.version === 2 ? specialtyTimelineLine(template.name, schema.fields, row.data as Record<string, unknown> | null) : null;
+    if (line) specialtyLineByVisitId.set(row.visit_id, line);
   }
   const usersById = new Map(users.map((user) => [user.id, user]));
   const staffNames = new Map<string, string>();
@@ -118,6 +140,9 @@ async function loadProfile(patientId: string): Promise<PatientProfileSource | nu
     invoices,
     payments,
     staffNames,
+    attachments,
+    followUps,
+    specialtyLineByVisitId,
     revisionCountByVisitId,
   };
 }
@@ -229,7 +254,10 @@ export default function PatientProfile({ patientId, initialTab = "all" }: Patien
               <ul className="flex flex-col gap-1.5">
                 {day.events.map((event) => (
                   <li key={event.key}>
-                    <EventRow event={event} onOpen={event.target ? () => setOpenSheet(event.target) : undefined} />
+                    <EventRow
+                      event={event}
+                      onOpen={event.target ? () => (event.target?.kind === "attachments" ? setTab("attachments") : setOpenSheet(event.target)) : undefined}
+                    />
                     <CorrectedChip event={event} onOpen={(visitId) => setOpenSheet({ kind: "history", visitId })} />
                   </li>
                 ))}
@@ -380,6 +408,8 @@ function ArchiveBar({ patient }: { patient: Patient }) {
 // ── `.pt-event` ──────────────────────────────────────────────────────────
 
 const ICON: Record<ProfileEventKind, string> = {
+  att: T.attachmentIcon,
+  fu: T.followUpIcon,
   visit: T.visitIcon,
   rx: T.rxIcon,
   msg: T.msgIcon,
@@ -395,6 +425,8 @@ const ICON_LOOK: Record<ProfileEventKind | "muted", string> = {
   msg: "border-rule bg-field text-text",
   pay: "border-[color-mix(in_srgb,var(--color-eligible)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-eligible)_15%,transparent)] text-eligible",
   note: "border-rule bg-field text-muted",
+  att: "border-copper-line bg-copper-wash text-copper-ink",
+  fu: "border-green-line bg-green-wash text-green",
   muted: "border-rule bg-field text-muted",
 };
 
@@ -440,6 +472,7 @@ function EventRow({ event, onOpen }: { event: ProfileEvent; onOpen?: () => void 
       {/* `.body` */}
       <span className="min-w-0">
         <span className={`block text-[13px] font-semibold ${event.muted ? "text-muted" : "text-text"}`}>{event.title}</span>
+        {event.thumbAttachmentId && <EventThumb attachmentId={event.thumbAttachmentId} />}
         {event.details.length > 0 && (
           <span className="mt-px block text-[11.5px] text-muted">
             {event.details.map((group, index) => (
@@ -465,6 +498,12 @@ function EventRow({ event, onOpen }: { event: ProfileEvent; onOpen?: () => void 
       {content}
     </div>
   );
+}
+
+/** An attachment's thumbnail on its timeline row (for who reads clinical content; the caller decides). */
+function EventThumb({ attachmentId }: { attachmentId: string }) {
+  const thumb = useAttachmentFile(attachmentId, "thumb", true);
+  return thumb.kind === "ready" ? <img src={thumb.url} alt="" className="mt-1 h-12 w-16 rounded-chip object-cover" /> : null;
 }
 
 /** "تم التعديل" under a corrected visit's row: opens "سجل التعديلات" (screens/visit/CorrectionHistorySheet.tsx). */

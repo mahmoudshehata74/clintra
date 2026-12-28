@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findingsLine, toothButtonName, toothName } from "./dentalChartModel";
-import { compareLine, numberIn, specialtyValueText } from "./specialtyFormModel";
+import { compareLine, numberIn, specialtyTimelineLine, specialtyValueText } from "./specialtyFormModel";
 
 describe("compareLine", () => {
   it("reads the first and the previous value, and which way this one went (lower is better for pain)", () => {
@@ -52,5 +52,19 @@ describe("the dental chart's words", () => {
     expect(findingsLine(entries)).toBe("تسوس (إطباقي O، أنسي M)، علاج عصب");
     expect(toothButtonName("36", entries, true)).toBe("سن 36: تسوس (إطباقي O، أنسي M)، علاج عصب · اتغيّر في الزيارة دي");
     expect(toothButtonName("11", [], false)).toBe("سن 11: سليم");
+  });
+});
+
+describe("specialtyTimelineLine", () => {
+  it("reads the form's name and its first written answer, a text before a choice", () => {
+    const fields = [
+      { key: "teeth", label: "الأسنان", type: "tooth_chart" as const },
+      { key: "procedure", label: "الإجراء النهارده", type: "textarea" as const },
+      { key: "done", label: "اتعمل", type: "multi" as const, options: ["شد", "كمادات"] },
+    ];
+    expect(specialtyTimelineLine("أسنان", fields, { teeth: { "36": [{ finding: "filled" }] }, procedure: "حشو 36" })).toBe("أسنان: حشو 36");
+    expect(specialtyTimelineLine("علاج طبيعي", fields, { done: ["شد"] })).toBe("علاج طبيعي: شد");
+    expect(specialtyTimelineLine("أسنان", fields, { procedure: " " })).toBeNull();
+    expect(specialtyTimelineLine("أسنان", fields, null)).toBeNull();
   });
 });

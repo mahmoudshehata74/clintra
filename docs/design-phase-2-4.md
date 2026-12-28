@@ -341,6 +341,23 @@ that was due, the plan's progress, and what is owed. It never suggests.
 The profile timeline gains attachments, specialty form lines and
 follow-ups.
 
+Decisions taken while building it:
+
+- The summary compares this visit's vitals so far (recorded on arrival)
+  with the last completed visit that has each one; nothing is compared
+  when today's are not recorded yet.
+- A new attachment is one added after the last completed visit ended
+  (its day when it has no end time); a drug that ran out is
+  `domain/rxRunOut.ts`'s; the follow-up is the patient's latest open one
+  due on or before today; the plan line names this session's number;
+  what is owed sums every unvoided invoice of the patient's visits.
+- The card shows only when it has a line, and only to who reads clinical
+  content; in the doctor's day it sits in the next patient's brief.
+- In the timeline an attachment groups under the day it records
+  (`taken_on`), an open follow-up under its due day and a closed one under
+  the day it closed; the specialty line is the form's name and its first
+  written answer.
+
 ## P9 Patient link and automatic messages (screens 31, 32)
 
 A confirmation or reminder may carry a link (`{{confirm_link}}`). The device

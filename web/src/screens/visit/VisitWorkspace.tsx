@@ -52,6 +52,7 @@ import { computeRxPrintState } from "../prescription/printModel";
 import { visitWorkspaceStrings as T } from "./strings";
 import CompletedVisitFields from "./VisitCorrection";
 import VisitSpecialtyForm from "./VisitSpecialtyForm";
+import PrevisitSummaryCard from "./PrevisitSummaryCard";
 import FollowUpChips from "./FollowUpChips";
 import VisitVitalsFields from "./VisitVitalsFields";
 import {
@@ -351,6 +352,8 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
       {/* `.visit-main` */}
       <div className="flex flex-col gap-3.5 p-5">
         <CarePlanEntry visit={visit} />
+
+        {canReadClinical && !completed && <PrevisitSummaryCard visit={visit} onOpenAttachments={() => setProfileTab("attachments")} />}
 
         {history.length > 0 && (
           <section
