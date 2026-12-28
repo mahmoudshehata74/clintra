@@ -45,7 +45,8 @@ test('clintra_app may update only the columns devices change, on memberships and
     ))->all();
 
     expect($columns('memberships'))->toBe(['display_name', 'is_active', 'location_scope', 'permissions', 'pin_hash', 'pin_salt', 'practitioner_scope', 'role']);
-    expect($columns('practitioners'))->toBe(['full_name', 'syndicate_number', 'title']);
+    // specialty_id since P6: the doctor's form, the owner's choice (2026_09_12_000094_add_system_specialty_forms.php).
+    expect($columns('practitioners'))->toBe(['full_name', 'specialty_id', 'syndicate_number', 'title']);
     expect($tableLevel('memberships'))->toBe([]);
     expect($tableLevel('practitioners'))->toBe([]);
 });

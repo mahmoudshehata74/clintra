@@ -164,9 +164,6 @@ test('a create or a delete of a practitioner is refused as practitioner_not_edit
 
 test('an update that changes any other column is refused as practitioner_not_editable', function (string $column, mixed $value) {
     ['credential' => $credential, 'practitionerId' => $practitionerId, 'row' => $row] = practitionerProfileFixture();
-    if ($column === 'specialty_id') {
-        $value = $this->makeSpecialtyTemplate(null, 'other-'.Str::random(6));
-    }
     if ($column === 'user_id') {
         $value = $this->makeUser('linked-'.Str::random(6));
     }
@@ -180,10 +177,24 @@ test('an update that changes any other column is refused as practitioner_not_edi
     expect($stored->syndicate_number)->toBeNull();
 })->with([
     'is_active' => ['is_active', false],
-    'specialty_id' => ['specialty_id', null],
     'user_id' => ['user_id', null],
     'an unknown column' => ['nickname', 'x'],
 ]);
+
+// Since P6 the doctor's specialty form is part of the profile the owner edits (docs/design-phase-2-4.md, P6):
+// the same update that is refused for the columns above is accepted for specialty_id, a template the clinic sees.
+test('an update of specialty_id, the doctor\'s form, is accepted with the profile', function () {
+    ['credential' => $credential, 'practitionerId' => $practitionerId, 'row' => $row] = practitionerProfileFixture();
+    $template = $this->makeSpecialtyTemplate(null, 'other-'.Str::random(6));
+    $op = practitionerOp($row, 'update', ['specialty_id' => $template, 'syndicate_number' => '777']);
+
+    $response = pushOps($credential['token'], [$op]);
+
+    $response->assertJson(['results' => [['op_id' => $op['op_id'], 'status' => 'accepted']]]);
+    $stored = $this->fx()->table('practitioners')->where('id', $practitionerId)->first();
+    expect([$stored->specialty_id, $stored->syndicate_number, $stored->rev])->toBe([$template, '777', 2]);
+    cleanupPractitionerOps($practitionerId, [$op['op_id']]);
+});
 
 test('the profile is validated: a blank name, a non-string title or a syndicate number over 50 characters is refused', function (array $changes) {
     ['credential' => $credential, 'practitionerId' => $practitionerId, 'row' => $row] = practitionerProfileFixture();
