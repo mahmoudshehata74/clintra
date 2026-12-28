@@ -7,6 +7,8 @@ import { ClintraDatabase } from "./database";
 import { seedPhaseTwoDemo } from "./demoPhaseTwo";
 import { seedDatabase } from "./seed";
 import { runOutItems } from "../domain/rxRunOut";
+import { validateDefinition } from "../domain/formSchema";
+import { earlierFormAnswers } from "./specialtyForms";
 
 let db: ClintraDatabase;
 const TODAY = "2026-12-27";
@@ -90,5 +92,26 @@ describe("seedPhaseTwoDemo: prescriptions", () => {
     expect(prescription.printed_at).not.toBeNull();
     const items = await db.prescription_items.toArray();
     expect(runOutItems([prescription], items, prescription.patient_id, TODAY).map((row) => row.item.name)).toEqual(["Amlodipine 5mg"]);
+  });
+});
+
+describe("seedPhaseTwoDemo: specialty forms", () => {
+  it("puts the queue doctor on physiotherapy with two earlier sessions for ياسمين, and adds one clinic form", async () => {
+    await seedPhaseTwoDemo(db, NOW);
+    const templates = await db.specialty_templates.toArray();
+    const physio = templates.find((template) => template.key === "physiotherapy")!;
+    const queueDoctor = (await db.practitioners.toArray()).find((row) => row.specialty_id === physio.id);
+    expect(queueDoctor?.full_name).toBe("سلمى إبراهيم");
+    const yasmin = (await db.patients.toArray()).find((row) => row.full_name === "ياسمين توفيق")!;
+    const answers = await earlierFormAnswers(db, yasmin.id, physio.id, TODAY);
+    expect(answers.pain).toEqual([
+      { day: addDaysToClinicDay(TODAY, -14), value: 7 },
+      { day: addDaysToClinicDay(TODAY, -7), value: 5 },
+    ]);
+    const clinic = templates.filter((template) => template.org_id !== null);
+    expect(clinic.map((template) => template.name)).toEqual(["جلدية"]);
+    const definition = (await db.form_definitions.toArray()).find((row) => row.template_id === clinic[0].id)!;
+    expect(validateDefinition(definition.schema, { system: false })).toBeNull();
+    expect(await db.sync_ops.count()).toBe(0);
   });
 });
