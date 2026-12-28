@@ -380,4 +380,12 @@ test('review-assistant-off-by-default-confirmation-and-step-up', async ({ page }
   await expect(page.locator('[data-review-mode]')).toHaveText('صامت');
   await page.locator('[data-review-settings]').scrollIntoViewIfNeeded();
   await screens(page, 'review-settings-silent');
+  // Screen 32 itself: the clinic's two feature sections, as the design shows them.
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const [name, selector] of [['review', '[data-review-settings]'], ['messages', '[data-message-settings]']] as const) {
+      await page.locator(selector).screenshot({ path: `${shots}/s32-${test.info().project.name}-${name}-${colorScheme}.png` });
+    }
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
 });

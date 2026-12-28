@@ -24,7 +24,7 @@ async function shoot(page: Page, screen: number, project: string): Promise<void>
   await page.evaluate(() => document.fonts.ready);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
-    await page.screenshot({ path: join(SHOTS, `s${screen}-${project}-${colorScheme}.png`), fullPage: true, animations: "disabled" });
+    await page.screenshot({ path: join(SHOTS, `s${screen}-${project}-${colorScheme}.png`), animations: "disabled" });
   }
   await page.emulateMedia({ colorScheme: "light" });
 }
