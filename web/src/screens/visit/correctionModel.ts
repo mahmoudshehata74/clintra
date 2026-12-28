@@ -2,7 +2,7 @@ import { CorrectionError } from "../../db/visitCorrections";
 import type { VisitFormRevision } from "../../db/types";
 import { formatSlashDate } from "../../domain/slashDate";
 import { clockTimeInCairo, todayInCairo } from "../../domain/time";
-import { visitCorrectionStrings as T } from "./strings";
+import { visitCorrectionStrings as T, visitWorkspaceStrings as W } from "./strings";
 import { VITAL_CONFIG, VITAL_FIELDS } from "../../domain/vitals";
 
 // Pure derivations behind corrections after completion
@@ -32,13 +32,22 @@ export interface CorrectionHistoryEntry {
 
 const FIELDS = [
   { key: "complaint", label: T.fieldComplaint },
+  { key: "exam", label: W.examLabel },
+  { key: "investigations", label: W.investigationsLabel },
+  { key: "pregnancy", label: W.pregnancyLabel },
   { key: "diagnosis", label: T.fieldDiagnosis },
   ...VITAL_FIELDS.map((key) => ({ key, label: VITAL_CONFIG[key].label })),
 ] as const;
 
-/** A stored form's field as text: missing or null (the server's pushed "") reads as "". */
+/** "حمل"'s stored answers as the visit reads them. */
+export const PREGNANCY_LABELS: Readonly<Record<string, string>> = { yes: W.pregnancyYes, no: W.pregnancyNo, unknown: W.pregnancyUnknown };
+
+/** A stored form's field as text: missing or null (the server's pushed "") reads as ""; a pregnancy answer reads in words. */
 function fieldText(data: unknown, key: string): string {
   const value = ((data ?? {}) as Record<string, unknown>)[key];
+  if (key === "pregnancy") {
+    return typeof value === "string" ? (PREGNANCY_LABELS[value] ?? "") : "";
+  }
   return typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "";
 }
 

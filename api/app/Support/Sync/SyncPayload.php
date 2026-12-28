@@ -31,6 +31,7 @@ final class SyncPayload
         'visit_form_revisions' => ['previous_data', 'new_data'],
         'prescription_templates' => ['items'],
         'form_definitions' => ['schema'],
+        'patient_clinical_profiles' => ['allergies', 'chronic_conditions', 'current_medications'],
         'device_audit_log' => ['before', 'after'],
     ];
 

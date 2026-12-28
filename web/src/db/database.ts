@@ -30,6 +30,7 @@ import type {
   Prescription,
   PrescriptionItem,
   PrescriptionTemplate,
+  PatientClinicalProfile,
   Schedule,
   ScheduleException,
   Service,
@@ -75,6 +76,7 @@ export class ClintraDatabase extends Dexie {
   prescriptions!: EntityTable<Prescription, "id">;
   prescription_items!: EntityTable<PrescriptionItem, "id">;
   prescription_templates!: EntityTable<PrescriptionTemplate, "id">;
+  patient_clinical_profiles!: EntityTable<PatientClinicalProfile, "id">;
   messages!: EntityTable<Message, "id">;
   message_templates!: EntityTable<MessageTemplate, "id">;
   follow_ups!: EntityTable<FollowUp, "id">;
@@ -697,6 +699,14 @@ export class ClintraDatabase extends Dexie {
             item.is_ongoing ??= false;
           }),
       );
+
+    // The clinical profile (db/clinicalProfiles.ts; the server's
+    // 2026_09_12_000093_add_clinical_profiles_and_visit_fields.php;
+    // docs/schema.md's v34 additions). A new store: &patient_id, one profile
+    // per patient, the lookup every screen makes.
+    this.version(34).stores({
+      patient_clinical_profiles: "id, &patient_id",
+    });
   }
 }
 

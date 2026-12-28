@@ -68,6 +68,8 @@ export const patientProfileStrings = {
   sessionOf: "من",
   doctorPrefix: "د.",
   complaintPrefix: "شكوى:",
+  examPrefix: "الفحص:",
+  investigationsPrefix: "تحاليل وأشعة:",
   prescribedPrefix: "وصف",
 
   // `.pt-event.rx`
@@ -98,4 +100,34 @@ export const patientProfileStrings = {
   historyQuick: "التاريخ المرضي",
   invoicesQuick: "الفواتير",
   menuLabel: "ملف المريض",
+} as const;
+
+/** The clinical profile's strip and editor (screen 23's `.clin`, docs/design-phase-2-4.md's P5). */
+export const clinicalProfileStrings = {
+  stripLabel: "البيانات الطبية",
+  allergies: "حساسية",
+  conditions: "أمراض مزمنة",
+  medications: "أدوية حالية",
+  unrecorded: "مش متسجّل حساسية",
+  noneKnown: "مفيش حساسية معروفة",
+  edit: "عدّل",
+  sheetTitle: "البيانات الطبية",
+  allergiesLabel: "الحساسية",
+  allergyPlaceholder: "مثال: بنسلين",
+  noneKnownToggle: "مفيش حساسية معروفة",
+  conditionsLabel: "أمراض مزمنة",
+  conditionPlaceholder: "مثال: ضغط",
+  medicationsLabel: "أدوية حالية",
+  medicationNamePlaceholder: "اسم الدوا",
+  medicationDosePlaceholder: "الجرعة",
+  add: "أضف",
+  remove: "شيل",
+  save: "احفظ",
+  cancel: "إلغاء",
+  errorConflict: "شيل الحساسية المكتوبة الأول، أو سيب «مفيش حساسية معروفة»",
+  errorTooMany: "كتير: 20 حساسية، و20 مرض، و30 دوا بالكتير",
+  errorTooLong: "سطر طويل، 200 حرف بالكتير",
+  errorNotPractitioner: "البيانات الطبية بيكتبها الدكتور بس",
+  errorStale: "البيانات اتغيّرت من جهاز تاني، اقفلها وافتحها تاني",
+  errorFailed: "ما اتحفظش، جرّب تاني",
 } as const;

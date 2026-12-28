@@ -26,6 +26,7 @@ trait RlsFixtures
         'sync_ledger',
         'follow_ups',
         'prescription_templates',
+        'patient_clinical_profiles',
         'visits',
         'day_state',
         'membership_locations',

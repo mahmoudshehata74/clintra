@@ -24,6 +24,7 @@ const ENTITY_LABELS: Record<string, string> = {
   day_state: "حالة اليوم",
   follow_ups: "متابعة",
   prescription_templates: "روشتة محفوظة",
+  patient_clinical_profiles: "البيانات الطبية للمريض",
   invoice_items: "بند في فاتورة",
   invoices: "فاتورة",
   membership_locations: "فرع موظف",
@@ -82,6 +83,10 @@ const REASON_LABELS: Record<string, string> = {
   prescription_template_invalid: "الروشتة المحفوظة دي مش صالحة: لازم يكون ليها اسم، ومن دوا لـ20 دوا",
   prescription_template_immutable: "الروشتة المحفوظة مينفعش تتمسح، بتتشال بس",
   conflict_template_name_taken: "فيه روشتة محفوظة تانية بنفس الاسم",
+  clinical_profile_invalid: "البيانات الطبية دي مش صالحة: الحساسية والأمراض 20 بالكتير، والأدوية 30",
+  clinical_profile_immutable: "البيانات الطبية للمريض مينفعش تتمسح",
+  conflict_patient_has_profile: "المريض ده اتسجّلت بياناته الطبية من جهاز تاني",
+  invalid_form_value: "قيمة في نموذج الزيارة مش صالحة",
   prescription_item_invalid: "مدة الدوا دي مش صالحة: من يوم لـ730 يوم، أو مستمر من غير عدد أيام",
   actor_not_in_org: "الموظف المسجّل على التغيير ده مش من موظفين العيادة، فالتغيير ده مش هيوصل",
   conflict: "فيه تعارض في البيانات",
@@ -282,6 +287,17 @@ export function describeDisplacedContent(review: SyncReview, patientNames: Reado
       return describeVisitLine(row, patientNames);
     case "day_state":
       return `تأخير ${row.delay_minutes as number} دقيقة`;
+    case "patient_clinical_profiles": {
+      // What this device had and the server's row replaced, so the doctor can enter it again.
+      const list = (value: unknown) => (Array.isArray(value) ? value : []);
+      const medications = list(row.current_medications).map((medication) => (medication as { name: string }).name);
+      const parts = [
+        list(row.allergies).length > 0 ? `حساسية: ${list(row.allergies).join("، ")}` : null,
+        list(row.chronic_conditions).length > 0 ? `أمراض مزمنة: ${list(row.chronic_conditions).join("، ")}` : null,
+        medications.length > 0 ? `أدوية حالية: ${medications.join("، ")}` : null,
+      ].filter((part) => part !== null);
+      return parts.length > 0 ? parts.join(" · ") : "من غير بيانات";
+    }
     case "cash_close":
       return `المحصّل ${formatPiastresForDisplay(row.total_collected as Piastres)}`;
     default:
@@ -364,14 +380,24 @@ export interface LostCorrection {
   /** The text this device had and the server did not take. */
   complaint: string;
   diagnosis: string;
+  /** Screen 23's fields (v34), present only when the lost text held them. */
+  exam?: string;
+  investigations?: string;
   /** The correction's reason; null for a late autosave, which had none. */
   reason: string | null;
 }
 
-function formText(data: unknown): { complaint: string; diagnosis: string } {
+function formText(data: unknown): Pick<LostCorrection, "complaint" | "diagnosis" | "exam" | "investigations"> {
   const record = (data ?? {}) as Record<string, unknown>;
   const text = (value: unknown) => (typeof value === "string" ? value : "");
-  return { complaint: text(record.complaint), diagnosis: text(record.diagnosis) };
+  const exam = text(record.exam);
+  const investigations = text(record.investigations);
+  return {
+    complaint: text(record.complaint),
+    diagnosis: text(record.diagnosis),
+    ...(exam ? { exam } : {}),
+    ...(investigations ? { investigations } : {}),
+  };
 }
 
 /**

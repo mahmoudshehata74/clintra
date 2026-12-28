@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from "react";
+import ClinicalStrip from "./ClinicalStrip";
+import { isSupportMode } from "../../auth/supportMode";
 import { createPortal } from "react-dom";
 import { useGuardedActingMembership } from "../../auth/useActingMembership";
 import Ltr from "../../components/Ltr";
@@ -157,7 +159,8 @@ export default function PatientProfile({ patientId, initialTab = "all" }: Patien
   // An assistant or manager reads each visit and prescription with its date,
   // doctor and status only (domain/clinicalAccess.ts).
   const access = useIdentityAccess();
-  const clinical = access.allows("clinical.view", readsClinicalText(useGuardedActingMembership()));
+  const actingMembership = useGuardedActingMembership();
+  const clinical = access.allows("clinical.view", readsClinicalText(actingMembership));
 
   if (!data) {
     return <p className="px-6 py-5 text-muted">{T.loadingLabel}</p>;
@@ -174,6 +177,7 @@ export default function PatientProfile({ patientId, initialTab = "all" }: Patien
   return (
     <>
       <Hero hero={hero} onOpenPlan={(planId) => setOpenSheet({ kind: "plan", planId })} />
+      {clinical && <ClinicalStrip patientId={patientId} canEdit={actingMembership?.practitioner_id != null && !isSupportMode()} />}
       {hero.stalledLine && (
         <p role="status" className="border-b border-rule bg-warning-wash px-6 py-2.5 text-[12.5px] font-semibold text-warning">
           {hero.stalledLine}

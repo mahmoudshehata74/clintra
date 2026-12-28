@@ -2181,6 +2181,18 @@ database. `tests/Feature/Rls/PrescriptionTemplatesTest.php` covers each rule,
 another clinic, a member scoped to other doctors, the enforced and
 unenforced cases, and the bootstrap stage.
 
+## Clinical profiles
+
+`patient_clinical_profiles` (`2026_09_12_000093_add_clinical_profiles_and_visit_fields.php`, `docs/schema.md`'s v34
+additions): a client-made uuid; `patient_id` and `updated_by` bound to the organization by composite keys; `rev` with
+`enforce_row_rev()`; ENABLE and FORCE RLS with `org_id = current_org()` for USING and WITH CHECK (a patient has no
+branch, as `patients` itself). `clintra_app` holds `SELECT`, `INSERT` and `UPDATE` of the lists, `no_known_allergies`,
+`updated_by` and `updated_at`; no `DELETE`. One per patient (`conflict_patient_has_profile`). `SyncOpApplier`'s
+clinical profile rule refuses a delete (`clinical_profile_immutable`), lists out of shape or bounds or "no known
+allergies" with one listed (`clinical_profile_invalid`), and in an enforced organization a member with no practitioner
+(`permission_denied`). `updated_by` is an `ACTOR_COLUMNS` claim. The table is in `SupportAccess::CLINICAL_ENTITIES`.
+The general form's vitals-only rule for the front desk now lists `exam`, `investigations` and `pregnancy` among the
+text keys it may only carry empty. `tests/Feature/Rls/ClinicalProfilesTest.php`.
 ## Publishing a form
 
 A clinic's own specialty form (`docs/design-phase-2-4.md`, P6) is written

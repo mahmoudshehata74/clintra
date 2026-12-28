@@ -68,7 +68,8 @@ class SyncBootstrapPuller
      * the window or they are still open and due within the last 180 days, so
      * an overdue follow-up of an older visit reaches a fresh device too, as an
      * active care plan does. prescription_templates come whole while active:
-     * a practitioner's saved lists are not tied to a day. Each
+     * a practitioner's saved lists are not tied to a day.
+     * patient_clinical_profiles come with the patients of stage 2. Each
      * stage was appended after the existing ones, so a cursor minted before it
      * existed keeps its meaning.
      */
@@ -103,7 +104,9 @@ class SyncBootstrapPuller
 
     private const STAGE_PRESCRIPTION_TEMPLATES = 13;
 
-    private const STAGE_DONE = 14;
+    private const STAGE_CLINICAL_PROFILES = 14;
+
+    private const STAGE_DONE = 15;
 
     /**
      * @return array{cursor: string, has_more: bool, rows: list<array{entity: string, entity_id: string, rev: int, payload: array<string, mixed>}>}
@@ -263,6 +266,17 @@ class SyncBootstrapPuller
                 ->orderBy('id')
                 ->limit(self::PAGE_SIZE + 1)
                 ->get(),
+            // A patient's profile comes with the patient (stage 2's window).
+            self::STAGE_CLINICAL_PROFILES => DB::table('patient_clinical_profiles')
+                ->whereIn('patient_id', function ($q) use ($from, $to) {
+                    $q->select('patient_id')->from('visits')
+                        ->whereBetween('visit_date', [$from, $to])
+                        ->whereNotNull('patient_id');
+                })
+                ->when($afterId !== null, fn ($q) => $q->where('id', '>', $afterId))
+                ->orderBy('id')
+                ->limit(self::PAGE_SIZE + 1)
+                ->get(),
             default => throw new InvalidArgumentException("unknown bootstrap stage: {$stage}"),
         };
     }
@@ -318,6 +332,7 @@ class SyncBootstrapPuller
             self::STAGE_VISIT_FORM_REVISIONS => 'visit_form_revisions',
             self::STAGE_FOLLOW_UPS => 'follow_ups',
             self::STAGE_PRESCRIPTION_TEMPLATES => 'prescription_templates',
+            self::STAGE_CLINICAL_PROFILES => 'patient_clinical_profiles',
         };
     }
 
@@ -330,7 +345,7 @@ class SyncBootstrapPuller
             return [self::STAGE_DAY_STATE, null];
         }
 
-        if (! preg_match('/^([0-9]|1[0-3]):([0-9a-fA-F-]*)$/', $cursor, $matches)) {
+        if (! preg_match('/^([0-9]|1[0-4]):([0-9a-fA-F-]*)$/', $cursor, $matches)) {
             throw new InvalidArgumentException("malformed bootstrap cursor: {$cursor}");
         }
 

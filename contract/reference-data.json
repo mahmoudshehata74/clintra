@@ -58,6 +58,9 @@
           { "key": "weight", "label": "الوزن" },
           { "key": "height", "label": "الطول" },
           { "key": "complaint", "label": "الشكوى الرئيسية" },
+          { "key": "exam", "label": "الفحص" },
+          { "key": "investigations", "label": "نتايج تحاليل وأشعة" },
+          { "key": "pregnancy", "label": "حمل" },
           { "key": "diagnosis", "label": "التشخيص" }
         ]
       }

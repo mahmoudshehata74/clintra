@@ -37,7 +37,7 @@ function dataFieldOf(value: unknown, field: string): string {
 }
 
 interface VisitFormFieldConfig {
-  key: "complaint" | "diagnosis";
+  key: "complaint" | "exam" | "investigations" | "pregnancy" | "diagnosis";
   createVerb: string;
   updateVerb: string;
 }
@@ -48,10 +48,17 @@ interface VisitFormFieldConfig {
 // specific rather than falling through to the generic verb.
 const VISIT_FORM_FIELDS: readonly VisitFormFieldConfig[] = [
   { key: "complaint", createVerb: "سجّل شكوى", updateVerb: "عدّل شكوى" },
+  { key: "exam", createVerb: "سجّل الفحص", updateVerb: "عدّل الفحص" },
+  { key: "investigations", createVerb: "سجّل نتايج التحاليل", updateVerb: "عدّل نتايج التحاليل" },
+  // The question, never a state: "سجّل الحمل" would read as a pregnancy to anyone in the audit log.
+  { key: "pregnancy", createVerb: "جاوب سؤال الحمل", updateVerb: "عدّل إجابة الحمل" },
   { key: "diagnosis", createVerb: "سجّل تشخيص", updateVerb: "عدّل تشخيص" },
 ];
 
 const VISIT_FORM_EXCERPT_MAX_LENGTH = 40;
+
+/** "حمل"'s stored answers as the visit reads them (screens/visit/strings.ts). */
+const PREGNANCY_ANSWERS: Readonly<Record<string, string>> = { yes: "أيوه", no: "لأ", unknown: "مش معروف" };
 
 function excerptOf(value: string): string {
   return value.length > VISIT_FORM_EXCERPT_MAX_LENGTH
@@ -80,7 +87,8 @@ export function describeVisitFormChange(row: AuditVerbRow): VisitFormChange | un
     const before = dataFieldOf(row.before, field.key);
     const after = dataFieldOf(row.after, field.key);
     if (after !== before) {
-      return { verb: before === "" ? field.createVerb : field.updateVerb, excerpt: excerptOf(after) };
+      const shown = field.key === "pregnancy" ? (PREGNANCY_ANSWERS[after] ?? "") : after;
+      return { verb: before === "" ? field.createVerb : field.updateVerb, excerpt: excerptOf(shown) };
     }
   }
   for (const field of VITAL_FIELDS) {
@@ -253,6 +261,8 @@ const CREATE_VERBS: Partial<Record<string, string>> = {
   follow_ups: "حدّد متابعة",
   // A doctor's saved prescription list (db/prescriptionTemplates.ts): the verb only, never its name or drugs.
   prescription_templates: "حفظ روشتة",
+  // The clinical profile (db/clinicalProfiles.ts): the verb only, never what it holds.
+  patient_clinical_profiles: "سجّل البيانات الطبية",
   // A correction of a completed visit's form (db/visitCorrections.ts); its
   // line names the patient, never the text or the reason.
   visit_form_revisions: "عدّل نموذج زيارة مكتملة",
@@ -298,6 +308,7 @@ const FALLBACK_UPDATE_VERBS: Partial<Record<string, string>> = {
   care_plan_items: CARE_PLAN_EDIT_VERB,
   follow_ups: "غيّر ميعاد المتابعة",
   prescription_templates: "عدّل روشتة محفوظة",
+  patient_clinical_profiles: "عدّل البيانات الطبية",
   services: "عدّل خدمة",
   service_price_overrides: "عدّل سعر خاص",
   schedules: "عدّل مواعيد العمل",

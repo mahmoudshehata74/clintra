@@ -87,6 +87,16 @@ export const visitWorkspaceStrings = {
   rxTemplateArchive: "امسحها",
   rxTemplateBack: "رجوع",
 
+  // Screen 23's fields after the complaint (docs/design-phase-2-4.md's P5).
+  examLabel: "الفحص",
+  examPlaceholder: "اللي لقيته في الفحص",
+  investigationsLabel: "نتايج تحاليل وأشعة",
+  investigationsPlaceholder: "اكتب النتيجة المهمة، والصورة من المرفقات",
+  pregnancyLabel: "حمل",
+  pregnancyYes: "أيوه",
+  pregnancyNo: "لأ",
+  pregnancyUnknown: "مش معروف",
+
   // `.runrow`
   closeVisit: "قفل الزيارة",
   saveAndContinueLater: "حفظ ومتابعة لاحقًا",
