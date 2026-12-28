@@ -28,6 +28,10 @@ return new class extends Migration
 
     public function up(): void
     {
+        // Functions outlive migrate:fresh (it drops tables only): drop any left from an earlier run, as the owner.
+        DB::statement('DROP FUNCTION IF EXISTS publish_form(jsonb)');
+        DB::statement('DROP FUNCTION IF EXISTS archive_form(jsonb)');
+
         foreach (self::TABLES as $table) {
             DB::statement("ALTER TABLE {$table} ADD COLUMN rev integer NOT NULL DEFAULT 1");
             DB::statement("CREATE TRIGGER {$table}_enforce_rev BEFORE INSERT OR UPDATE ON {$table} FOR EACH ROW EXECUTE FUNCTION enforce_row_rev()");
