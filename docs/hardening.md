@@ -479,3 +479,30 @@ sufficient on its own if it took visible hesitation to get there.
 
 Nothing above was fixed in this task, per the brief: these are recorded for
 a separate decision on which to pursue.
+
+## Phases 2 and 4: search, the day and the bundle (P11)
+
+Measured on the same machine and Chromium (161.0.8219.4), `SEARCH_BENCHMARK=1` (e2e/patient-search-benchmark.spec.ts,
+desktop project, 15 cold samples each), against `main` at 26a7737 built and run the same way:
+
+| | main (26a7737) | phases 2 and 4 |
+|---|---|---|
+| Search, 5,000 patients | 413 ms | 422 ms |
+| Search, 5,000 patients and 200 attachments | — | 418 ms |
+| Search, 5,000 patients and 20,000 visits | 398 ms | 399 ms |
+| Opening the day (reload, PIN, the day's rows shown), 5,000 patients | 964 ms | 1,025 ms (1,034 ms with 200 attachments) |
+
+Search holds its budget (under 0.5 s) and does not change. Opening the day is about 60 ms (6 %) slower; the 200
+attachments make no difference. What the day screen loads at start grew with the phases (follow-ups, link answers,
+the morning summary's data on the doctor's screen) and the bundle with them.
+
+Bundle (`pnpm build`, minified, gzip in brackets):
+
+| | main (26a7737) | phases 2 and 4 |
+|---|---|---|
+| Main script | 919.5 kB (269.6 kB) | 1,064.2 kB (316.7 kB) |
+| Pages and panels in chunks of their own | Gallery 16.6 kB | Gallery, follow-ups 9.6 kB, weekly report 7.3 kB, form builder 10.6 kB, review panel 22.0 kB, specialty form 6.7 + 15.5 kB, attachments 10.7 kB |
+| Styles | 87.4 kB (14.0 kB) | 94.3 kB (15.2 kB) |
+
+The visit workspace and the patient profile sheet stay in the main script: they are imported statically by the sync
+review and the profile itself, so a lazy import would not split them (Vite reports it ineffective).
