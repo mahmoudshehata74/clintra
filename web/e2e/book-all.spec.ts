@@ -57,7 +57,12 @@ test("books every suggested session a week apart, offline, linked to the plan, a
   await sheet.getByRole("button", { name: "احجز 3 جلسات", exact: true }).click();
   await expect(sheet).toHaveCount(0);
   const sessions = page.getByRole("list", { name: PLAN_T.sessionsHeading, exact: true });
-  await expect(sessions.getByText(PLAN_T.stateBooked, { exact: true })).toHaveCount(3);
+  // The first booked one reads "التالية", the rest "محجوزة"; each shows its day and time.
+  await expect(sessions.getByText(PLAN_T.stateNext, { exact: true })).toHaveCount(1);
+  await expect(sessions.getByText(PLAN_T.stateBooked, { exact: true })).toHaveCount(2);
+  for (const day of [week(0), week(1), week(2)]) {
+    await expect(sessions.getByRole("listitem").filter({ has: page.getByText(formatSlashDayMonth(day), { exact: true }) })).toContainText("9:00");
+  }
 
   await page.context().setOffline(false);
   await syncSettled(page);
@@ -112,5 +117,8 @@ test("a taken time moves to the nearest free slot, a closed day says why, and a 
   await expect(results(sheet).nth(2)).toContainText(B.leftOut);
   await sheet.getByRole("button", { name: "احجز جلستين", exact: true }).click();
   await expect(sheet).toHaveCount(0);
-  await expect(page.getByRole("list", { name: PLAN_T.sessionsHeading, exact: true }).getByText(PLAN_T.stateBooked, { exact: true })).toHaveCount(2);
+  const sessions = page.getByRole("list", { name: PLAN_T.sessionsHeading, exact: true });
+  await expect(sessions.getByText(PLAN_T.stateNext, { exact: true })).toHaveCount(1);
+  await expect(sessions.getByText(PLAN_T.stateBooked, { exact: true })).toHaveCount(1);
+  await expect(sessions.getByRole("listitem").filter({ has: page.getByText(formatSlashDayMonth(addDaysToClinicDay(week(1), 1)), { exact: true }) })).toContainText("10:00");
 });
