@@ -49,11 +49,12 @@ shows something believable on the day it is opened.
 
 ## Database roles
 
-Four roles join the role model (`api/scripts/provision-feature-roles.sql`):
+Five roles join the role model (`api/scripts/provision-feature-roles.sql`):
 
 | Role | Kind | Owns |
 |---|---|---|
-| `clintra_jobs` | `NOLOGIN BYPASSRLS` | the job functions: claiming and finishing review and message jobs, and writing a patient's answer from the link page |
+| `clintra_jobs` | `NOLOGIN BYPASSRLS` | the job functions: claiming and finishing review and message jobs |
+| `clintra_links` | `NOLOGIN BYPASSRLS` | the patient's link page: `link_page` and `link_respond`, the only functions reachable from the internet without a clinic's token |
 | `clintra_forms` | `NOLOGIN BYPASSRLS` | the form publishing function |
 | `clintra_admin_features` | `NOLOGIN BYPASSRLS` | the panel functions that set a clinic's assistant and automatic-message switches |
 | `clintra_worker` | `LOGIN NOBYPASSRLS NOINHERIT` | nothing; the worker process logs in as it and holds `EXECUTE` on the job functions only |

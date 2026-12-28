@@ -176,7 +176,7 @@ jobs:
       # runs as clintra_owner, using SET ROLE clintra_rls narrowly for one
       # lookup, exactly as api/docs/rls.md's "Revoking a device" explains.)
       # The platform admin roles come from provision-admin-roles.sql, and
-      # phases 2 and 4 add clintra_jobs, clintra_forms,
+      # phases 2 and 4 add clintra_jobs, clintra_forms, clintra_links,
       # clintra_admin_features (NOLOGIN BYPASSRLS function owners) and the
       # worker's login, clintra_worker (NOBYPASSRLS NOINHERIT), from
       # provision-feature-roles.sql (docs/design-phase-2-4.md).

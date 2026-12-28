@@ -138,15 +138,16 @@ worker's password in the required `worker_password` psql variable:
 -- The script creates, if missing:
 CREATE ROLE clintra_jobs NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
 CREATE ROLE clintra_forms NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
+CREATE ROLE clintra_links NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
 CREATE ROLE clintra_admin_features NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
 CREATE ROLE clintra_worker LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;
-GRANT clintra_jobs, clintra_forms, clintra_admin_features TO clintra_owner;
+GRANT clintra_jobs, clintra_forms, clintra_links, clintra_admin_features TO clintra_owner;
 GRANT CONNECT ON DATABASE <current database> TO clintra_worker;
 ```
 
-`clintra_jobs`, `clintra_forms` and `clintra_admin_features` own the
-`SECURITY DEFINER` functions of phases 2 and 4 (the job functions, form
-publishing, and the panel's clinic switches); each migration that creates
+`clintra_jobs`, `clintra_forms`, `clintra_links` and `clintra_admin_features`
+own the `SECURITY DEFINER` functions of phases 2 and 4 (the job functions,
+form publishing, the patient's link page, and the panel's clinic switches); each migration that creates
 one grants its role `CREATE` for that step and revokes it again, so none
 keeps `CREATE` on a schema. `clintra_worker` is the background worker's
 login (`php artisan clintra:work`, the `pgsql_worker` connection): it owns

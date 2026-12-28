@@ -3,12 +3,12 @@
 use Illuminate\Support\Facades\DB;
 
 /**
- * The four roles of phases 2 and 4 (api/scripts/provision-feature-roles.sql,
- * docs/design-phase-2-4.md's "Database roles"): three function owners and
+ * The five roles of phases 2 and 4 (api/scripts/provision-feature-roles.sql,
+ * docs/design-phase-2-4.md's "Database roles"): four function owners and
  * the worker's login. Each later migration that gives one of them a function
  * or a grant extends the expectations below; nothing else may.
  */
-const FEATURE_FUNCTION_ROLES = ['clintra_admin_features', 'clintra_forms', 'clintra_jobs'];
+const FEATURE_FUNCTION_ROLES = ['clintra_admin_features', 'clintra_forms', 'clintra_jobs', 'clintra_links'];
 
 /** @return list<string> */
 function featureRoleFunctions(string $role): array
@@ -35,7 +35,7 @@ function featureRolePrivileges(string $role): array
     return array_merge(array_column($tables, 'grant'), array_column($columns, 'grant'));
 }
 
-test('the three function roles are NOLOGIN BYPASSRLS roles whose only member is the migration owner', function () {
+test('the four function roles are NOLOGIN BYPASSRLS roles whose only member is the migration owner', function () {
     $rows = $this->asOwner()->select(<<<'SQL'
         SELECT rolname,rolcanlogin,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls,rolinherit,
                pg_has_role('clintra_owner',oid,'MEMBER') AS member
@@ -122,7 +122,7 @@ function featureRoleExpectations(string $role): array
         return [...$tables, ...$cols];
     };
     if ($role === 'clintra_jobs') {
-        return ['functions' => ['public.auto_message_ledger', 'public.link_page', 'public.link_respond', 'public.messages_claim', 'public.messages_enqueue',
+        return ['functions' => ['public.auto_message_ledger', 'public.messages_claim', 'public.messages_enqueue',
             'public.messages_finish', 'public.messages_webhook', 'public.review_claim', 'public.review_finish'], 'executes' => [], 'privileges' => $sorted([
             // The automatic messages' (000100): the queue, the claim's checks, the link it makes, the webhook's answers.
             ...$columns('auto_messages', 'INSERT', ['booked_at', 'created_at', 'id', 'location_id', 'org_id', 'patient_id', 'status', 'template_key', 'updated_at', 'visit_at', 'visit_id']),
@@ -137,17 +137,28 @@ function featureRoleExpectations(string $role): array
             ...$columns('visit_responses', 'INSERT', ['source_message_id']),
             'public.visit_responses.source_message_id:SELECT',
             ...$columns('visits', 'SELECT', ['created_by', 'patient_id', 'practitioner_id']),
-            // The link page's (000099): what it shows and the answer it writes.
+            // Granted first for the link page (000099), still used by the message functions after it moved (000102).
+            ...$columns('locations', 'SELECT', ['id', 'phone']),
+            ...$columns('organizations', 'SELECT', ['id', 'name']),
+            ...$columns('sync_ledger', 'INSERT', ['actor_membership_id', 'applied_at', 'client_created_at', 'device_id', 'entity', 'entity_id', 'op_id', 'org_id', 'rev']),
+            ...$columns('visit_links', 'SELECT', ['created_by', 'id', 'org_id']),
+            ...$columns('visit_responses', 'INSERT', ['created_at', 'id', 'link_id', 'org_id', 'response', 'visit_id']),
+            ...$columns('visits', 'SELECT', ['created_at', 'id', 'location_id', 'org_id', 'scheduled_at', 'status', 'visit_date']),
+            ...$columns('patients', 'SELECT', ['full_name', 'id', 'phone']),
+            ...$columns('visit_reviews', 'SELECT', ['created_at', 'id', 'input', 'input_tokens', 'output_tokens', 'patient_id', 'prompt_version', 'provider', 'status']),
+            ...$columns('visit_reviews', 'UPDATE', ['failure', 'finished_at', 'input', 'input_tokens', 'model', 'output_tokens', 'result', 'started_at', 'status']),
+        ])];
+    }
+    if ($role === 'clintra_links') {
+        // The link page's own (000102): what it shows and the answer it writes.
+        return ['functions' => ['public.link_page', 'public.link_respond'], 'executes' => [], 'privileges' => $sorted([
             ...$columns('locations', 'SELECT', ['id', 'name', 'phone']),
             ...$columns('organizations', 'SELECT', ['id', 'name']),
             ...$columns('sync_ledger', 'INSERT', ['actor_membership_id', 'applied_at', 'client_created_at', 'device_id', 'entity', 'entity_id', 'op_id', 'org_id', 'rev']),
             ...$columns('visit_links', 'SELECT', ['created_at', 'created_by', 'expires_at', 'id', 'org_id', 'token_hash', 'visit_id']),
             ...$columns('visit_responses', 'INSERT', ['created_at', 'id', 'link_id', 'org_id', 'response', 'visit_id']),
             ...$columns('visit_responses', 'SELECT', ['created_at', 'id', 'response', 'visit_id']),
-            ...$columns('visits', 'SELECT', ['created_at', 'id', 'location_id', 'org_id', 'scheduled_at', 'status', 'visit_date']),
-            ...$columns('patients', 'SELECT', ['full_name', 'id', 'phone']),
-            ...$columns('visit_reviews', 'SELECT', ['created_at', 'id', 'input', 'input_tokens', 'output_tokens', 'patient_id', 'prompt_version', 'provider', 'status']),
-            ...$columns('visit_reviews', 'UPDATE', ['failure', 'finished_at', 'input', 'input_tokens', 'model', 'output_tokens', 'result', 'started_at', 'status']),
+            ...$columns('visits', 'SELECT', ['created_at', 'id', 'location_id', 'scheduled_at', 'status', 'visit_date']),
         ])];
     }
     if ($role === 'clintra_admin_features') {
@@ -211,7 +222,7 @@ test('the review job functions are executed by the worker only, the link page fu
         'platform.admin_set_review_settings(uuid, text, uuid, text, integer, boolean, uuid)' => 'clintra_admin_app'] as $signature => $grantee) {
         $grantees = array_column($this->asOwner()->select(<<<'SQL'
             SELECT DISTINCT r.rolname FROM pg_roles r WHERE has_function_privilege(r.oid, ?::regprocedure, 'EXECUTE')
-              AND r.rolname NOT IN ('clintra_jobs', 'clintra_admin_features', 'clintra_owner') AND NOT r.rolsuper ORDER BY 1
+              AND r.rolname NOT IN ('clintra_jobs', 'clintra_links', 'clintra_admin_features', 'clintra_owner') AND NOT r.rolsuper ORDER BY 1
         SQL, [$signature]), 'rolname');
         expect($grantees)->toBe([$grantee], $signature);
     }
@@ -227,7 +238,7 @@ test('the form functions are executed by the app connection only', function () {
     }
 });
 
-test('none of the four roles may create objects in a schema or the database', function () {
+test('none of the five roles may create objects in a schema or the database', function () {
     foreach ([...FEATURE_FUNCTION_ROLES, 'clintra_worker'] as $role) {
         $schemas = $this->asOwner()->select(<<<'SQL'
             SELECT nspname FROM pg_namespace

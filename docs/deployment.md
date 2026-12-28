@@ -40,9 +40,9 @@ The required `admin_app_password` psql variable is never a literal in the
 script. Existing roles, passwords, schema ownership and grants are left
 intact. A repeat run does not rotate a previously created login's password.
 
-Then run the feature-role script on the same database. It creates the three
+Then run the feature-role script on the same database. It creates the four
 function owners of phases 2 and 4 (`clintra_jobs`, `clintra_forms`,
-`clintra_admin_features`, `NOLOGIN BYPASSRLS`, members of `clintra_owner`)
+`clintra_links`, `clintra_admin_features`, `NOLOGIN BYPASSRLS`, members of `clintra_owner`)
 and the background worker's login, `clintra_worker` (`LOGIN NOBYPASSRLS
 NOINHERIT`, parameter logging off, `CONNECT` and nothing beyond what
 `PUBLIC` holds), from the required `worker_password` psql variable

@@ -25,8 +25,8 @@ SELECT :'worker_password' <> '' AS password_valid
 -- and their passwords are never changed; an existing role whose attributes
 -- differ from these stops the script (checked at the end).
 --
--- clintra_jobs, clintra_forms and clintra_admin_features own SECURITY
--- DEFINER functions (docs/design-phase-2-4.md, "Database roles"); a
+-- clintra_jobs, clintra_forms, clintra_links and clintra_admin_features own
+-- SECURITY DEFINER functions (docs/design-phase-2-4.md, "Database roles"); a
 -- migration grants each the CREATE it needs for its own step and revokes it
 -- again, so none is granted CREATE here. clintra_worker is the login of the
 -- background worker (php artisan clintra:work): it owns nothing and is
@@ -40,6 +40,7 @@ SELECT format('CREATE ROLE %I %s', role_name, attributes)
 FROM (VALUES
     ('clintra_jobs', 'NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS INHERIT'),
     ('clintra_forms', 'NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS INHERIT'),
+    ('clintra_links', 'NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS INHERIT'),
     ('clintra_admin_features', 'NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS INHERIT'),
     ('clintra_worker', 'LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT')
 ) AS expected(role_name, attributes)
@@ -54,7 +55,7 @@ ALTER ROLE clintra_worker SET log_parameter_max_length_on_error = 0;
 \endif
 
 SELECT format('GRANT %I TO clintra_owner', role_name)
-FROM (VALUES ('clintra_jobs'), ('clintra_forms'), ('clintra_admin_features')) AS expected(role_name)
+FROM (VALUES ('clintra_jobs'), ('clintra_forms'), ('clintra_links'), ('clintra_admin_features')) AS expected(role_name)
 WHERE NOT pg_has_role('clintra_owner', role_name, 'MEMBER')
 \gexec
 
@@ -71,9 +72,9 @@ COMMIT;
 
 -- A role that already existed keeps its attributes; refuse one that does not
 -- match the role model rather than leave it in place silently.
-SELECT count(*) = 4 AS attributes_valid FROM pg_roles
+SELECT count(*) = 5 AS attributes_valid FROM pg_roles
 WHERE NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication AND (
-    (rolname IN ('clintra_jobs', 'clintra_forms', 'clintra_admin_features')
+    (rolname IN ('clintra_jobs', 'clintra_forms', 'clintra_links', 'clintra_admin_features')
         AND NOT rolcanlogin AND rolbypassrls AND rolinherit)
     OR (rolname = 'clintra_worker' AND rolcanlogin AND NOT rolbypassrls AND NOT rolinherit
         AND rolconfig @> ARRAY['log_parameter_max_length=0', 'log_parameter_max_length_on_error=0']))
