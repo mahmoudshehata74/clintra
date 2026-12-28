@@ -47,6 +47,7 @@ import {
 import { useGuardedActingMembership } from "../../auth/useActingMembership";
 import type { FollowUpsTab } from "../followUps/followUpsModel";
 import MorningSummary from "./MorningSummary";
+import PrevisitSummaryCard from "../visit/PrevisitSummaryCard";
 import QuickNote from "./QuickNote";
 import { doctorDayStrings as T } from "./strings";
 import { useVisitAdvance } from "./useVisitAdvance";
@@ -307,6 +308,7 @@ export default function DoctorDayScreen({
           practitionerId={practitionerId}
           callButton={next ? callButton(next.visit, T.callIn, "primary", "sm", "flex-1") : null}
           onOpenProfile={() => next && setProfilePatientId(next.visit.patient_id)}
+          previsitVisit={clinical && next ? next.visit : null}
         />
         <WaitingRoomCard
           waitingRoom={waitingRoom}
@@ -616,6 +618,8 @@ interface NextPatientBriefProps {
   callButton: ReactNode;
   /** `.brief-act`'s "افتح الملف": the patient profile (screen 18). */
   onOpenProfile: () => void;
+  /** The next patient's visit, for "اللي اتغيّر من آخر زيارة" (P8); null for who does not read clinical content. */
+  previsitVisit: Visit | null;
 }
 
 function NextPatientBrief({
@@ -631,6 +635,7 @@ function NextPatientBrief({
   practitionerId,
   callButton,
   onOpenProfile,
+  previsitVisit,
 }: NextPatientBriefProps) {
   if (!next) {
     return (
@@ -724,6 +729,8 @@ function NextPatientBrief({
             )}
           </div>
         )}
+
+        {previsitVisit && <PrevisitSummaryCard visit={previsitVisit} compact />}
 
         {/* `.brief-act` */}
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
