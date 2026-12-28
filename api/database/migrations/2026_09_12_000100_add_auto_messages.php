@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Migrations\EnablesRowLevelSecurity;
+use App\Support\Migrations\FunctionDefinitionPatch;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
@@ -336,8 +337,8 @@ return new class extends Migration
                     ELSE
                         INSERT INTO clinic_message_settings (org_id, enabled, confirmation, reminder, monthly_cap, updated_at)
                         VALUES (p_org, p_enabled, p_confirmation, p_reminder, p_cap, now())
-                        ON CONFLICT (org_id) DO UPDATE SET enabled = EXCLUDED.enabled, confirmation = EXCLUDED.confirmation,
-                            reminder = EXCLUDED.reminder, monthly_cap = EXCLUDED.monthly_cap, updated_at = now();
+                        ON CONFLICT (org_id) DO UPDATE SET enabled = p_enabled, confirmation = p_confirmation,
+                            reminder = p_reminder, monthly_cap = p_cap, updated_at = now();
                     END IF;
                 END IF;
                 PERFORM platform.admin_log_write(coalesce(p_log_id, gen_random_uuid()), v_admin, 'org.message_settings', v_org, p_org,
@@ -414,6 +415,18 @@ return new class extends Migration
 
     private function adminActions(bool $withMessages): void
     {
+        // admin_log_write keeps its own list of the actions it accepts (000064, 000087): patched as its owner.
+        $before = "'org.review_settings')";
+        $after = "'org.review_settings','org.message_settings')";
+        DB::statement('GRANT CREATE ON SCHEMA platform TO clintra_admin_auth');
+        DB::statement('SET ROLE clintra_admin_auth');
+        try {
+            FunctionDefinitionPatch::run('platform.admin_log_write(uuid,uuid,text,uuid,uuid,boolean,text,jsonb,inet,text)',
+                $withMessages ? [$before => $after] : [$after => $before]);
+        } finally {
+            DB::statement('RESET ROLE');
+            DB::statement('REVOKE CREATE ON SCHEMA platform FROM clintra_admin_auth');
+        }
         DB::statement('ALTER TABLE platform.admin_log DROP CONSTRAINT admin_log_action_check');
         // admin_log is append-only: on the way down, rows with the new action stay, so the old check is not re-validated.
         DB::statement('ALTER TABLE platform.admin_log ADD CONSTRAINT admin_log_action_check CHECK (action IN ('
