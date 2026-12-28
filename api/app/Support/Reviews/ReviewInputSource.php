@@ -46,9 +46,16 @@ class ReviewInputSource
         );
     }
 
-    /** An input's hash: what `changed` compares, and all a review keeps of its input once it ends. */
+    /**
+     * An input's hash: what `changed` compares, and all a review keeps of its
+     * input once it ends. It covers the facts reviewed, not the doctor's own
+     * first impression: adding a suggestion to the diagnosis ("أضف للتشخيص")
+     * is not a change to what was reviewed.
+     */
     public static function hash(array $input): string
     {
+        unset($input['doctor_impression']);
+
         return hash('sha256', json_encode($input, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }
 

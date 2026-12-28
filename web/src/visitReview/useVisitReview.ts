@@ -16,7 +16,7 @@ export interface VisitReviewHandle {
   review: VisitReview | null;
   requestError: { error: string; resetsOn?: string } | "offline" | null;
   timedOut: boolean;
-  /** This device's own form rows have changes not yet on the server. */
+  /** The visit's form, as this device holds it, is no longer what the finished review answered. */
   changedLocally: boolean;
   busy: boolean;
   request: () => Promise<void>;
@@ -42,11 +42,10 @@ export function useVisitReview(visitId: string, memberId: string | null, enabled
   const pollStart = useRef<number | null>(null);
 
   const formRowIds = useLiveQuery(async () => (await db.visit_form_data.where("visit_id").equals(visitId).toArray()).map((row) => row.id), [visitId]);
-  const pendingFormOps = useLiveQuery(async () => {
-    const ids = new Set(formRowIds ?? []);
-    if (ids.size === 0) return 0;
-    return (await db.sync_ops.filter((op) => op.synced_at === null && op.entity === "visit_form_data" && ids.has(op.entity_id)).toArray()).length;
-  }, [formRowIds?.join(",")]);
+  // The facts reviewed, as this device holds them: every form row of the visit without the doctor's own first
+  // impression (adding a suggestion to the diagnosis is not a change; the server's input hash leaves it out too).
+  const facts = useLiveQuery(() => formFacts(visitId), [visitId]);
+  const [reviewedFacts, setReviewedFacts] = useState<{ reviewId: string; facts: string } | null>(null);
 
   // The transport, the settings and the visit's latest review, again on "جرّب تاني".
   useEffect(() => {
@@ -64,7 +63,15 @@ export function useVisitReview(visitId: string, memberId: string | null, enabled
       if (cancelled) return;
       setSettings(loaded.kind === "ok" ? loaded.value : loaded.kind === "offline" ? "offline" : null);
       if (listed.kind === "ok") {
-        setReview(listed.value[0] ?? null);
+        const latest = listed.value[0] ?? null;
+        // A review found again (after a reload, or on another visit of the page): the facts it answered are taken as
+        // they are now, since the server says nothing changed until then.
+        if (latest?.status === "done" && !latest.changed) {
+          const now = await formFacts(visitId);
+          if (cancelled) return;
+          setReviewedFacts((held) => (held?.reviewId === latest.id ? held : { reviewId: latest.id, facts: now }));
+        }
+        setReview(latest);
       }
     })();
     return () => {
@@ -90,16 +97,6 @@ export function useVisitReview(visitId: string, memberId: string | null, enabled
     return () => clearTimeout(timer);
   }, [transport, review, running, timedOut]);
 
-  // Once this device's own edits have reached the server, the server says whether the reviewed input changed.
-  const hadPending = useRef(false);
-  useEffect(() => {
-    const pending = (pendingFormOps ?? 0) > 0;
-    if (hadPending.current && !pending && transport && review?.status === "done") {
-      void transport.get(review.id).then((next) => next.kind === "ok" && setReview(next.value));
-    }
-    hadPending.current = pending;
-  }, [pendingFormOps, transport, review]);
-
   const request = useCallback(async () => {
     if (!transport || !memberId || busy) return;
     setBusy(true);
@@ -108,8 +105,10 @@ export function useVisitReview(visitId: string, memberId: string | null, enabled
     pollStart.current = null;
     try {
       await waitForPush(formRowIds ?? []);
+      const asked = await formFacts(visitId);
       const answer = await transport.request(visitId, id(), memberId);
       if (answer.kind === "ok") {
+        setReviewedFacts({ reviewId: answer.value.id, facts: asked });
         setReview(answer.value);
         pollStart.current = Date.now();
       } else {
@@ -148,7 +147,8 @@ export function useVisitReview(visitId: string, memberId: string | null, enabled
 
   return {
     transport, settings, review, requestError, timedOut, busy, request, cancel, mark, retry,
-    changedLocally: review?.status === "done" && (pendingFormOps ?? 0) > 0,
+    changedLocally: review?.status === "done" && facts !== undefined && reviewedFacts?.reviewId === review.id
+      && reviewedFacts.facts !== facts,
   };
 }
 
@@ -162,4 +162,14 @@ async function waitForPush(formRowIds: readonly string[]): Promise<void> {
     if (pending === 0) return;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
+}
+
+/** A visit's form rows as compared after a review: their data without the diagnosis, in a fixed order. */
+async function formFacts(visitId: string): Promise<string> {
+  const rows = await db.visit_form_data.where("visit_id").equals(visitId).toArray();
+  return JSON.stringify(rows.sort((a, b) => a.id.localeCompare(b.id)).map((row) => {
+    const { diagnosis: _diagnosis, ...rest } = (row.data ?? {}) as Record<string, unknown>;
+    void _diagnosis;
+    return [row.id, Object.keys(rest).sort().map((key) => [key, rest[key]])];
+  }));
 }

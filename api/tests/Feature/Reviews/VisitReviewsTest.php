@@ -407,11 +407,14 @@ test('a result that arrives after the visit was completed is kept and shown read
     expect(array_column($list, 'id'))->toBe([$id])->and($list[0]['status'])->toBe('done')->and($list[0]['changed'])->toBeFalse();
 });
 
-test('a form changed after the review reads as changed', function () {
+test('a form changed after the review reads as changed; a name added to the diagnosis does not', function () {
     $clinic = vrClinic();
     $id = (string) Str::uuid();
     vrRequest($clinic, $id)->assertStatus(202);
     vrWork();
+    vrShow($clinic, $id)->assertJsonPath('review.changed', false);
+    $this->fx()->table('visit_form_data')->where('visit_id', $clinic['visitId'])
+        ->update(['data' => json_encode(['complaint' => VR_COMPLAINT.' fake:none', 'diagnosis' => 'أنيميا، قصور الغدة الدرقية', 'pulse' => 58, 'weight' => 74])]);
     vrShow($clinic, $id)->assertJsonPath('review.changed', false);
     $this->fx()->table('visit_form_data')->where('visit_id', $clinic['visitId'])
         ->update(['data' => json_encode(['complaint' => VR_COMPLAINT.' ومعاه كحة', 'diagnosis' => 'أنيميا', 'pulse' => 58, 'weight' => 74])]);
