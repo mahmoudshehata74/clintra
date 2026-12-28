@@ -107,7 +107,8 @@ test('the practitioners policy is unchanged and clintra_app updates only the pro
         "SELECT column_name FROM information_schema.column_privileges
          WHERE table_name = 'practitioners' AND grantee = 'clintra_app' AND privilege_type = 'UPDATE'"
     );
-    expect(collect($columnGrants)->pluck('column_name')->sort()->values()->all())->toBe(['full_name', 'syndicate_number', 'title']);
+    // And, since P6, the doctor's form (2026_09_12_000094_add_system_specialty_forms.php), owner only in the applier.
+    expect(collect($columnGrants)->pluck('column_name')->sort()->values()->all())->toBe(['full_name', 'specialty_id', 'syndicate_number', 'title']);
 });
 
 test('an update of name, title and syndicate number is accepted, bumps rev, and pull returns it', function () {

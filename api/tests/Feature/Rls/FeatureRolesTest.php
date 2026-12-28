@@ -99,16 +99,70 @@ test('the worker can execute no function yet and holds no table or column privil
     expect(featureRolePrivileges('clintra_worker'))->toBe([]);
 });
 
-test('the function roles own no function and hold no table, column or other function until a migration gives them one', function () {
+/**
+ * What each function role holds, as migrations gave it: clintra_forms owns
+ * publish_form and archive_form (2026_09_12_000095_add_form_publishing.php)
+ * and holds exactly what they read and write; the others nothing yet.
+ *
+ * @return array{functions: list<string>, executes: list<string>, privileges: list<string>}
+ */
+function featureRoleExpectations(string $role): array
+{
+    if ($role !== 'clintra_forms') {
+        return ['functions' => [], 'executes' => [], 'privileges' => []];
+    }
+    $columns = fn (string $table, string $privilege, array $names) => array_map(fn ($name) => "public.{$table}.{$name}:{$privilege}", $names);
+    $templateInsert = ['default_count', 'gap_days', 'generation', 'id', 'key', 'name', 'org_id', 'pricing_mode', 'provider_label', 'resource_type', 'stall_days', 'unit_label'];
+    $templateColumns = [...$templateInsert, 'archived_at', 'rev'];
+    $privileges = [
+        'public.form_definitions:SELECT',
+        'public.specialty_templates:SELECT',
+        ...$columns('audit_log', 'INSERT', ['action', 'actor_membership_id', 'after', 'at', 'before', 'entity', 'entity_id', 'id', 'org_id']),
+        ...$columns('form_definitions', 'INSERT', ['id', 'is_current', 'schema', 'template_id', 'version']),
+        ...$columns('form_definitions', 'SELECT', ['id', 'is_current', 'rev', 'schema', 'template_id', 'version']),
+        'public.form_definitions.is_current:UPDATE',
+        ...$columns('memberships', 'SELECT', ['id', 'is_active', 'org_id', 'role']),
+        ...$columns('practitioners', 'SELECT', ['id', 'org_id', 'specialty_id']),
+        ...$columns('specialty_templates', 'INSERT', $templateInsert),
+        ...$columns('specialty_templates', 'SELECT', $templateColumns),
+        'public.specialty_templates.archived_at:UPDATE',
+        'public.specialty_templates.name:UPDATE',
+        ...$columns('sync_ledger', 'INSERT', ['actor_membership_id', 'applied_at', 'client_created_at', 'device_id', 'entity', 'entity_id', 'op_id', 'org_id', 'rev']),
+    ];
+    // Table grants first, then the column grants in the catalogue's order.
+    $tables = array_values(array_filter($privileges, fn ($grant) => substr_count($grant, '.') === 1));
+    $cols = array_values(array_filter($privileges, fn ($grant) => substr_count($grant, '.') === 2));
+    sort($tables);
+    sort($cols);
+
+    return [
+        'functions' => ['public.archive_form', 'public.publish_form'],
+        'executes' => ['public.current_membership', 'public.current_org'],
+        'privileges' => [...$tables, ...$cols],
+    ];
+}
+
+test('the function roles own, execute and hold only what a migration gave them', function () {
     foreach (FEATURE_FUNCTION_ROLES as $role) {
-        expect(featureRoleFunctions($role))->toBe([], $role);
-        expect(featureRolePrivileges($role))->toBe([], $role);
+        $expected = featureRoleExpectations($role);
+        expect(featureRoleFunctions($role))->toBe($expected['functions'], $role);
+        expect(featureRolePrivileges($role))->toBe($expected['privileges'], $role);
         $executable = $this->asOwner()->select(<<<'SQL'
             SELECT n.nspname||'.'||p.proname AS name FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
             WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND p.proowner <> ?::regrole
               AND has_schema_privilege(?, n.oid, 'USAGE') AND has_function_privilege(?, p.oid, 'EXECUTE') ORDER BY 1
         SQL, [$role, $role, $role]);
-        expect(array_column($executable, 'name'))->toBe([], $role);
+        expect(array_column($executable, 'name'))->toBe($expected['executes'], $role);
+    }
+});
+
+test('the form functions are executed by the app connection only', function () {
+    foreach (['publish_form', 'archive_form'] as $function) {
+        $grantees = array_column($this->asOwner()->select(<<<'SQL'
+            SELECT DISTINCT r.rolname FROM pg_roles r WHERE has_function_privilege(r.oid, (?||'(jsonb)')::regprocedure, 'EXECUTE')
+              AND r.rolname NOT IN ('clintra_forms', 'clintra_owner') AND NOT r.rolsuper ORDER BY 1
+        SQL, [$function]), 'rolname');
+        expect($grantees)->toBe(['clintra_app'], $function);
     }
 });
 

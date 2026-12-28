@@ -261,7 +261,8 @@ test('a valid token of another organization never reads or writes its rows', fun
         $checked++;
     }
 
-    expect($checked)->toBe(9);
+    // Nine routes, and P6's two form routes.
+    expect($checked)->toBe(11);
 });
 
 /** A form A's owner published, through the endpoint. */
