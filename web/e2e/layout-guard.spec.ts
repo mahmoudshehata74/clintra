@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registrationStrings as activation } from "../src/auth/registrationStrings";
 import { followUpsStrings as FU } from "../src/screens/followUps/strings";
+import { bookAllStrings as BOOK_ALL } from "../src/screens/carePlan/strings";
 import { reportsStrings as R, weeklyStrings as W } from "../src/screens/reports/strings";
 import { morningStrings as MORNING } from "../src/screens/doctor/strings";
 import { prepareAudit } from "./auditSupport";
@@ -319,6 +320,23 @@ test("visit sheet: the prescription's actions, drug form and saved lists", async
   await saved.getByRole("button", { name: VISIT.rxTemplateEdit, exact: true }).first().click();
   await expect(saved.getByLabel(VISIT.rxSaveNameLabel, { exact: true })).toBeVisible();
   await guard(page, "saved prescription list, editing");
+});
+
+test("book all sessions sheet", async ({ page }) => {
+  // The demo's stalled plan (ياسر محمد) has three suggested sessions.
+  await gotoRealDay(page, OWNER);
+  await lengthenNames(page);
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navFollowUps, exact: true }).click();
+  await page.getByRole("group", { name: FU.tabsLabel, exact: true }).getByRole("button", { name: new RegExp(`^${FU.tabStalled}`) }).click();
+  await page.getByRole("list", { name: FU.tabStalled, exact: true }).getByRole("listitem").first()
+    .getByRole("button", { name: FU.openPlan, exact: true }).click();
+  await page.getByRole("button", { name: BOOK_ALL.open, exact: true }).click();
+  const sheet = page.getByRole("dialog").last();
+  await expect(sheet.getByRole("list", { name: BOOK_ALL.resultsLabel, exact: true }).getByRole("listitem").first()).toBeVisible();
+  await guard(page, "book all sessions");
+  await sheet.getByRole("button", { name: new RegExp(`^${BOOK_ALL.change} `) }).first().click();
+  await expect(sheet.getByLabel(BOOK_ALL.changeDayLabel, { exact: true })).toBeVisible();
+  await guard(page, "book all sessions, changing a row");
 });
 
 test("care plan sheet", async ({ page }) => {

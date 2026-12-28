@@ -3,6 +3,7 @@ import { PaymentMethod, type Payment, type SyncReview } from "../db/types";
 import { isRefusedGroupReview, type RefusedGroupPayload } from "./syncGroups";
 import { findMessageTemplate } from "../domain/messageTemplates";
 import { formatPiastresForDisplay, type Piastres } from "../domain/money";
+import { formatSlashDayMonth } from "../domain/slashDate";
 import { clockTimeInCairo } from "../domain/time";
 import { formatReceiptNumber } from "../screens/day/invoiceNumber";
 import { dayScreenStrings } from "../screens/day/strings";
@@ -166,6 +167,29 @@ export const QUEUE_REORDER_REFUSED_LABEL = "ترتيب الدور — اتغيّ
 /** A switch between slots and queue (db/scheduleModeSwitch.ts) another device's change beat to the server: put back whole. */
 export const MODE_SWITCH_REFUSED_LABEL = "نظام الحجز (مواعيد أو دور) — اتغيّر من جهاز تاني قبل ما تغييرك يوصل، فرجع زي ما اتعمل هناك";
 
+/** A care plan session booked from "احجز كل الجلسات" that another device's booking beat to its slot (db/bookAllSessions.ts). */
+export const SESSION_BOOKING_REFUSED_LABEL = "جلسة من خطة رعاية — الميعاد اتحجز من جهاز تاني قبل ما الحجز يوصل، فالجلسة رجعت مقترحة: احجزها تاني من الخطة";
+
+/**
+ * A refused group that booked one care plan session (db/bookAllSessions.ts):
+ * its visit and the session's link, or null for any other review.
+ */
+export function refusedSessionBooking(review: SyncReview): { visit: Record<string, unknown>; sequence: number | null } | null {
+  if (!isRefusedGroupReview(review)) {
+    return null;
+  }
+  const group = (review.payload as RefusedGroupPayload).group;
+  const visitOp = group.find((op) => op.entity === "visits");
+  const linkOp = group.find(
+    (op) => op.entity === "care_plan_items" && (op.payload as Record<string, unknown> | null)?.visit_id === visitOp?.entity_id,
+  );
+  if (!visitOp || !linkOp || visitOp.payload === null) {
+    return null;
+  }
+  const sequence = (linkOp.payload as Record<string, unknown>).sequence;
+  return { visit: visitOp.payload as Record<string, unknown>, sequence: typeof sequence === "number" ? sequence : null };
+}
+
 /**
  * A short human-readable summary of one sync_review row, for the
  * needs-review list. Money is never displaced silently: a displaced row that
@@ -177,6 +201,11 @@ export function describeSyncReview(review: SyncReview): string {
   // a mode switch when it changed a schedule row, else a queue move.
   if (isRefusedGroupReview(review)) {
     const group = (review.payload as RefusedGroupPayload).group;
+    if (refusedSessionBooking(review)) {
+      return review.reason === SLOT_TAKEN_REASON
+        ? SESSION_BOOKING_REFUSED_LABEL
+        : `${ENTITY_LABELS.care_plan_items} — ${REASON_LABELS[review.reason] ?? `فيه مشكلة تقنية — كود المرجع: ${referenceCodeFor(review)}`}`;
+    }
     if (group.some((op) => op.entity === "visit_form_revisions")) {
       const line =
         review.reason === "conflict_stale_rev"
@@ -315,6 +344,13 @@ function describeVisitLine(row: Record<string, unknown>, patientNames: ReadonlyM
  * the assistant keeps or removes it. Null for any other review.
  */
 export function describeLostBooking(review: SyncReview, patientNames: ReadonlyMap<string, string>): string | null {
+  // A session of "احجز كل الجلسات": its visit is inside the group, and the line names the session too.
+  const session = refusedSessionBooking(review);
+  if (session) {
+    const day = session.visit.visit_date as string;
+    const line = `${describeVisitLine(session.visit, patientNames)} · ${formatSlashDayMonth(day)}`;
+    return session.sequence === null ? line : `${line} · جلسة ${session.sequence}`;
+  }
   if (review.reason !== SLOT_TAKEN_REASON || review.entity !== "visits" || review.payload === null) {
     return null;
   }

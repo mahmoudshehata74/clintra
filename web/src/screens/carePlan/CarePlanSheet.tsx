@@ -30,6 +30,7 @@ import { todayInCairo } from "../../domain/time";
 import Sheet from "../day/Sheet";
 import SheetHeader from "../day/SheetHeader";
 import SendMessageSheet from "../messages/SendMessageSheet";
+import BookAllSessionsSheet from "./BookAllSessionsSheet";
 import CarePlanBookingSheet from "./CarePlanBookingSheet";
 import {
   buildCarePlanSheet,
@@ -46,7 +47,7 @@ import {
   type SessionRow,
   type SessionTone,
 } from "./carePlanModel";
-import { carePlanStrings as T } from "./strings";
+import { bookAllStrings as B, carePlanStrings as T } from "./strings";
 
 type CarePlanSheetProps = (
   | {
@@ -141,6 +142,7 @@ function PlanView({ planId }: { planId: string }) {
   const [isEditing, setIsEditing] = useState(false);
   const [reminderVisitId, setReminderVisitId] = useState<string | null>(null);
   const [booking, setBooking] = useState<BookNextState | null>(null);
+  const [isBookingAll, setIsBookingAll] = useState(false);
   const [rowError, setRowError] = useState<string | null>(null);
   const data = useLiveQuery(() => loadPlan(planId), [planId]);
 
@@ -217,6 +219,12 @@ function PlanView({ planId }: { planId: string }) {
               {T.bookNext}
             </Button>
           )}
+          {/* Screen 25: every suggested session at once, for whoever books. */}
+          {plan.status === CarePlanStatus.Active && model.rows.some((row) => row.tone === "suggested") && (
+            <Button variant="secondary" onClick={() => setIsBookingAll(true)}>
+              {B.open}
+            </Button>
+          )}
           {model.canEdit && (
             <Button variant="secondary" onClick={() => setIsEditing(true)}>
               {T.editPlan}
@@ -237,6 +245,7 @@ function PlanView({ planId }: { planId: string }) {
       </Card>
 
       {booking && <CarePlanBookingSheet plan={plan} book={booking} onDismiss={() => setBooking(null)} />}
+      {isBookingAll && <BookAllSessionsSheet plan={plan} onDismiss={() => setIsBookingAll(false)} />}
 
       {identityAccess.allows("messages.send") && reminderVisitId && (
         <SendMessageSheet

@@ -13,6 +13,7 @@ import { acknowledgeReview, discardMine, getReviewComparison, keepMine, type Rev
 import {
   describeDisplacedContent,
   describeLostBooking,
+  refusedSessionBooking,
   describeReviewFieldDiffs,
   describeSupersededReviews,
   describeSyncReview,
@@ -60,6 +61,10 @@ interface ReviewRow {
 
 /** The patient behind a displaced visit or a lost booking, so its summary can name them; null for any other row. */
 function displacedPatientId(review: SyncReview): string | null {
+  const session = refusedSessionBooking(review);
+  if (session) {
+    return (session.visit.patient_id as string | undefined) ?? null;
+  }
   if (review.entity !== "visits" || review.payload === null) {
     return null;
   }

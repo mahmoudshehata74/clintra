@@ -566,6 +566,13 @@ export async function linkSessionToVisit(
   item: CarePlanItem,
   visit: Pick<Visit, "id" | "org_id">,
   actorId: string,
+  /**
+   * Writes the plan's refreshed fields: `write` by default. Book all sessions
+   * keeps the refresh out of each session's sync group (another device's plan
+   * edit would otherwise refuse the booking with it) and passes null, then
+   * refreshes the plan once (refreshCarePlan).
+   */
+  refreshWrite: AtomicWriter | null = write,
 ): Promise<string> {
   const auditLogId = await write({
     table: db.care_plan_items,
@@ -577,8 +584,15 @@ export async function linkSessionToVisit(
     actorMembershipId: actorId,
     orgId: visit.org_id,
   });
-  await refreshPlan(write, db, item.care_plan_id, actorId);
+  if (refreshWrite !== null) {
+    await refreshPlan(refreshWrite, db, item.care_plan_id, actorId);
+  }
   return auditLogId;
+}
+
+/** The plan's derived fields (planned count, totals, expected end) written again from its sessions, when they changed. */
+export function refreshCarePlan(write: AtomicWriter, db: ClintraDatabase, planId: string, actorId: string): Promise<void> {
+  return refreshPlan(write, db, planId, actorId);
 }
 
 /** Carries every session linked to a moved visit over to the visit that replaces it. */
