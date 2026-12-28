@@ -76,11 +76,9 @@ async function loadProfile(patientId: string): Promise<PatientProfileSource | nu
     ]);
   const visits: Visit[] = allVisits.filter((visit) => visit.patient_id === patientId);
   const invoices: Invoice[] = allInvoices.filter((invoice) => invoice.patient_id === patientId);
-  const [attachments, followUps, specialtyTemplates, definitions] = await Promise.all([
+  const [attachments, followUps] = await Promise.all([
     db.attachments.where("patient_id").equals(patientId).toArray(),
     db.follow_ups.where("patient_id").equals(patientId).toArray(),
-    db.specialty_templates.toArray(),
-    db.form_definitions.toArray(),
   ]);
   const [formRows, planItems, prescriptionItems, payments, revisions] = await Promise.all([
     visits.length === 0 ? [] : db.visit_form_data.where("visit_id").anyOf(visits.map((visit) => visit.id)).toArray(),
@@ -99,8 +97,13 @@ async function loadProfile(patientId: string): Promise<PatientProfileSource | nu
   const formValuesByVisitId = new Map<string, VisitFormFieldValues>();
   const vitalsByVisitId = new Map<string, VisitVitals>();
   const specialtyLineByVisitId = new Map<string, string>();
+  // Only the definitions and templates the patient's rows name, by key.
+  const definitions = (await db.form_definitions.bulkGet([...new Set(formRows.map((row) => row.form_definition_id))]))
+    .filter((definition) => definition !== undefined);
+  const templates = (await db.specialty_templates.bulkGet([...new Set(definitions.map((definition) => definition.template_id))]))
+    .filter((template) => template !== undefined);
   const definitionsById = new Map(definitions.map((definition) => [definition.id, definition]));
-  const templatesById = new Map(specialtyTemplates.map((template) => [template.id, template]));
+  const templatesById = new Map(templates.map((template) => [template.id, template]));
   for (const row of formRows) {
     if (row.form_definition_id === formDefinition.id) {
       formValuesByVisitId.set(row.visit_id, readVisitFormValues(row));

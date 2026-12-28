@@ -1,5 +1,7 @@
 import Dexie from "dexie";
-import { countedSessions, deriveCarePlanSessions, CarePlanSessionState } from "../domain/carePlan";
+import { followUpProgress, followUpStands } from "../domain/followUps";
+import { carePlanBadgeProgress, derivePlanSessions, ongoingPlanFor } from "../screens/carePlan/carePlanModel";
+import { formatMoneyAmount } from "../screens/money";
 import type { Piastres } from "../domain/money";
 import { buildPrevisitSummary, type PrevisitSummary } from "../domain/previsitSummary";
 import { runOutItems } from "../domain/rxRunOut";
@@ -17,7 +19,11 @@ import { findGeneralFormDefinition } from "./visitForm";
  * the open follow-up, the active plan's progress and what is owed. The
  * caller shows it only to who reads clinical content.
  */
-export async function loadPrevisitSummary(db: ClintraDatabase, visit: Pick<Visit, "id" | "patient_id" | "visit_date">, now: Date = new Date()): Promise<PrevisitSummary | null> {
+export async function loadPrevisitSummary(
+  db: ClintraDatabase,
+  visit: Pick<Visit, "id" | "patient_id" | "practitioner_id" | "visit_date">,
+  now: Date = new Date(),
+): Promise<PrevisitSummary | null> {
   if (!visit.patient_id) {
     return null;
   }
@@ -39,22 +45,34 @@ export async function loadPrevisitSummary(db: ClintraDatabase, visit: Pick<Visit
   const vitalsOf = (visitId: string) => readVitals(formRows.find((row) => row.visit_id === visitId && row.form_definition_id === general.id)?.data ?? null);
 
   const items = prescriptions.length > 0 ? await db.prescription_items.where("prescription_id").anyOf(prescriptions.map((row) => row.id)).toArray() : [];
+  // Every visit of the patient, whatever its state: what a follow-up was kept by, and a booked visit's invoice.
+  const allVisits = await db.visits.where("[patient_id+status]").between([patientId, Dexie.minKey], [patientId, Dexie.maxKey]).toArray();
+  const visitsById = new Map(allVisits.map((row) => [row.id, row]));
+  // The follow-up that was due and not kept: its visit still stands, no later completed visit kept it (this one
+  // aside), latest due first.
+  const others = allVisits.filter((row) => row.id !== visit.id);
   const openFollowUp = followUps
-    .filter((row) => row.status === FollowUpStatus.Open && row.visit_id !== visit.id)
+    .filter((row) => {
+      const origin = visitsById.get(row.visit_id);
+      return row.status === FollowUpStatus.Open && row.visit_id !== visit.id && row.due_date <= today && origin !== undefined
+        && followUpStands(row, origin) && followUpProgress(row, origin.visit_date, others).kind !== "done";
+    })
     .sort((a, b) => b.due_date.localeCompare(a.due_date))[0];
 
-  const activePlan = plans.find((plan) => plan.status === CarePlanStatus.Active);
-  let plan: { done: number; total: number } | null = null;
-  if (activePlan) {
-    const planItems = await db.care_plan_items.where("care_plan_id").equals(activePlan.id).toArray();
-    const linked = planItems.flatMap((item) => (item.visit_id ? [item.visit_id] : []));
-    const planVisits = (await db.visits.bulkGet(linked)).filter((row): row is Visit => row !== undefined);
-    const sessions = countedSessions(deriveCarePlanSessions(planItems, new Map(planVisits.map((row) => [row.id, row])), new Map()));
-    plan = { done: sessions.filter((session) => session.state === CarePlanSessionState.Done).length, total: sessions.length };
+  // The plan as the visit's own badge reads it: the plan this visit is a session of, else the doctor's ongoing one.
+  const doctorsPlans = plans.filter((row) => row.practitioner_id === visit.practitioner_id && row.status !== CarePlanStatus.Stopped);
+  let plan: string | null = null;
+  if (doctorsPlans.length > 0) {
+    const planItems = await db.care_plan_items.where("care_plan_id").anyOf(doctorsPlans.map((row) => row.id)).toArray();
+    const withSessions = doctorsPlans.map((row) => ({
+      plan: row,
+      sessions: derivePlanSessions(planItems.filter((item) => item.care_plan_id === row.id), allVisits, []),
+    }));
+    const own = withSessions.find(({ sessions }) => sessions.some((session) => session.item.visit_id === visit.id))
+      ?? ongoingPlanFor(withSessions, patientId, visit.practitioner_id);
+    plan = own ? carePlanBadgeProgress(own.sessions, visit.id) : null;
   }
 
-  // Every visit of the patient, whatever its state: a booked visit's invoice is owed too.
-  const allVisits = await db.visits.where("[patient_id+status]").between([patientId, Dexie.minKey], [patientId, Dexie.maxKey]).toArray();
   const visitIds = [...new Set([...allVisits.map((row) => row.id), visit.id])];
   const invoices = await db.invoices.where("visit_id").anyOf(visitIds).toArray();
   const owed = invoices
@@ -73,5 +91,6 @@ export async function loadPrevisitSummary(db: ClintraDatabase, visit: Pick<Visit
     followUp: openFollowUp ? { dueDate: openFollowUp.due_date } : null,
     plan,
     owed,
+    formatOwed: (amount) => `${formatMoneyAmount(amount)} ج.م`,
   });
 }

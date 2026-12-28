@@ -38,6 +38,9 @@ describe("buildPrevisitSummary", () => {
     // 3 % of a child's 20 kg is 0.6 kg.
     const child = input({ earlier: [{ day: "2026-12-01", endedAt: null, vitals: vitals({ weight: 20 }) }], current: vitals({ weight: 20.6 }) });
     expect(values(buildPrevisitSummary(child))).toEqual(["الوزن زاد 0.6 كيلو 20 ← 20.6"]);
+    // Exactly 3 % counts.
+    const exact = input({ earlier: [{ day: "2026-12-01", endedAt: null, vitals: vitals({ weight: 60 }) }], current: vitals({ weight: 61.8 }) });
+    expect(values(buildPrevisitSummary(exact))).toEqual(["الوزن زاد 1.8 كيلو 60 ← 61.8"]);
     // A later visit with no weight does not hide the earlier one.
     const gap = input({ earlier: [...input().earlier, { day: "2026-10-01", endedAt: null, vitals: vitals({}) }], current: vitals({ weight: 74 }) });
     expect(buildPrevisitSummary(gap)?.heading).toBe("اللي اتغيّر من آخر زيارة (1 / 10)");
@@ -49,6 +52,15 @@ describe("buildPrevisitSummary", () => {
     expect(values(buildPrevisitSummary(input({ current: vitals({ systolic: 106, diastolic: 65 }) })))).toEqual(["الضغط قل 120/80 ← 106/65"]);
     expect(values(buildPrevisitSummary(input({ current: vitals({ systolic: 134, diastolic: 94 }) })))).toEqual([]);
     expect(values(buildPrevisitSummary(input({ current: vitals({ systolic: 140, diastolic: 60 }) })))).toEqual(["الضغط اتغيّر 120/80 ← 140/60"]);
+  });
+
+  it("counts an attachment added at 01:00 Cairo the day after a visit with no end time as new (Cairo day, not UTC)", () => {
+    const summary = buildPrevisitSummary(input({
+      earlier: [{ day: "2026-12-20", endedAt: null, vitals: vitals({}) }],
+      // 23:00 UTC on the 20th is 01:00 on the 21st in Cairo.
+      attachments: [{ id: "late", title: "تحليل", takenOn: "2026-12-21", createdAt: "2026-12-20T23:00:00.000Z" }],
+    }));
+    expect(summary?.lines.map((line) => line.kind)).toEqual(["attachment"]);
   });
 
   it("lists attachments added after the last visit ended, by Cairo time", () => {
@@ -63,13 +75,21 @@ describe("buildPrevisitSummary", () => {
   });
 
   it("says how long ago a drug ran out, across a month's end", () => {
-    const summary = buildPrevisitSummary(input({ today: "2027-01-02", ranOut: [{ name: "Amlodipine 5mg", endDay: "2026-12-30" }, { name: "Metformin", endDay: "2027-01-01" }] }));
+    const summary = buildPrevisitSummary(input({ today: "2027-01-02", ranOut: [
+      { name: "Amlodipine 5mg", endDay: "2026-12-30" },
+      { name: "Metformin", endDay: "2027-01-01" },
+      // Ran out before the last visit: the doctor saw that then.
+      { name: "Amoxicillin", endDay: "2025-02-01" },
+    ] }));
     expect(values(summary)).toEqual(["دوا خلص: Amlodipine 5mg من 3 أيام", "دوا خلص: Metformin من يوم"]);
+    // In another year than the last visit's, the day shows its year.
+    expect(summary?.heading).toBe("اللي اتغيّر من آخر زيارة (24 / 8 / 2026)");
   });
 
   it("names a follow-up that was due, the plan's session and what is owed", () => {
-    const summary = buildPrevisitSummary(input({ followUp: { dueDate: "2026-11-24" }, plan: { done: 3, total: 6 }, owed: 15000 as Piastres }));
-    expect(values(summary)).toEqual(["المتابعة: كانت المفروض 24 / 11", "الخطة: جلسة 4 من 6", "متبقي: 150.00 ج.م"]);
+    const summary = buildPrevisitSummary(input({ followUp: { dueDate: "2026-11-24" }, plan: "جلسة 4 من 6", owed: 150000 as Piastres,
+      formatOwed: (owed) => `${(owed / 100).toLocaleString("en-US")} ج.م` }));
+    expect(values(summary)).toEqual(["المتابعة: كانت المفروض 24 / 11", "الخطة: جلسة 4 من 6", "متبقي: 1,500 ج.م"]);
     expect(values(buildPrevisitSummary(input({ followUp: { dueDate: "2026-12-28" } })))).toEqual(["المتابعة: النهارده"]);
     // Not due yet: nothing.
     expect(values(buildPrevisitSummary(input({ followUp: { dueDate: "2027-01-10" } })))).toEqual([]);

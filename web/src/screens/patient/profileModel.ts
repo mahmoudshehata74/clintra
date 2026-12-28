@@ -27,6 +27,7 @@ import type { Piastres } from "../../domain/money";
 import { formatEgyptianPhoneForDisplay } from "../../domain/phone";
 import { todayInCairo, type ClinicDay, type Instant } from "../../domain/time";
 import { VisitStatus } from "../../domain/visitStatus";
+import { followUpProgress, followUpStands } from "../../domain/followUps";
 import { formatShortClock } from "../carePlan/carePlanModel";
 import { formatSlashDate, formatSlashDayMonth } from "../../domain/slashDate";
 import { visitStatusLabel } from "../day/statusStyle";
@@ -514,11 +515,28 @@ const FOLLOW_UP_CLOSED: Record<string, string> = {
   unreachable: T.followUpClosedUnreachable,
 };
 
-/** The patient's follow-ups (P1): an open one on its due day, a closed one on the day it was closed, with why. No clinical text. */
+/**
+ * The patient's follow-ups (P1), no clinical text: an open one on its due
+ * day, read as the follow-ups page reads it — kept ("اتعملت" on the visit
+ * that kept it), booked ("محجوزة"), or due ("ميعادها" / "كانت المفروض");
+ * a closed one on the day it was closed, with why. A follow-up whose visit
+ * no longer stands (cancelled, or reused for another patient) is left out.
+ */
 function followUpEvents(source: PatientProfileSource, today: ClinicDay): ProfileEvent[] {
-  return (source.followUps ?? []).map((followUp) => {
+  const visitsById = new Map(source.visits.map((visit) => [visit.id, visit]));
+  return (source.followUps ?? []).flatMap((followUp) => {
+    const origin = visitsById.get(followUp.visit_id);
+    if (!origin || !followUpStands(followUp, origin)) {
+      return [];
+    }
     const closed = followUp.status === FollowUpStatus.Closed && followUp.closed_at !== null;
-    return {
+    const progress = closed ? null : followUpProgress(followUp, origin.visit_date, source.visits);
+    const openText = progress?.kind === "done"
+      ? `${T.followUpKept} ${formatSlashDayMonth(progress.visit.visit_date)}`
+      : progress?.kind === "booked"
+        ? `${T.followUpBooked} ${formatSlashDayMonth(progress.visit.visit_date)}`
+        : `${followUp.due_date < today ? T.followUpWasDue : T.followUpDue} ${formatSlashDayMonth(followUp.due_date)}`;
+    return [{
       key: `fu:${followUp.id}`,
       kind: "fu" as const,
       day: closed ? todayInCairo(new Date(followUp.closed_at!)) : followUp.due_date,
@@ -526,14 +544,12 @@ function followUpEvents(source: PatientProfileSource, today: ClinicDay): Profile
       time: null,
       title: closed ? T.followUpClosedTitle : T.followUpTitle,
       details: [[{
-        text: closed
-          ? (FOLLOW_UP_CLOSED[followUp.closed_reason ?? ""] ?? "")
-          : `${followUp.due_date < today ? T.followUpWasDue : T.followUpDue} ${formatSlashDayMonth(followUp.due_date)}`,
+        text: closed ? (FOLLOW_UP_CLOSED[followUp.closed_reason ?? ""] ?? "") : openText,
         tone: "plain" as const,
       }]],
-      muted: closed,
+      muted: closed || progress?.kind === "done",
       target: null,
-    };
+    }];
   });
 }
 

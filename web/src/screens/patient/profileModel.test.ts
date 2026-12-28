@@ -561,12 +561,21 @@ describe("buildProfileEvents: attachments, follow-ups and specialty forms (P8)",
     ]);
   });
 
-  it("adds an open follow-up on its due day and a closed one on the day it closed, with why", () => {
+  it("adds an open follow-up on its due day, read as kept, booked or due, and a closed one on its closing day with why", () => {
     const rows = buildProfileEvents(withSources).filter((event) => event.kind === "fu");
-    expect(rows.map((event) => [event.title, event.day, event.details[0][0].text])).toEqual([
-      ["متابعة اتقفلت", "2026-10-05", "المريض رفض"],
-      ["متابعة", "2026-09-23", "كانت المفروض 23 / 9"],
+    // f1 asked on 9 / 9 was kept by the completed visit of 14 / 10 with the same doctor.
+    expect(rows.map((event) => [event.title, event.day, event.details[0][0].text, event.muted])).toEqual([
+      ["متابعة اتقفلت", "2026-10-05", "المريض رفض", true],
+      ["متابعة", "2026-09-23", "اتعملت 14 / 10", true],
     ]);
+    // Without that visit, the booked one of 21 / 10 holds it; without either, it is past due. A follow-up of a
+    // cancelled visit is left out.
+    const texts = (dropped: string[]) => buildProfileEvents(source({
+      visits: withSources.visits.filter((row) => !dropped.includes(row.id)),
+      followUps: [followUp("f1"), followUp("f3", { visit_id: "v-cancelled", due_date: "2026-10-20" })],
+    })).filter((event) => event.kind === "fu").map((event) => event.details[0][0].text);
+    expect(texts(["v-today"])).toEqual(["محجوزة 21 / 10"]);
+    expect(texts(["v-today", "v-next"])).toEqual(["كانت المفروض 23 / 9"]);
   });
 
   it("reads a visit's specialty form as one line, for who reads clinical content only", () => {

@@ -33,8 +33,16 @@ async function vitals(visitId: string, data: Record<string, unknown>) {
   await db.visit_form_data.add({ id: id(), visit_id: visitId, form_definition_id: general.id, data: { complaint: "", diagnosis: "", ...data }, rev: 1 });
 }
 
+/** A patient of the seed's clinic with no visit yet (the seed's own patients have theirs). */
+async function newPatient() {
+  const [template] = await db.patients.toArray();
+  const patient = { ...template, id: id(), full_name: "مريض الملخص" };
+  await db.patients.add(patient);
+  return patient;
+}
+
 it("gathers what changed since the last completed visit from the store", async () => {
-  const [patient] = await db.patients.toArray();
+  const patient = await newPatient();
   const last = await visitOn(patient.id, "2026-08-24", VisitStatus.Completed, 80);
   await vitals(last.id, { weight: 68, systolic: 120, diastolic: 80 });
   const today = await visitOn(patient.id, "2026-12-28", VisitStatus.Arrived, 81);
@@ -61,12 +69,12 @@ it("gathers what changed since the last completed visit from the store", async (
     "الوزن زاد 6 كيلو 68 ← 74",
     "مرفق جديد: صورة تحليل 20 / 12",
     "المتابعة: كانت المفروض 24 / 11",
-    "متبقي: 150.00 ج.م",
+    "متبقي: 150 ج.م",
   ]);
 });
 
 it("shows nothing for a patient's first visit", async () => {
-  const [, patient] = await db.patients.toArray();
+  const patient = await newPatient();
   const first = await visitOn(patient.id, "2026-12-28", VisitStatus.Arrived, 82);
   expect(await loadPrevisitSummary(db, first, NOW)).toBeNull();
 });

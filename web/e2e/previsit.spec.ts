@@ -67,6 +67,8 @@ test("the visit says what changed since the last visit, from the record, and ope
   await karimInRoom(page);
   await karimsHistory(page);
   await reloadAs(page, OWNER);
+  // Offline: the summary reads this device's rows only.
+  await page.context().setOffline(true);
   const workspace = await openVisitSheet(page);
   await workspace.getByLabel("الوزن", { exact: true }).fill("74");
   await workspace.getByLabel("الوزن", { exact: true }).blur();
@@ -75,7 +77,8 @@ test("the visit says what changed since the last visit, from the record, and ope
   await expect(summary).toContainText(`${P.weightUp} 6 ${P.kilo}`);
   await expect(summary).toContainText("68 ← 74");
   await expect(summary).toContainText(`${P.newAttachment} صورة تحليل`);
-  await summary.getByRole("button", { name: P.openAttachment, exact: true }).click();
+  await page.context().setOffline(false);
+  await summary.getByRole("button", { name: new RegExp(`^${P.openAttachment} صورة تحليل`) }).click();
   await expect(page.getByRole("region", { name: `${A.headingPrefix} كريم فتحي`, exact: true })).toBeVisible();
 });
 

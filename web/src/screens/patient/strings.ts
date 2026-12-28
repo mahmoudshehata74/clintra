@@ -101,6 +101,8 @@ export const patientProfileStrings = {
   followUpDue: "ميعادها",
   followUpWasDue: "كانت المفروض",
   followUpClosedTitle: "متابعة اتقفلت",
+  followUpKept: "اتعملت",
+  followUpBooked: "محجوزة",
   followUpClosedNotNeeded: "مش محتاجة متابعة",
   followUpClosedRefused: "المريض رفض",
   followUpClosedUnreachable: "مش عارفين نوصله",

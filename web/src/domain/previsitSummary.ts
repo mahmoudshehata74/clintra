@@ -1,7 +1,7 @@
 import { arabicCount } from "./arabicText";
 import { formatPiastresForDisplay, type Piastres } from "./money";
-import { formatSlashDayMonth } from "./slashDate";
-import type { ClinicDay, Instant } from "./time";
+import { formatSlashDate, formatSlashDayMonth } from "./slashDate";
+import { todayInCairo, type ClinicDay, type Instant } from "./time";
 import type { VisitVitals } from "./vitals";
 
 /**
@@ -28,10 +28,12 @@ export interface PrevisitInput {
   ranOut: readonly { name: string; endDay: ClinicDay }[];
   /** The patient's open follow-up, if any. */
   followUp: { dueDate: ClinicDay } | null;
-  /** The active care plan's sessions: done of planned. */
-  plan: { done: number; total: number } | null;
+  /** The plan's progress as the visit's plan badge reads it ("جلسة 4 من 6"): the visit's own plan, or the doctor's ongoing one. */
+  plan: string | null;
   /** What the patient still owes. */
   owed: Piastres;
+  /** How an amount reads (the app's money format); the domain's plain one by default. */
+  formatOwed?: (owed: Piastres) => string;
 }
 
 export type PrevisitLine =
@@ -65,8 +67,6 @@ export const previsitStrings = {
   followUpWas: "كانت المفروض",
   followUpToday: "النهارده",
   plan: "الخطة:",
-  session: "جلسة",
-  of: "من",
   owed: "متبقي:",
   openAttachment: "افتحه",
   dayOne: "يوم",
@@ -98,7 +98,8 @@ function weightLine(input: PrevisitInput): PrevisitLine | null {
     return null;
   }
   const change = now - before;
-  if (Math.abs(change) < PREVISIT_WEIGHT_KG && Math.abs(change) < before * PREVISIT_WEIGHT_SHARE) {
+  // A hair of slack so exactly 3 % (60 → 61.8) is not lost to floating point.
+  if (Math.abs(change) < PREVISIT_WEIGHT_KG && Math.abs(change) < before * PREVISIT_WEIGHT_SHARE - 1e-9) {
     return null;
   }
   return {
@@ -128,6 +129,8 @@ export function buildPrevisitSummary(input: PrevisitInput): PrevisitSummary | nu
   if (!last) {
     return null;
   }
+  // "24 / 8" this year, "24 / 8 / 2025" for a day of another year.
+  const dayText = (day: ClinicDay) => (day.slice(0, 4) === input.today.slice(0, 4) ? formatSlashDayMonth(day) : formatSlashDate(day));
   const lines: PrevisitLine[] = [];
   const weight = weightLine(input);
   if (weight) lines.push(weight);
@@ -136,17 +139,18 @@ export function buildPrevisitSummary(input: PrevisitInput): PrevisitSummary | nu
 
   // Added after the last completed visit ended (or on a later day when it has no end time).
   for (const attachment of input.attachments) {
-    const isNew = last.endedAt !== null ? attachment.createdAt > last.endedAt : attachment.createdAt.slice(0, 10) > last.day;
+    const isNew = last.endedAt !== null ? attachment.createdAt > last.endedAt : todayInCairo(new Date(attachment.createdAt)) > last.day;
     if (isNew) {
       lines.push({
         kind: "attachment",
         label: T.newAttachment,
-        value: `${attachment.title ?? ""} ${formatSlashDayMonth(attachment.takenOn)}`.trim(),
+        value: `${attachment.title ?? ""} ${dayText(attachment.takenOn)}`.trim(),
         attachmentId: attachment.id,
       });
     }
   }
-  for (const drug of input.ranOut) {
+  // Only what ran out since the last completed visit: older ones were the doctor's to see then.
+  for (const drug of input.ranOut.filter((entry) => entry.endDay >= last.day)) {
     const ago = daysBetween(drug.endDay, input.today);
     lines.push({ kind: "ran_out", label: T.ranOut, value: ago <= 0 ? `${drug.name} ${T.today}` : `${drug.name} ${T.since} ${daysWords(ago)}` });
   }
@@ -154,14 +158,14 @@ export function buildPrevisitSummary(input: PrevisitInput): PrevisitSummary | nu
     lines.push({
       kind: "follow_up",
       label: T.followUp,
-      value: input.followUp.dueDate === input.today ? T.followUpToday : `${T.followUpWas} ${formatSlashDayMonth(input.followUp.dueDate)}`,
+      value: input.followUp.dueDate === input.today ? T.followUpToday : `${T.followUpWas} ${dayText(input.followUp.dueDate)}`,
     });
   }
-  if (input.plan && input.plan.total > 0) {
-    lines.push({ kind: "plan", label: T.plan, value: `${T.session} ${Math.min(input.plan.done + 1, input.plan.total)} ${T.of} ${input.plan.total}` });
+  if (input.plan) {
+    lines.push({ kind: "plan", label: T.plan, value: input.plan });
   }
   if (input.owed > 0) {
-    lines.push({ kind: "owed", label: T.owed, value: formatPiastresForDisplay(input.owed) });
+    lines.push({ kind: "owed", label: T.owed, value: (input.formatOwed ?? formatPiastresForDisplay)(input.owed) });
   }
-  return { heading: `${T.headingPrefix} (${formatSlashDayMonth(last.day)})`, lines };
+  return { heading: `${T.headingPrefix} (${dayText(last.day)})`, lines };
 }
