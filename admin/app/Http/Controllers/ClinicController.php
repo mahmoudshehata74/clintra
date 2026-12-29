@@ -50,7 +50,8 @@ final class ClinicController
     {
         abort_unless(Str::isUuid($org), 404);
         $result = $platform->setMessageSettings(Auth::guard('platform')->id(), $request->input('otp'), $org,
-            $request->input('enabled'), $request->input('confirmation'), $request->input('reminder'), $request->input('monthly_cap'));
+            $request->input('enabled'), $request->input('confirmation'), $request->input('reminder'), $request->input('monthly_cap'),
+            $request->input('turn'));
         if (! $result['ok']) return $this->refuse($request, $org, $result);
 
         return redirect($this->clinicUrl($org))->with('notice', 'اتحفظت إعدادات الرسايل');

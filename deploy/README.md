@@ -248,6 +248,13 @@ clinic phone, confirmation link. In `api-cli.env`, `api-http.env` and `api-worke
 (`MESSAGES_LINK_BASE` is the app's address already). In `api-worker.env` alone `WHATSAPP_TOKEN`; in `api-http.env`
 alone `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN` (the webhook, `https://$API_HOST/api/webhooks/whatsapp`).
 The worker runs as `clintra-worker@messages`. Then `recache.sh` (above), and each clinic is turned on from the panel.
+
+The live turn's automatic messages (TURN.md part 4) are a third switch in the panel, off by default, with three more
+approved templates, each optional: a kind without its template is never sent, the others are.
+`WHATSAPP_TEMPLATE_TURN_LINK` (clinic, doctor, time or "نمرتك 7", clinic phone, link),
+`WHATSAPP_TEMPLATE_TURN_NEAR` (clinic, doctor, how many ahead, "حوالي 7:20 م" or "قريب", link, clinic phone) and
+`WHATSAPP_TEMPLATE_DOCTOR_LATE` (clinic, doctor, the delay in minutes, "حوالي 8:00 م" or "قريب", link), in the same
+three env files. Existing hosts add these lines by hand.
 `MESSAGES_ENABLED=false` and `recache.sh` is the kill switch.  Hosts
 bootstrapped before this kit have no `api-worker.env` and no `REVIEW_*`
 lines: create the file as bootstrap.sh does (mode 640, `root:clintra`) and

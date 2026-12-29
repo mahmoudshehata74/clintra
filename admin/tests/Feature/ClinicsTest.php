@@ -595,3 +595,12 @@ test('clinic detail shows automatic messages off by default, and turns them on w
         ->and($xpath->query('//input[@name="reminder"][@value="0"][@checked]')->length)->toBe(1);
     clinicPage('/panel/admin-log?org_id='.$this->fixture['org'].'&action=org.message_settings')->assertOk()->assertSee('إعدادات الرسايل الأوتوماتيك');
 });
+
+test('the live turn automatic messages are off by default and turned on beside the other two (TURN.md part 4)', function () {
+    panelFixtureCommand('clinic', $this->fixture['id']);
+    expect(messageSection()->query('//input[@name="turn"][@value="0"][@checked]')->length)->toBe(1);
+    $this->withSession(['platform_session_id' => $this->fixture['session']])->post('/clinics/'.$this->fixture['org'].'/messages',
+        ['otp' => panelOtp($this->fixture), 'enabled' => '1', 'confirmation' => '0', 'reminder' => '0', 'monthly_cap' => '300', 'turn' => '1'])
+        ->assertSessionHas('notice', 'اتحفظت إعدادات الرسايل');
+    expect(messageSection()->query('//input[@name="turn"][@value="1"][@checked]')->length)->toBe(1);
+});

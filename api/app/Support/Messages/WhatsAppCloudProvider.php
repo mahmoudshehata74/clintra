@@ -23,7 +23,7 @@ use Illuminate\Http\Client\Factory as Http;
  */
 final class WhatsAppCloudProvider implements MessageProvider
 {
-    /** @param  array{booking_confirmation?: ?string, appointment_reminder?: ?string}  $templates */
+    /** @param  array{booking_confirmation?: ?string, appointment_reminder?: ?string, turn_link?: ?string, turn_near?: ?string, doctor_late?: ?string}  $templates */
     public function __construct(
         private readonly Http $http,
         private readonly ?string $version,
@@ -36,8 +36,9 @@ final class WhatsAppCloudProvider implements MessageProvider
 
     public function available(): bool
     {
-        foreach ([$this->version, $this->phoneNumberId, $this->token, $this->templates['booking_confirmation'] ?? null,
-            $this->templates['appointment_reminder'] ?? null] as $value) {
+        // The connection only: each kind is sent only with its own approved template (supports()), so one missing stops
+        // that kind and no other.
+        foreach ([$this->version, $this->phoneNumberId, $this->token] as $value) {
             if (! is_string($value) || $value === '') {
                 return false;
             }
@@ -46,9 +47,14 @@ final class WhatsAppCloudProvider implements MessageProvider
         return true;
     }
 
+    public function supports(string $kind): bool
+    {
+        return is_string($this->templates[$kind] ?? null) && $this->templates[$kind] !== '';
+    }
+
     public function send(string $to, string $kind, array $parameters): SendResult
     {
-        if (! $this->available()) {
+        if (! $this->available() || ! $this->supports($kind)) {
             return SendResult::failed('unavailable');
         }
         try {

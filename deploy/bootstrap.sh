@@ -239,7 +239,10 @@ MESSAGES_LINK_BASE=https://$APP_HOST
 WHATSAPP_GRAPH_VERSION=
 WHATSAPP_PHONE_NUMBER_ID=
 WHATSAPP_TEMPLATE_CONFIRMATION=
-WHATSAPP_TEMPLATE_REMINDER="
+WHATSAPP_TEMPLATE_REMINDER=
+WHATSAPP_TEMPLATE_TURN_LINK=
+WHATSAPP_TEMPLATE_TURN_NEAR=
+WHATSAPP_TEMPLATE_DOCTOR_LATE="
 # The webhook (P9) reads Meta's app secret and verify token in the API pool; the owner adds them (deploy/README.md).
 write_env_once "$SECRETS/api-http.env" clintra-api "$api_common
 LOG_PATH=$BASE/shared/api/storage/logs/http.log
