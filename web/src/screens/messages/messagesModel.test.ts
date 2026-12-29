@@ -73,6 +73,8 @@ describe("the template list", () => {
       ["◔", "copper"],
       ["₤", "eligible"],
       ["↩", "copper"],
+      ["⏳", "copper"],
+      ["⏱", "copper"],
       ["✎", "neutral"],
     ]);
   });
@@ -121,6 +123,10 @@ describe("templateValuesForVisit", () => {
     expect(templateValuesForVisit({ ...base, invoice: { ...base.invoice, status: InvoiceStatus.Void } }).balance).toBeNull();
     expect(templateValuesForVisit({ ...base, invoice: undefined }).balance).toBeNull();
     expect(templateValuesForVisit({ ...base, visit: { visit_date: "2026-10-12", scheduled_at: null } }).time).toBeNull();
+  });
+
+  it("reads a queue visit's time as its number", () => {
+    expect(templateValuesForVisit({ ...base, visit: { visit_date: "2026-10-12", scheduled_at: null, position: 7 } }).time).toBe("نمرتك 7");
   });
 
   it("renders a template with them, reporting only what is missing", () => {

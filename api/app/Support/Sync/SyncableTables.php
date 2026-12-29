@@ -211,13 +211,13 @@ class SyncableTables
     /** Every template key a message may be written from (web/src/domain/messageTemplates.ts). */
     public const MESSAGE_TEMPLATE_KEYS = [
         'booking_confirmation', 'appointment_reminder', 'post_visit_followup',
-        'care_plan_session_reminder', 'balance_reminder', 'followup_due', 'custom',
+        'care_plan_session_reminder', 'balance_reminder', 'followup_due', 'turn_near', 'doctor_late', 'custom',
     ];
 
     /** The template keys an organization may override (message_templates.key): every key but "custom". */
     public const EDITABLE_TEMPLATE_KEYS = [
         'booking_confirmation', 'appointment_reminder', 'post_visit_followup',
-        'care_plan_session_reminder', 'balance_reminder', 'followup_due',
+        'care_plan_session_reminder', 'balance_reminder', 'followup_due', 'turn_near', 'doctor_late',
     ];
 
     /** Why a follow-up was closed (follow_ups.closed_reason, docs/design-phase-2-4.md's P1). */

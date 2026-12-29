@@ -5,6 +5,7 @@ import {
   isEditableTemplateKey,
   isMessageTemplateKey,
   MESSAGE_TEMPLATES,
+  findMessageTemplate,
   missingValueMarker,
   PLACEHOLDER_LABELS,
   renderTemplate,
@@ -33,6 +34,8 @@ describe("the template definitions", () => {
       ["care_plan_session_reminder", "تذكير جلسة خطة", "للمرضى في خطط رعاية", "مقترح", true],
       ["balance_reminder", "تذكير برصيد متبقي", "بعد الفاتورة بأسبوع", "اختياري", true],
       ["followup_due", "متابعة متأخرة", "لما ميعاد المتابعة يعدّي", "مقترح", true],
+      ["turn_near", "دورك قرّب", "لما دور المريض يقرّب وهو لسه ماوصلش", "مقترح", true],
+      ["doctor_late", "الدكتور اتأخر", "لما الدكتور يتأخر 15 دقيقة أو أكتر", "مقترح", true],
       ["custom", "رسالة مخصصة", "تُكتب يدوياً", "يدوي", false],
     ]);
   });
@@ -41,7 +44,7 @@ describe("the template definitions", () => {
     const bodies = Object.fromEntries(MESSAGE_TEMPLATES.map((t) => [t.key, t.defaultBody]));
     expect(bodies).toEqual({
       booking_confirmation:
-        "مرحباً {{patient_name}}،\nاتأكد حجزك في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nأكّد حضورك أو أجّل من هنا: {{confirm_link}}\nلو محتاج تعدّل أو تلغي، اتصل: {{clinic_phone}}\nشكراً لثقتك.",
+        "مرحباً {{patient_name}}،\nاتأكد حجزك في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nأكّد أو أجّل، وتابع دورك يوم الكشف من هنا: {{confirm_link}}\nلو محتاج تعدّل أو تلغي، اتصل: {{clinic_phone}}\nشكراً لثقتك.",
       appointment_reminder:
         "مرحباً {{patient_name}}،\nبنفكّرك بموعدك بكرة في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nأكّد حضورك أو أجّل من هنا: {{confirm_link}}\nلو مش هتقدر تيجي، كلّمنا: {{clinic_phone}}",
       post_visit_followup:
@@ -52,6 +55,10 @@ describe("the template definitions", () => {
         "مرحباً {{patient_name}}،\nفيه مبلغ متبقي {{balance}} على زيارتك في {{clinic_name}}.\nلأي استفسار: {{clinic_phone}}",
       followup_due:
         "مرحباً {{patient_name}}،\nميعاد متابعتك يوم {{date}} مع {{doctor_name}} في {{clinic_name}}.\nعشان تحجز ميعاد، كلّمنا: {{clinic_phone}}",
+      turn_near:
+        "مرحباً {{patient_name}}،\nدورك قرّب عند {{doctor_name}}: قدامك {{turn_ahead}}، ودورك حوالي {{turn_time}}.\nتابع دورك من هنا: {{confirm_link}}\nلو مش هتقدر تيجي، كلّمنا: {{clinic_phone}}",
+      doctor_late:
+        "مرحباً {{patient_name}}،\n{{doctor_name}} هيتأخر النهارده حوالي {{delay}} دقيقة. دورك بقى حوالي {{turn_time}}، متستعجلش.\nتابع دورك من هنا: {{confirm_link}}",
       custom: "",
     });
   });
@@ -90,6 +97,32 @@ describe("templateBodyLength", () => {
     ["👨‍⚕️", 4],
   ])("counts %j as %i characters", (body, length) => {
     expect(templateBodyLength(body)).toBe(length);
+  });
+});
+
+describe("the live turn's placeholders", () => {
+  const near = findMessageTemplate("turn_near")!.defaultBody;
+  const late = findMessageTemplate("doctor_late")!.defaultBody;
+  const values = { patient_name: "منى", doctor_name: "د. أحمد", clinic_phone: "+20221234567" };
+
+  it("fills how many are ahead, the time and the delay", () => {
+    expect(renderTemplate(near, { ...values, turn_ahead: 2, turn_time: "19:20" }).text.split("\n")[1]).toBe(
+      "دورك قرّب عند د. أحمد: قدامك 2، ودورك حوالي 7:20 م.",
+    );
+    expect(renderTemplate(late, { ...values, delay: 40, turn_time: "20:00" }).text.split("\n")[1]).toBe(
+      "د. أحمد هيتأخر النهارده حوالي 40 دقيقة. دورك بقى حوالي 8:00 م، متستعجلش.",
+    );
+  });
+
+  it("writes the sentence without the time when none can be given, never empty or bracketed", () => {
+    const nearText = renderTemplate(near, { ...values, turn_ahead: 2, turn_time: null });
+    expect(nearText.text.split("\n")[1]).toBe("دورك قرّب عند د. أحمد: قدامك 2.");
+    expect(nearText.missing).toEqual([]);
+    const lateText = renderTemplate(late, { ...values, delay: 40 });
+    expect(lateText.text.split("\n")[1]).toBe("د. أحمد هيتأخر النهارده حوالي 40 دقيقة، متستعجلش.");
+    expect(lateText.text).not.toContain("[");
+    // A clinic's own wording: the clause holding the time goes, whatever it says.
+    expect(renderTemplate("{{turn_time}} تقريباً، تعالى.", {}).text).toBe("تعالى.");
   });
 });
 
