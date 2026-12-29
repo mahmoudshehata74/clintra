@@ -1113,6 +1113,23 @@ export interface AttachmentBlob {
 }
 
 /**
+ * A branch's live turn settings (TURN.md, screen 35), set by the owner: whether
+ * the patient's link follows the turn on the visit's day, and at how many
+ * ahead the patient is told. No row reads as on, at 3 (domain/turnInput.ts).
+ */
+export interface TurnSettings {
+  id: string;
+  org_id: string;
+  location_id: string;
+  enabled: boolean;
+  /** 1 to 4. */
+  near_at: number;
+  updated_by: string;
+  updated_at: Instant;
+  rev: number;
+}
+
+/**
  * A message's confirmation link (P9, docs/schema.md's v37 additions): made by the device when it opens the message;
  * only the token's sha256 is stored, the token itself is only in the text handed to WhatsApp. Never changed.
  */
@@ -1122,7 +1139,7 @@ export interface VisitLink {
   visit_id: string;
   /** Lower-case sha256 hex of the token. */
   token_hash: string;
-  /** The end of the visit's day in Cairo. */
+  /** 06:00 Cairo the morning after the visit's day (domain/visitLink.ts). */
   expires_at: Instant;
   created_by: string;
   created_at: Instant;
@@ -1154,7 +1171,8 @@ export interface AutoMessage {
 }
 
 /** "هاجي" or "عايز أأجّل" (visit_responses.response). */
-export type VisitResponseKind = "coming" | "postpone";
+/** "on_way": "أنا في الطريق" from the live turn's page on the visit's day (TURN.md). */
+export type VisitResponseKind = "coming" | "postpone" | "on_way";
 
 /** A patient's answer to a link or a WhatsApp button (P9): written by the server only, pulled. The latest one wins. */
 export interface VisitResponse {

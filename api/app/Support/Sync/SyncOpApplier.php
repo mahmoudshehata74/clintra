@@ -216,6 +216,12 @@ class SyncOpApplier
             return $attachmentRule;
         }
 
+        $turnSettingsRule = $this->applyTurnSettingsRule($op, $table, $currentOrgId);
+
+        if ($turnSettingsRule !== null) {
+            return $turnSettingsRule;
+        }
+
         $visitLinkRule = $this->applyVisitLinkRule($op, $table, $currentOrgId, $membershipId);
 
         if ($visitLinkRule !== null) {
@@ -1379,6 +1385,40 @@ class SyncOpApplier
     }
 
     /**
+     * A branch's live turn settings (TURN.md, part 3; screen 35): one row per
+     * branch, never deleted (`turn_settings_immutable`); on or off and a
+     * near setting of 1 to 4 for a branch of the clinic (`turn_settings_invalid`);
+     * set by the clinic's owner only, in every clinic: the row's updated_by
+     * names an active owner (`permission_denied`).
+     *
+     * @return array{op_id: string, status: string, reason: string}|null
+     */
+    private function applyTurnSettingsRule(array $op, string $table, string $orgId): ?array
+    {
+        if ($table !== 'turn_settings') {
+            return null;
+        }
+        if ($op['action'] === 'delete') {
+            return $this->rejected($op, 'turn_settings_immutable');
+        }
+        $stored = $op['action'] === 'update' ? DB::table('turn_settings')->where('id', $op['entity_id'])->first() : null;
+        if ($op['action'] === 'update' && $stored === null) {
+            return null;
+        }
+        $row = array_merge($stored === null ? [] : (array) $stored, is_array($op['payload'] ?? null) ? $op['payload'] : []);
+        $locationId = $row['location_id'] ?? null;
+        if (! is_bool($row['enabled'] ?? null) || ! is_int($row['near_at'] ?? null) || $row['near_at'] < 1 || $row['near_at'] > 4
+            || ! is_string($locationId) || ! Str::isUuid($locationId) || ! $this->isTimestamp($row['updated_at'] ?? null)
+            || ! DB::table('locations')->where('id', $locationId)->where('org_id', $orgId)->exists()) {
+            return $this->rejected($op, 'turn_settings_invalid');
+        }
+        $byOwner = is_string($row['updated_by'] ?? null) && Str::isUuid($row['updated_by'])
+            && DB::table('memberships')->where('id', $row['updated_by'])->where('org_id', $orgId)->where('role', 'owner')->where('is_active', true)->exists();
+
+        return $byOwner ? null : $this->rejected($op, 'permission_denied');
+    }
+
+    /**
      * A patient's sex and birth year, both optional (the new-patient form and
      * the profile): a sex is male or female, a birth year 1900 to this year in
      * Cairo (`patient_invalid`). Only a value the op sets or changes is
@@ -1610,7 +1650,7 @@ class SyncOpApplier
         $valid = $visit !== null && in_array($visit->status, ['booked', 'confirmed'], true)
             && is_string($row['token_hash'] ?? null) && preg_match('/^[0-9a-f]{64}$/', $row['token_hash']) === 1
             && $this->isTimestamp($row['expires_at'] ?? null) && $this->isTimestamp($row['created_at'] ?? null)
-            && Carbon::parse($row['expires_at'])->lte(Carbon::parse($visit->visit_date, 'Africa/Cairo')->endOfDay())
+            && Carbon::parse($row['expires_at'])->lte(Carbon::parse($visit->visit_date, 'Africa/Cairo')->addDay()->setTime(6, 0))
             && Carbon::parse($row['expires_at'])->gt(Carbon::parse($row['created_at']));
         if (! $valid) {
             return $this->rejected($op, 'visit_link_invalid');

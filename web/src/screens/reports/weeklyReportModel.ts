@@ -176,7 +176,11 @@ function linkFigures(data: DashboardData, orgId: string, week: WeekRange, practi
   const latest = latestResponses(sources.responses, new Map(data.visits.map((visit) => [visit.id, visit.created_at])));
   const visits = data.visits.filter((visit) => visit.org_id === orgId && visit.visit_date >= week.from && visit.visit_date <= week.to
     && (practitionerId === null || visit.practitioner_id === practitionerId) && linked.has(visit.id));
-  return { linked: visits.length, confirmed: visits.filter((visit) => latest.get(visit.id) === "coming").length };
+  return { linked: visits.length, confirmed: visits.filter((visit) => {
+    // "أنا في الطريق" on the day is a confirmation too.
+    const answer = latest.get(visit.id);
+    return answer === "coming" || answer === "on_way";
+  }).length };
 }
 
 /** The report for `week` against the week before it. */

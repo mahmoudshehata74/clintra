@@ -159,6 +159,13 @@ function featureRoleExpectations(string $role): array
             ...$columns('visit_responses', 'INSERT', ['created_at', 'id', 'link_id', 'org_id', 'response', 'visit_id']),
             ...$columns('visit_responses', 'SELECT', ['created_at', 'id', 'response', 'visit_id']),
             ...$columns('visits', 'SELECT', ['created_at', 'id', 'location_id', 'scheduled_at', 'status', 'visit_date']),
+            // The live turn (000103): the day's anonymous rows, its delay and start, the branch's setting and last sync.
+            ...$columns('day_state', 'SELECT', ['date', 'delay_minutes', 'location_id', 'practitioner_id']),
+            ...$columns('device_syncs', 'SELECT', ['org_id', 'synced_at']),
+            ...$columns('schedule_exceptions', 'SELECT', ['date', 'practitioner_id', 'start_time', 'type']),
+            ...$columns('schedules', 'SELECT', ['location_id', 'practitioner_id', 'start_time', 'weekday']),
+            ...$columns('turn_settings', 'SELECT', ['enabled', 'location_id', 'near_at']),
+            ...$columns('visits', 'SELECT', ['ended_at', 'position', 'practitioner_id', 'started_at']),
         ])];
     }
     if ($role === 'clintra_admin_features') {

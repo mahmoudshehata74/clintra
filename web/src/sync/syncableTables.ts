@@ -32,6 +32,7 @@ export const SYNCABLE_TABLES = [
   "schedules",
   "service_price_overrides",
   "services",
+  "turn_settings",
   "visit_form_data",
   "visit_form_revisions",
   "visit_links",

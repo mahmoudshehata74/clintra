@@ -229,4 +229,14 @@ describe("buildWeeklyReport: the link row (P9)", () => {
     expect(none.rows.some((row) => row.key === "link_confirmed")).toBe(false);
     expect(buildWeeklyReport(data({ visits: [a] }), "org-1", week, null).rows.some((row) => row.key === "link_confirmed")).toBe(false);
   });
+
+  it("counts \"أنا في الطريق\" on the day as a confirmation", () => {
+    const a = visit("2026-12-20", VisitStatus.Completed);
+    const links = { links: [{ visit_id: a.id }], responses: [
+      { id: "1", visit_id: a.id, response: "coming" as const, created_at: "2026-12-19T10:00:00Z" },
+      { id: "2", visit_id: a.id, response: "on_way" as const, created_at: "2026-12-20T09:00:00Z" },
+    ] };
+    expect(buildWeeklyReport(data({ visits: [a] }), "org-1", week, null, links).rows.find((row) => row.key === "link_confirmed"))
+      .toMatchObject({ current: "1 من 1" });
+  });
 });

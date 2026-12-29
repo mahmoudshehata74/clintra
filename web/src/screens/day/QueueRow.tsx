@@ -127,8 +127,12 @@ export default function QueueRow({
         )}
         {response && (
           <span className="mt-0.5">
-            <Badge appearance="soft" tone={response === "coming" ? "green" : "copper"}>
-              {response === "coming" ? dayScreenStrings.responseComingBadge : dayScreenStrings.responsePostponeBadge}
+            <Badge appearance="soft" tone={response === "postpone" ? "copper" : "green"}>
+              {response === "coming"
+                ? dayScreenStrings.responseComingBadge
+                : response === "on_way"
+                  ? dayScreenStrings.responseOnWayBadge
+                  : dayScreenStrings.responsePostponeBadge}
             </Badge>
           </span>
         )}

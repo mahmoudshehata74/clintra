@@ -4,6 +4,7 @@ import { numberMarkKey } from "./deviceRegistration";
 import type {
   AutoMessage,
   AuditLog,
+  TurnSettings,
   VisitLink,
   VisitResponse,
   RemoteAuditLog,
@@ -85,6 +86,7 @@ export class ClintraDatabase extends Dexie {
   attachments!: EntityTable<Attachment, "id">;
   attachment_blobs!: EntityTable<AttachmentBlob, "id">;
   visit_links!: EntityTable<VisitLink, "id">;
+  turn_settings!: EntityTable<TurnSettings, "id">;
   visit_responses!: EntityTable<VisitResponse, "id">;
   auto_messages!: EntityTable<AutoMessage, "id">;
   messages!: EntityTable<Message, "id">;
@@ -737,6 +739,11 @@ export class ClintraDatabase extends Dexie {
       visit_links: "id, visit_id",
       visit_responses: "id, visit_id",
       auto_messages: "id, visit_id, patient_id",
+    });
+
+    // v38 (the live turn, TURN.md): each branch's turn settings, one row per branch.
+    this.version(38).stores({
+      turn_settings: "id, &location_id",
     });
   }
 }

@@ -79,6 +79,11 @@ return [
         'practitioner_id' => ['practitioners', false, true],
         'pushed_by_membership_id' => ['memberships', true, true],
     ],
+    'device_syncs' => [
+        'device_id' => ['device', true, true],
+        'location_id' => ['locations', true, true],
+        'org_id' => ['organizations', true, false],
+    ],
     'follow_ups' => [
         'closed_by' => ['memberships', false, true],
         'created_by' => ['memberships', true, true],
@@ -215,6 +220,11 @@ return [
     ],
     'sync_review' => [
         'op_id' => ['sync_ops', true, false],
+    ],
+    'turn_settings' => [
+        'location_id' => ['locations', true, true],
+        'org_id' => ['organizations', true, false],
+        'updated_by' => ['memberships', true, true],
     ],
     'users' => [
         'org_id' => ['organizations', true, false],

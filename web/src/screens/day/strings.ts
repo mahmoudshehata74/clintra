@@ -224,6 +224,8 @@ export const dayScreenStrings = {
   outsideHoursRowBadge: "خارج مواعيد العمل",
   /** The visit's latest answer to its confirmation link (P9). */
   responseComingBadge: "أكّد من اللينك",
+  // The live turn's "أنا في الطريق" (screen 34's tag).
+  responseOnWayBadge: "في الطريق",
   responsePostponeBadge: "عايزين يأجّلوا",
   dayClosedByException: "اليوم ده إجازة للطبيب",
   // A closure's optional reason, after the closed-day line on the day

@@ -1734,7 +1734,7 @@ SPEC, P9; screens 31 and 32.
   `rev`. Made once by the device that opens the message (or by the messages worker); never changed. The token is only
   in the text handed to WhatsApp.
 - `visit_responses` (pull-only): `id`, `org_id`, `visit_id`, `link_id` (null for a WhatsApp button reply),
-  `response` (`coming` | `postpone`), `created_at`, `source_message_id` (a reply's own WhatsApp id, unique), `rev`. The
+  `response` (`coming` | `postpone` | `on_way` from v38), `created_at`, `source_message_id` (a reply's own WhatsApp id, unique), `rev`. The
   latest one wins. Written only by `link_respond()` and `messages_webhook()`.
 - `patients.messages_opt_out` (boolean, default false, synced): no automatic messages.
 - `clinic_message_settings` (server only, `2026_09_12_000100`): `org_id`, `enabled`, `confirmation`, `reminder`,
@@ -1746,3 +1746,23 @@ SPEC, P9; screens 31 and 32.
 
 Dexie v37 adds the stores `visit_links` (`id, visit_id`), `visit_responses` (`id, visit_id`) and `auto_messages`
 (`id, visit_id, patient_id`).
+
+## v38 additions
+
+### The live turn (TURN.md; screens 33 to 35)
+
+- `turn_settings` (synced, `2026_09_12_000103`): `id`, `org_id`, `location_id` (unique: one row per branch),
+  `enabled` (default true), `near_at` (1 to 4, default 3), `updated_by`, `updated_at`, `rev`. Set by the clinic's owner
+  only (the applier's turn settings rule); never deleted. No row reads as on, at 3.
+- `device_syncs` (server only): `device_id`, `org_id`, `location_id`, `synced_at`. Each clinic device's last pull,
+  written at most once a minute; support sessions are left out. The patient's page says how fresh the numbers are.
+- `visit_responses.response` gains `on_way` ("أنا في الطريق").
+- `visit_links.expires_at` is now 06:00 Cairo the morning after the visit's day (evening clinics run late).
+
+`link_page()` (owned by `clintra_links`) returns, on the visit's day with the branch's turn on, a `turn` object of
+anonymous rows: the day's visits of that doctor at that branch as `{status, position, scheduled_at, started_at,
+ended_at}` and which one is the patient's, the delay, the session's start, the doctor's median there over the last 30
+days and the branch's last sync. The API computes the page from it (`App\Support\Turn\TurnCalculator`, the same rule
+as the web's `src/domain/turn.ts`, held together by `contract/turn-cases.json`).
+
+Dexie v38 adds the store `turn_settings` (`id, &location_id`).

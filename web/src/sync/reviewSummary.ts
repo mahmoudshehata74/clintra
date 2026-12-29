@@ -46,6 +46,7 @@ const ENTITY_LABELS: Record<string, string> = {
   visit_form_data: "نموذج الزيارة",
   visit_form_revisions: "تعديل نموذج زيارة",
   visit_links: "لينك تأكيد",
+  turn_settings: "إعدادات الدور",
   visits: "زيارة",
   device: "الجهاز",
 };
@@ -86,6 +87,8 @@ const REASON_LABELS: Record<string, string> = {
   visit_link_immutable: "لينك التأكيد مينفعش يتغيّر",
   visit_link_invalid: "لينك التأكيد ماتعملش: الزيارة عدّت أو اتلغت",
   patient_invalid: "النوع أو سنة الميلاد مش صح: النوع ذكر أو أنثى، والسنة من 1900 لحد السنة دي",
+  turn_settings_invalid: "إعدادات الدور مش صح: التنبيه من 1 لحد 4، والفرع لازم يكون من فروع العيادة",
+  turn_settings_immutable: "إعدادات الدور ماتتمسحش، تتقفل بس",
   attachment_invalid: "المرفق ده مش صالح: الاسم لحد 120 حرف، والنوع صورة أو PDF لحد 8 ميجا",
   // An attachment's bytes the server refused (sync/attachmentUploader.ts): the file stays on this device.
   quota_exceeded: "مساحة المرفقات بتاعة العيادة خلصت، والملف لسه على الجهاز ده",

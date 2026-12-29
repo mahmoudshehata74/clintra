@@ -2315,3 +2315,14 @@ clintra_worker, can only execute `messages_enqueue()`, `messages_claim()` and `m
 of a pulled row has a null-device ledger row. The panel's switch is `platform.admin_set_message_settings`
 (clintra_admin_features, step-up, admin log `org.message_settings`); its figures `platform.admin_org_message_usage`
 (clintra_admin_stats). `tests/Feature/Links` and `tests/Feature/Messages` cover each rule.
+
+## The live turn
+
+`turn_settings` (synced) and `device_syncs` (server only) are FORCE RLS on `org_id = current_org()`
+(2026_09_12_000103). clintra_app inserts and updates a branch's turn settings (`enabled`, `near_at`, `updated_by`,
+`updated_at` only) and never deletes one; the applier's turn settings rule lets only an active owner of the clinic set
+them, in every clinic. The pull writes `device_syncs` for the token's device (insert, or `synced_at` at most once a
+minute) and never for a support session. `link_page()` (clintra_links) reads, for the visit's own doctor, branch and
+day only: the visits' status, position and times, the day's delay, the weekday's start and that day's exception, the
+doctor's completed consultations there over 30 days, the branch's turn settings and its devices' last sync — no id,
+name, service or note leaves the function. `tests/Feature/Links/LiveTurnPageTest.php` covers each rule.
