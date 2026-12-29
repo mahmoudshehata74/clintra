@@ -7,9 +7,12 @@ namespace App\Support\Reviews;
  * strictly against schema v1 — the keys, the enums, the counts (4
  * suggestions, 3 for, 3 against, 5 questions, 5 tests, 3 red flags) and the
  * lengths (a name 80 characters, a line 160) — and refused whole if any
- * string has a dose (unless the same dose is in the input: a drug the patient
- * already takes), a percentage, a link, a named study or guideline, or
- * anything the scrubber would still take out. A kept answer lists its
+ * string has a dose (unless the same whole dose, number and unit, is in the
+ * input: a drug the patient already takes), a percentage, a link, a named
+ * study or guideline, an email, a run of 7 digits or a phone on the record.
+ * A unit over a volume ("12 g/dL") is a laboratory value, not a dose. The
+ * patient's name is not looked for: the provider never saw it, so a match is
+ * a coincidence ("سليمة" for "سليم"). A kept answer lists its
  * suggestions must_exclude first, then likely, then possible.
  */
 final class ReviewResultChecker
@@ -22,8 +25,8 @@ final class ReviewResultChecker
 
     private const RANKS = ['must_exclude', 'likely', 'possible'];
 
-    /** A number and a dose unit, in English or Arabic, or a frequency. */
-    private const DOSE = '/(?:[0-9٠-٩]+(?:[.,][0-9٠-٩]+)?\s*(?:mcg|µg|mg|ml|iu|g|ملجم|مجم|مل|وحدة|وحدات|قرص|أقراص|اقراص|كبسولة|كبسولات)(?![\p{L}]))|(?:كل\s*[0-9٠-٩]+\s*ساع)|(?:مر(?:ة|ات|تين)\s*(?:في\s*)?(?:اليوم|يوم(?:ي|ي)ا|يوميًا|يوميا))/iu';
+    /** A number and a dose unit, in English or Arabic, not over a volume (a concentration), or a frequency. */
+    private const DOSE = '/(?:[0-9٠-٩]+(?:[.,٫][0-9٠-٩]+)?\s*(?:mcg|µg|mgs|mg|meq|ml|iu|units?|tablets?|tabs?|caps?|g|ملليجرام|ملجم|مجم|جرام|جم|مل|وحدة|وحدات|قرص|أقراص|اقراص|كبسولة|كبسولات|نقط|نقطة|نقطتين|بخة|بخات|بختين|أمبول|أمبولة|امبول|امبولة|ملعقة|معلقة)(?![\p{L}])(?!\s*\/\s*(?:dl|ml|l|ديسيلتر|لتر|مل)(?![\p{L}])))|(?:\b(?:bid|tid|qid|od)\b|\b(?:once|twice|three times)\s+(?:a\s+)?(?:daily|day)\b|\bevery\s*[0-9٠-٩]+\s*hours?\b)|(?:كل\s*[0-9٠-٩]+\s*ساع)|(?:مر(?:ة|ات|تين)\s*(?:في\s*)?(?:اليوم|يوم(?:ي|ي)ا|يوميًا|يوميا))/iu';
 
     private const PERCENT = '/[0-9٠-٩]\s*(?:%|٪)|في\s*الم(?:ي|ئ)ة|بالم(?:ي|ئ)ة|percent/iu';
 
@@ -145,8 +148,12 @@ final class ReviewResultChecker
     private function textProblem(string $text, string $inputText): ?string
     {
         if (preg_match_all(self::DOSE, $text, $doses) > 0) {
+            // The whole doses the input holds, found by the same pattern: "5 mg" is not in "15 mg", "2.5 mg" or a
+            // laboratory "5 mg/dL".
+            preg_match_all(self::DOSE, $inputText, $held);
+            $held = array_map(self::compact(...), $held[0]);
             foreach ($doses[0] as $dose) {
-                if (! str_contains(self::compact($inputText), self::compact($dose))) {
+                if (! in_array(self::compact($dose), $held, true)) {
                     return 'dose';
                 }
             }
@@ -160,16 +167,18 @@ final class ReviewResultChecker
         if (preg_match(self::SOURCE, $text) === 1) {
             return 'source';
         }
-        if ($this->scrubber->wouldChange($text)) {
+        if ($this->scrubber->answerWouldChange($text)) {
             return 'identifying';
         }
 
         return null;
     }
 
-    /** A dose as compared with the input: lower case, no spaces ("5 mg" = "5mg"). */
+    /** A dose as compared with the input: lower case, Latin digits, no spaces ("٥ mg" = "5mg"). */
     private static function compact(string $text): string
     {
-        return preg_replace('/\s+/u', '', mb_strtolower($text)) ?? $text;
+        $text = strtr(mb_strtolower($text), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', ',' => '.']);
+
+        return preg_replace('/\s+/u', '', $text) ?? $text;
     }
 }

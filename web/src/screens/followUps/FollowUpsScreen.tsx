@@ -157,11 +157,11 @@ export default function FollowUpsScreen({ membership, today: currentDay, initial
               rows={
                 tab === "overdue"
                   ? model.overdue.map((row) => (
-                      <FollowUpRowView key={row.followUp.id} row={row} today={today} canSend={canSend} onOpen={setSheet} />
+                      <FollowUpRowView key={row.followUp.id} row={row} today={today} canSend={canSend} isItsDoctor={row.followUp.practitioner_id === membership.practitioner_id} onOpen={setSheet} />
                     ))
                   : tab === "week"
                     ? model.week.map((row) => (
-                        <FollowUpRowView key={row.followUp.id} row={row} today={today} canSend={canSend} onOpen={setSheet} />
+                        <FollowUpRowView key={row.followUp.id} row={row} today={today} canSend={canSend} isItsDoctor={row.followUp.practitioner_id === membership.practitioner_id} onOpen={setSheet} />
                       ))
                     : tab === "stalled"
                       ? model.stalled.map((row) => (
@@ -246,11 +246,14 @@ function FollowUpRowView({
   row,
   today,
   canSend,
+  isItsDoctor,
   onOpen,
 }: {
   row: FollowUpRow;
   today: ClinicDay;
   canSend: boolean;
+  /** "مش محتاجة متابعة" is a clinical call: offered only to the follow-up's own doctor (db/followUps.ts). */
+  isItsDoctor: boolean;
   onOpen: (sheet: OpenSheet) => void;
 }) {
   const [closing, setClosing] = useState(false);
@@ -296,9 +299,11 @@ function FollowUpRowView({
       {closing ? (
         <div role="group" aria-label={T.closeQuestion} className={ACTS} data-support-write>
           <span className="basis-full text-[11.5px] font-semibold text-muted min-[601px]:text-end">{T.closeQuestion}</span>
-          <Button variant="plain" size="sm" className={ACT} onClick={() => void close(FollowUpCloseReason.NotNeeded)}>
-            {T.closeNotNeeded}
-          </Button>
+          {isItsDoctor && (
+            <Button variant="plain" size="sm" className={ACT} onClick={() => void close(FollowUpCloseReason.NotNeeded)}>
+              {T.closeNotNeeded}
+            </Button>
+          )}
           <Button variant="plain" size="sm" className={ACT} onClick={() => void close(FollowUpCloseReason.Refused)}>
             {T.closeRefused}
           </Button>

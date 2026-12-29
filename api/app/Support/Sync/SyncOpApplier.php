@@ -198,6 +198,12 @@ class SyncOpApplier
             return $carePlanRule;
         }
 
+        $patientDetailsRule = $this->applyPatientDetailsRule($op, $table);
+
+        if ($patientDetailsRule !== null) {
+            return $patientDetailsRule;
+        }
+
         $followUpRule = $this->applyFollowUpRule($op, $table, $currentOrgId, $membershipId);
 
         if ($followUpRule !== null) {
@@ -1299,6 +1305,9 @@ class SyncOpApplier
      *   (`permission_denied`, isClinicalPractitioner's visit test); anyone who
      *   can see the row may close it. In an unenforced organization who sets
      *   it is the web writer's rule only, as for prescriptions.
+     * - In every organization, a close as not needed names the follow-up's
+     *   own doctor as its closer (`permission_denied`): the front desk closes
+     *   only as refused or unreachable.
      *
      * An update of a row the caller cannot see is left to the update itself,
      * which then matches nothing (`conflict_stale_rev`).
@@ -1358,6 +1367,42 @@ class SyncOpApplier
 
         if ($sets && $this->identity !== null && ! $this->isClinicalPractitioner('follow_ups', $payload, $stored)) {
             return $this->rejected($op, 'permission_denied');
+        }
+
+        // "Not needed" is a clinical call: only the follow-up's own doctor closes it so, in any clinic.
+        if ($closes && $row['closed_reason'] === 'not_needed' && ! DB::table('memberships')->where('id', $row['closed_by'])
+            ->where('practitioner_id', $row['practitioner_id'] ?? null)->exists()) {
+            return $this->rejected($op, 'permission_denied');
+        }
+
+        return null;
+    }
+
+    /**
+     * A patient's sex and birth year, both optional (the new-patient form and
+     * the profile): a sex is male or female, a birth year 1900 to this year in
+     * Cairo (`patient_invalid`). Only a value the op sets or changes is
+     * checked, so an older row is never refused for what it already holds.
+     *
+     * @return array{op_id: string, status: string, reason: string}|null
+     */
+    private function applyPatientDetailsRule(array $op, string $table): ?array
+    {
+        if ($table !== 'patients' || $op['action'] === 'delete' || ! is_array($op['payload'] ?? null)) {
+            return null;
+        }
+        $stored = $op['action'] === 'update' ? DB::table('patients')->where('id', $op['entity_id'])->first(['gender', 'birth_year']) : null;
+        foreach (['gender', 'birth_year'] as $column) {
+            if (! array_key_exists($column, $op['payload']) || ($stored !== null && $this->sameValue($op['payload'][$column], $stored->{$column}))) {
+                continue;
+            }
+            $value = $op['payload'][$column];
+            $valid = $value === null || ($column === 'gender'
+                ? in_array($value, ['male', 'female'], true)
+                : is_int($value) && $value >= 1900 && $value <= (int) now('Africa/Cairo')->format('Y'));
+            if (! $valid) {
+                return $this->rejected($op, 'patient_invalid');
+            }
         }
 
         return null;

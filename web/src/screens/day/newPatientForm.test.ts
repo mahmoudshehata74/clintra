@@ -6,30 +6,42 @@ import {
 } from "./newPatientForm";
 
 function state(overrides: Partial<NewPatientFormState>): NewPatientFormState {
-  return { fullName: "", phone: "", phoneOmitted: false, ...overrides };
+  return { fullName: "", phone: "", phoneOmitted: false, gender: null, birthYear: "", ...overrides };
 }
 
 describe("validateNewPatientForm", () => {
+  it("keeps the optional sex and birth year", () => {
+    const result = validateNewPatientForm(state({ fullName: "منى", gender: "female", birthYear: " 1987 " }), 2026);
+    expect(result).toEqual({ ok: true, fullName: "منى", phone: null, gender: "female", birthYear: 1987 });
+  });
+
+  it("refuses a birth year that is not four digits, before 1900 or after this year", () => {
+    for (const year of ["87", "١٩٨٧x", "1899", "2027"]) {
+      expect(validateNewPatientForm(state({ fullName: "منى", birthYear: year }), 2026)).toMatchObject({ ok: false, birthYearError: "اكتب سنة الميلاد بأربع أرقام، زي 1987" });
+    }
+    expect(validateNewPatientForm(state({ fullName: "منى", birthYear: "١٩٨٧" }), 2026)).toMatchObject({ ok: true, birthYear: 1987 });
+  });
+
   it("accepts a name with no phone", () => {
     const result = validateNewPatientForm(state({ fullName: "أحمد محمود" }));
-    expect(result).toEqual({ ok: true, fullName: "أحمد محمود", phone: null });
+    expect(result).toEqual({ ok: true, fullName: "أحمد محمود", phone: null, gender: null, birthYear: null });
   });
 
   it("accepts a name with a valid phone, normalising it to E.164", () => {
     const result = validateNewPatientForm(state({ fullName: "أحمد محمود", phone: "01001234567" }));
-    expect(result).toEqual({ ok: true, fullName: "أحمد محمود", phone: "+201001234567" });
+    expect(result).toEqual({ ok: true, fullName: "أحمد محمود", phone: "+201001234567", gender: null, birthYear: null });
   });
 
   it("trims the name before validating and storing it", () => {
     const result = validateNewPatientForm(state({ fullName: "  أحمد محمود  " }));
-    expect(result).toEqual({ ok: true, fullName: "أحمد محمود", phone: null });
+    expect(result).toEqual({ ok: true, fullName: "أحمد محمود", phone: null, gender: null, birthYear: null });
   });
 
   it("writes a null phone when 'من غير رقم' is active, even if the phone field has text", () => {
     const result = validateNewPatientForm(
       state({ fullName: "أحمد محمود", phone: "01001234567", phoneOmitted: true }),
     );
-    expect(result).toEqual({ ok: true, fullName: "أحمد محمود", phone: null });
+    expect(result).toEqual({ ok: true, fullName: "أحمد محمود", phone: null, gender: null, birthYear: null });
   });
 
   it("rejects an empty name", () => {
@@ -50,7 +62,7 @@ describe("validateNewPatientForm", () => {
 
   it("does not validate the phone at all when 'من غير رقم' is active", () => {
     const result = validateNewPatientForm(state({ fullName: "أحمد محمود", phone: "not a phone", phoneOmitted: true }));
-    expect(result).toEqual({ ok: true, fullName: "أحمد محمود", phone: null });
+    expect(result).toEqual({ ok: true, fullName: "أحمد محمود", phone: null, gender: null, birthYear: null });
   });
 });
 

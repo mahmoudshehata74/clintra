@@ -43,17 +43,7 @@ final class ReviewScrubber
 
     public function scrub(string $text): string
     {
-        // Links and emails first: their parts could look like words.
-        $text = preg_replace('~(?:https?://|www\.)\S+~iu', self::REMOVED, $text) ?? $text;
-        $text = preg_replace('/[^\s@]+@[^\s@]+\.[^\s@]+/u', self::REMOVED, $text) ?? $text;
-        // Runs of 7 or more digits (Latin or Arabic-Indic), single spaces or dashes between them.
-        $text = preg_replace_callback('/[0-9٠-٩](?:[ \-]?[0-9٠-٩]){6,}/u', fn () => self::REMOVED, $text) ?? $text;
-        foreach ($this->phoneDigits as $digits) {
-            // A phone on the record written in pieces the run rule did not catch (its last 7 digits are enough).
-            $tail = substr($digits, -7);
-            $pattern = '/'.implode('[ \-]*', array_map(fn (string $digit) => '['.$digit.self::arabicDigit($digit).']', str_split($tail))).'/u';
-            $text = preg_replace($pattern, self::REMOVED, $text) ?? $text;
-        }
+        $text = $this->scrubNumbersAndAddresses($text);
         if ($this->nameParts === []) {
             return $text;
         }
@@ -76,7 +66,35 @@ final class ReviewScrubber
         }, $text) ?? $text;
     }
 
-    /** Whether scrubbing would still change the text: the result checker's test. */
+    /**
+     * Whether an answer still holds a link, an email, a run of 7 or more
+     * digits or a phone on the record: the result checker's test. The name is
+     * not looked for: the provider never saw it, so a word that is also a part
+     * of it ("سليمة" for "سليم") is a coincidence, not a leak.
+     */
+    public function answerWouldChange(string $text): bool
+    {
+        return $this->scrubNumbersAndAddresses($text) !== $text;
+    }
+
+    private function scrubNumbersAndAddresses(string $text): string
+    {
+        // Links and emails first: their parts could look like words.
+        $text = preg_replace('~(?:https?://|www\.)\S+~iu', self::REMOVED, $text) ?? $text;
+        $text = preg_replace('/[^\s@]+@[^\s@]+\.[^\s@]+/u', self::REMOVED, $text) ?? $text;
+        // Runs of 7 or more digits (Latin or Arabic-Indic), single spaces or dashes between them.
+        $text = preg_replace_callback('/[0-9٠-٩](?:[ \-]?[0-9٠-٩]){6,}/u', fn () => self::REMOVED, $text) ?? $text;
+        foreach ($this->phoneDigits as $digits) {
+            // A phone on the record written in pieces the run rule did not catch (its last 7 digits are enough).
+            $tail = substr($digits, -7);
+            $pattern = '/'.implode('[ \-]*', array_map(fn (string $digit) => '['.$digit.self::arabicDigit($digit).']', str_split($tail))).'/u';
+            $text = preg_replace($pattern, self::REMOVED, $text) ?? $text;
+        }
+
+        return $text;
+    }
+
+    /** Whether scrubbing would still change the text. */
     public function wouldChange(string $text): bool
     {
         return $this->scrub($text) !== $text;

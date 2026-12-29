@@ -34,6 +34,13 @@ export const patientProfileStrings = {
   ageUnit: "سنة",
   genderMale: "ذكر",
   genderFemale: "أنثى",
+  // The profile's optional sex and birth year (REPORT-2: not in the design).
+  detailsAction: "النوع وسنة الميلاد",
+  detailsBirthYear: "سنة الميلاد",
+  detailsSave: "احفظ",
+  detailsBack: "رجوع",
+  detailsFailed: "ماتحفظش، جرّب تاني",
+  detailsBirthYearInvalid: "اكتب سنة الميلاد بأربع أرقام، زي 1987",
   firstVisitLabel: "أول زيارة:",
   statVisits: "زيارات",
   statPlan: "خطة",
@@ -111,6 +118,8 @@ export const patientProfileStrings = {
   followUpClosedNotNeeded: "مش محتاجة متابعة",
   followUpClosedRefused: "المريض رفض",
   followUpClosedUnreachable: "مش عارفين نوصله",
+  // "المريض رفض · قفلها سارة حسن".
+  followUpClosedBy: "قفلها",
   noteTitle: "ملاحظة الطبيب",
 
   // Entry points elsewhere.

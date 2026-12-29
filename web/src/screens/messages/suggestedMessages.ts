@@ -189,13 +189,15 @@ export function suggestedMessages(sources: SuggestionSources): SuggestedMessage[
   }
 
   // A follow-up due within two days or up to fourteen days late, open, not
-  // booked or done by a later visit, and not reminded for that due date yet.
+  // booked or done by a later visit, not reminded for that due date yet, and
+  // not of an archived patient.
   const visitsById = new Map(sources.visits.map((visit) => [visit.id, visit]));
   for (const followUp of sources.followUps) {
     const origin = visitsById.get(followUp.visit_id);
     if (
       followUp.status !== FollowUpStatus.Open ||
       origin === undefined ||
+      (patientsById.get(followUp.patient_id)?.archived_at ?? null) !== null ||
       !followUpStands(followUp, origin) ||
       !visible(origin) ||
       !isInReminderWindow(followUp.due_date, today) ||

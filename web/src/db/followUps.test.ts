@@ -159,6 +159,16 @@ describe("closeFollowUp", () => {
     expect(closed.closed_at).not.toBeNull();
   });
 
+  it("lets only the follow-up's own doctor close it as not needed", async () => {
+    const visit = await makeVisit();
+    const followUp = await setVisitFollowUp(db, visit.id, { kind: "due", dueDate: "2027-01-10" });
+    setActiveMembershipId(assistant.id);
+    await writesNothing(() => closeFollowUp(db, followUp.id, FollowUpCloseReason.NotNeeded), FollowUpError.NotPractitioner);
+    setActiveMembershipId(doctor.id);
+    const closed = await closeFollowUp(db, followUp.id, FollowUpCloseReason.NotNeeded);
+    expect(closed).toMatchObject({ closed_reason: FollowUpCloseReason.NotNeeded, closed_by: doctor.id });
+  });
+
   it("refuses one already closed or missing, and writes nothing", async () => {
     const visit = await makeVisit();
     const followUp = await setVisitFollowUp(db, visit.id, { kind: "none" });

@@ -24,7 +24,7 @@ class Preflight extends Command
         });
 
         foreach (['clintra_owner', 'clintra_app', 'clintra_rls', 'clintra_provision', 'clintra_mint', 'clintra_register', 'clintra_staff', 'clintra_auth',
-            'clintra_jobs', 'clintra_forms', 'clintra_admin_features', 'clintra_worker'] as $name) {
+            'clintra_jobs', 'clintra_forms', 'clintra_links', 'clintra_admin_features', 'clintra_worker'] as $name) {
             $this->check("role {$name} attributes", function () use ($name): bool {
                 $role = DB::connection('pgsql')->selectOne(
                     'SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls FROM pg_roles WHERE rolname = ?', [$name],
@@ -56,7 +56,7 @@ class Preflight extends Command
              FROM pg_roles WHERE rolname = 'clintra_worker'"
         )?->ok === true);
         foreach (['clintra_rls', 'clintra_provision', 'clintra_mint', 'clintra_register', 'clintra_staff', 'clintra_auth',
-            'clintra_jobs', 'clintra_forms', 'clintra_admin_features'] as $role) {
+            'clintra_jobs', 'clintra_forms', 'clintra_links', 'clintra_admin_features'] as $role) {
             $this->check("clintra_owner membership {$role}", fn (): bool => DB::connection('pgsql')->selectOne(
                 "SELECT pg_has_role('clintra_owner', ?, 'MEMBER') AS ok", [$role],
             )->ok);

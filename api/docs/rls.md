@@ -2109,7 +2109,8 @@ the rows of one phone back.
 
 | Role | Attributes | Purpose |
 |---|---|---|
-| `clintra_jobs` | `NOLOGIN BYPASSRLS`, member of `clintra_owner` | owns the job functions (claiming and finishing review and message jobs, the patient link's answer) |
+| `clintra_jobs` | `NOLOGIN BYPASSRLS`, member of `clintra_owner` | owns the job functions (claiming and finishing review and message jobs) |
+| `clintra_links` | `NOLOGIN BYPASSRLS`, member of `clintra_owner` | owns the patient link page's functions (`link_page`, `link_respond`), the only ones reachable from the internet without a token of the clinic |
 | `clintra_forms` | `NOLOGIN BYPASSRLS`, member of `clintra_owner` | owns the form publishing function |
 | `clintra_admin_features` | `NOLOGIN BYPASSRLS`, member of `clintra_owner` | owns the panel functions that set a clinic's assistant and automatic-message switches |
 | `clintra_worker` | `LOGIN NOBYPASSRLS NOINHERIT`, member of nothing, parameter logging off | the background worker's login; holds `EXECUTE` on the job functions and nothing else |
@@ -2307,8 +2308,9 @@ which reads counts and tokens, never content.
 `visit_links`, `visit_responses`, `clinic_message_settings` and `auto_messages` are FORCE RLS on
 `org_id = current_org()` (2026_09_12_000099, 000100). clintra_app inserts links and never changes one; it only reads
 answers, settings and automatic messages. The public link page runs as clintra_app with no clinic: it reaches a link
-only through `link_page()` / `link_respond()`, and the webhook only through `messages_webhook()`, all owned by
-clintra_jobs (BYPASSRLS), which hold exactly the columns those bodies use (FeatureRolesTest). The worker, as
+only through `link_page()` / `link_respond()`, owned by clintra_links (2026_09_12_000102), and the webhook only through
+`messages_webhook()`, owned by clintra_jobs; both roles are BYPASSRLS and hold exactly the columns their bodies use
+(FeatureRolesTest). The internet-facing page shares no owner with the worker's claim functions. The worker, as
 clintra_worker, can only execute `messages_enqueue()`, `messages_claim()` and `messages_finish()`. Every server write
 of a pulled row has a null-device ledger row. The panel's switch is `platform.admin_set_message_settings`
 (clintra_admin_features, step-up, admin log `org.message_settings`); its figures `platform.admin_org_message_usage`

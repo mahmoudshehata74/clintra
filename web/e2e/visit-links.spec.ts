@@ -30,11 +30,18 @@ async function bookedVisit(page: Page): Promise<{ visit: StoredVisit; name: stri
   return { visit, name: PATIENTS.karim };
 }
 
+/**
+ * A minute after the booking, by the page's pinned clock (08:30): the real clock may be earlier in the day, and an
+ * answer older than the booking belongs to an earlier booking of the slot and is left out.
+ */
+function answeredAt(): string {
+  return new Date(Date.parse(cairoInstant(todayInCairo(), "08:31"))).toISOString();
+}
+
 test("a patient who asked from the link to move shows on the day row and in the morning summary; the button opens the move sheet", async ({ page }, info) => {
   const { visit, name } = await bookedVisit(page);
-  const now = new Date().toISOString();
   await putRows(page, [{ store: "visit_responses", value: { id: crypto.randomUUID(), org_id: visit.org_id, visit_id: visit.id, link_id: null,
-    response: "postpone", created_at: now, rev: 1 } }]);
+    response: "postpone", created_at: answeredAt(), rev: 1 } }]);
   await reloadAs(page, OWNER);
 
   // The morning summary is the doctor's screen's first card.
@@ -57,7 +64,7 @@ test("a patient who asked from the link to move shows on the day row and in the 
 test("an answer of هاجي is a quiet tag on the row", async ({ page }) => {
   const { visit, name } = await bookedVisit(page);
   await putRows(page, [{ store: "visit_responses", value: { id: crypto.randomUUID(), org_id: visit.org_id, visit_id: visit.id, link_id: null,
-    response: "coming", created_at: new Date().toISOString(), rev: 1 } }]);
+    response: "coming", created_at: answeredAt(), rev: 1 } }]);
   await reloadAs(page, OWNER);
   await expect(rowFor(page, name)).toContainText(S.responseComingBadge);
   await expect(rowFor(page, name).getByRole("button", { name: S.responsePostponeBadge })).toHaveCount(0);

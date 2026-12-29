@@ -8,7 +8,7 @@ let db: ClintraDatabase;
 let orgId: string;
 
 function form(overrides: Partial<NewPatientFormState>): NewPatientFormState {
-  return { fullName: "", phone: "", phoneOmitted: false, ...overrides };
+  return { fullName: "", phone: "", phoneOmitted: false, gender: null, birthYear: "", ...overrides };
 }
 
 beforeEach(async () => {
@@ -42,6 +42,14 @@ describe("submitNewPatientForm", () => {
     expect(result.patient.phone).toBe("+201001234567");
   });
 
+  it("writes the optional sex and birth year when given", async () => {
+    const result = await submitNewPatientForm(db, orgId, form({ fullName: "منى سعيد", gender: "female", birthYear: "1990" }));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error("expected success");
+    expect(await db.patients.get(result.patient.id)).toMatchObject({ gender: "female", birth_year: 1990 });
+  });
+
   it("writes a null phone when 'من غير رقم' is active", async () => {
     const result = await submitNewPatientForm(
       db,
@@ -58,7 +66,7 @@ describe("submitNewPatientForm", () => {
     const before = await db.patients.count();
     const result = await submitNewPatientForm(db, orgId, form({ fullName: "أحمد محمود", phone: "123" }));
 
-    expect(result).toEqual({ ok: false, nameError: null, phoneError: expect.any(String) });
+    expect(result).toEqual({ ok: false, nameError: null, phoneError: expect.any(String), birthYearError: null });
     expect(await db.patients.count()).toBe(before);
   });
 
@@ -66,7 +74,7 @@ describe("submitNewPatientForm", () => {
     const before = await db.patients.count();
     const result = await submitNewPatientForm(db, orgId, form({ fullName: "   " }));
 
-    expect(result).toEqual({ ok: false, nameError: expect.any(String), phoneError: null });
+    expect(result).toEqual({ ok: false, nameError: expect.any(String), phoneError: null, birthYearError: null });
     expect(await db.patients.count()).toBe(before);
   });
 });

@@ -280,6 +280,11 @@ describe("suggestedMessages: follow-ups", () => {
     expect(at("2026-09-30")).toEqual([]);
   });
 
+  it("leaves out an archived patient's follow-up", () => {
+    const archived = PATIENTS.map((person) => (person.id === "p-mona" ? { ...person, archived_at: NOW.toISOString() } : person));
+    expect(suggestedMessages(sources({ patients: archived, visits: ORIGINS, followUps: [followUp("f", "p-mona", "v-mona", "2026-10-15")] }))).toEqual([]);
+  });
+
   it("opens the send sheet on the visit that asked for it, with the due date", () => {
     const [row] = suggestedMessages(sources({ visits: ORIGINS, followUps: [followUp("f", "p-mona", "v-mona", "2026-10-12")] }));
     expect(row).toMatchObject({ templateKey: "followup_due", visitId: "v-mona", dueDate: "2026-10-12", reason: "متابعة كانت من 3 أيام" });

@@ -51,6 +51,12 @@ test('credential refusals have the same shape and exactly one failed log', funct
 
 test('the previous and next TOTP steps are accepted and cannot be reused', function (int $offset) {
     $admin = $this->platformAdmin();
+    // The code is made from the database's step and checked against it a moment later: start at least 5 seconds
+    // before the step ends, so the check sees the same step (crossing it turns the previous step into the one before).
+    $left = 30 - ((int) $this->asOwner()->selectOne('SELECT floor(extract(epoch FROM now()))::bigint % 30 AS s')->s);
+    if ($left < 5) {
+        usleep(($left + 1) * 1_000_000);
+    }
     $otp = $this->platformOtp($admin['secret'], $this->platformStep() + $offset);
     expect($this->platformCall('admin_login', $this->platformLoginPayload($admin, ['otp' => $otp]))['ok'])->toBeTrue();
     expect($this->platformCall('admin_login', $this->platformLoginPayload($admin, ['otp' => $otp])))

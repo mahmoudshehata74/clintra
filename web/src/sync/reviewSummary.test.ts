@@ -69,6 +69,10 @@ describe("describeSyncReview", () => {
     expect(describeSyncReview(makeReview({ entity: "prescriptions", reason }))).toBe(`وصفة — ${label}`);
   });
 
+  it("labels a refused sex or birth year in Arabic", () => {
+    expect(describeSyncReview(makeReview({ entity: "patients", reason: "patient_invalid" }))).toContain("النوع أو سنة الميلاد مش صح");
+  });
+
   it("labels the removal of a clinic's last owner in Arabic", () => {
     expect(describeSyncReview(makeReview({ entity: "memberships", reason: "last_owner" })))
       .toMatch(/ — لازم يفضل للعيادة صاحب واحد على الأقل شغّال$/);

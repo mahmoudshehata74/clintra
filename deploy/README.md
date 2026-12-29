@@ -67,11 +67,11 @@ backups from before N-8 hold them in clear: if such a backup is exposed,
 reset every admin's TOTP (`clintra:admin:reset-totp`).
 
 A host bootstrapped before phases 2 and 4 has none of their database roles
-(`clintra_jobs`, `clintra_forms`, `clintra_admin_features` and the worker's
-login `clintra_worker`) and `deploy.sh` refuses to run: once, as root, from
+(`clintra_jobs`, `clintra_forms`, `clintra_links`, `clintra_admin_features`
+and the worker's login `clintra_worker`) and `deploy.sh` refuses to run: once, as root, from
 a checkout of the release that brings them (`$BASE/source` after a
 `git pull`, say), run `bash deploy/feature-roles.sh install`. It creates
-the worker's password (`/etc/clintra/secrets/db-worker`) and the four roles
+the worker's password (`/etc/clintra/secrets/db-worker`) and the five roles
 through `api/scripts/provision-feature-roles.sql`, changing no existing role
 or password, and prints the new password once: store it offline with the
 other database passwords, then deploy.

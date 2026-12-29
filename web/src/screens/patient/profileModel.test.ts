@@ -578,6 +578,15 @@ describe("buildProfileEvents: attachments, follow-ups and specialty forms (P8)",
     expect(texts(["v-today", "v-next"])).toEqual(["كانت المفروض 23 / 9"]);
   });
 
+  it("says who closed a follow-up, when the name is known", () => {
+    const closer = (closedBy: string) => buildProfileEvents(source({
+      ...withSources,
+      followUps: [followUp("f2", { visit_id: "v-today", status: FollowUpStatus.Closed, closed_reason: "refused", closed_by: closedBy, closed_at: at("2026-10-05", "12:00") })],
+    })).filter((event) => event.kind === "fu").map((event) => event.details[0].map((part) => part.text));
+    expect(closer("membership-assistant")).toEqual([["المريض رفض", "قفلها سارة حسن"]]);
+    expect(closer("someone-gone")).toEqual([["المريض رفض"]]);
+  });
+
   it("reads a visit's specialty form as one line, for who reads clinical content only", () => {
     const visitRow = (clinical: boolean) => buildProfileEvents(withSources, clinical).find((event) => event.key === "visit:v-session")!;
     expect(visitRow(true).details.flat().map((part) => part.text)).toContain("علاج طبيعي: تمارين تقوية");

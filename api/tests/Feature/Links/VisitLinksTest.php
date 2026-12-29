@@ -126,6 +126,18 @@ test('an answer is recorded with a null-device ledger row, the latest wins, and 
     expect($push['status'])->not->toBe('accepted');
 });
 
+test('the same answer as the latest one writes nothing: no second response, no second ledger row', function () {
+    $clinic = vlClinic();
+    $token = vlLinked($clinic);
+    foreach (['coming', 'coming', 'postpone', 'postpone', 'coming'] as $answer) {
+        $this->post("/r/{$token}", ['response' => $answer])->assertOk();
+    }
+
+    expect(vlResponses($clinic['visitId']))->toBe(['coming', 'postpone', 'coming']);
+    expect($this->fx()->table('sync_ledger')->where('org_id', $clinic['orgId'])->where('entity', 'visit_responses')->count())->toBe(3);
+    expect($this->get("/r/{$token}")->getContent())->toContain('تمام، مستنيينك');
+});
+
 test('an unknown, malformed or expired link, and a visit passed, cancelled or moved, all read the same: gone, with the phone when known', function () {
     $clinic = vlClinic();
     $token = vlLinked($clinic);
