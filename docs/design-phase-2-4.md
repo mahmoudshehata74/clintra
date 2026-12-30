@@ -376,6 +376,73 @@ minutes after booking, reminders at 18:00 Cairo the day before, nothing
 between 21:00 and 10:00, and the visit is read again right before sending.
 A worker process does the sending and stores only the status.
 
+## The live turn (screens 33, 34, 35)
+
+A patient waits at home, not in the clinic. On the visit's day the link of
+the confirmation message shows how many are ahead and about when, and the
+front desk sees who is close and not here yet. One wrong number loses the
+patient's trust, so every rule prefers saying less to saying something
+false. One pure rule in two places, `web/src/domain/turn.ts` and
+`api/app/Support/Turn/TurnCalculator.php`, held together by
+`contract/turn-cases.json`; the day screen's expected time uses it too.
+
+- **In:** the mode, now, the day's delay, the session's start, the doctor's
+  recent median, and the day's visits of that doctor at that branch as
+  anonymous rows `{status, position, scheduled_at, arrived_at, started_at,
+  ended_at}` (times only: no id, no name).
+- **Order:** position in queue mode, `scheduled_at` in slots mode, as the
+  clinic's own screens call.
+- **Passed:** a visit not yet arrived is passed when someone after it was
+  called and, at the moment of that call, nobody before it sat in the
+  clinic waiting (arrived by then, not called by then, not cancelled or
+  missed). If somebody did, the call was a jump (an urgent case) and says
+  nothing about the rest. In slots mode only a call at or after the visit's
+  own time counts. It is decided at the time of the call, so a late patient
+  walking in afterwards changes nothing. An arrival with no time counts as
+  there since the start.
+- **Ahead** = whoever is in the room, plus everyone before them who still
+  holds a place (booked, confirmed or arrived) and is not passed. Someone
+  passed is not ahead of anybody until they arrive. In slots mode someone
+  not arrived 15 minutes after their time is not ahead either. Visits are
+  counted, never positions subtracted.
+- **About when** is a range: the early end counts only those ahead who have
+  arrived, the late end all of them, each at the median (the one in the room
+  at what is left of it, never under a quarter). Before the doctor starts it
+  counts from the session's start plus the delay; in slots mode never
+  before the patient's own time. Rounded out to 5 minutes; 10 minutes or
+  less is one time ("حوالي"). The median is today's after 2 consultations,
+  else the doctor's at that branch over 30 days if it holds 10, else no time.
+- **Freshness:** the newest pull of any device of the clinic. Under 2
+  minutes "اتحدّثت دلوقتي"; up to 5 "آخر تحديث من N دقايق"; 5 to 10 the
+  count without a time; over 10 "مفيش تحديث من العيادة" with the phone.
+- **Before the session:** before the start plus the delay with nobody called,
+  staleness does not matter. Fresh, the page says when the doctor starts
+  with the count. Stale, it shows the number (or the visit's time), "الدكتور
+  بيبدأ حوالي …" and the buttons, with no count and no freshness line; with
+  no known start, the page of the days before. After the start, stale is
+  stale.
+- **No movement:** once the session has started, if the day's newest
+  arrival, call or end (or the start itself) is older than 30 minutes and
+  than 3 medians, the page shows the count without a time and "آخر حركة في
+  الدور من N دقيقة. لو قلقان اتصل" with the phone: the device that runs the
+  queue may be the one offline while another keeps the clinic fresh. The
+  worker sends no "دورك قرّب" then (`skipped`, `no_movement`).
+- **States:** not started, waiting, near (ahead at most the branch's setting,
+  1 to 4, default 3), next, your turn, passed ("تعالى دلوقتي وبلّغ الاستقبال
+  أول ما توصل، أو اتصل"), done, stale, gone.
+- **The page** is `GET /r/{token}`, the same link, alive through arrived, in
+  the room and completed until 06:00 the next morning. `link_page()` (owned
+  by `clintra_links`) is the only way in: one indexed read, no write. It
+  reloads itself by a meta refresh; no script, no name.
+- **The front desk:** "قرّب دورهم ولسه ماوصلوش" (not arrived, near, nearest
+  first, up to 5) with a WhatsApp message or "أخّره في الدور"; from a delay
+  of 15 minutes, the late doctor's card. The owner turns the turn on or off
+  per branch and sets when the patient is told. "شوف اللي المريض بيشوفه"
+  draws the patient's page on the device.
+- **Automatic:** `turn_link`, `turn_near` and `doctor_late` through the
+  worker, off per clinic by default, read again right before sending, from 2
+  hours before the doctor's start and never between 01:00 and 08:00.
+
 ## P10 Visit-review assistant (screens 23, 30, 32)
 
 After writing the complaint and a first impression, the doctor may ask for
