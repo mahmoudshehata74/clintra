@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { gotoSeededDay, PATIENTS, rowFor, S, selectPractitioner, QUEUE_DR } from "./support";
+import { cairoInstant } from "../src/domain/time";
+import { gotoSeededDay, PATIENTS, rowFor, S, SEEDED_DAY, selectPractitioner, QUEUE_DR } from "./support";
 
 test.beforeEach(async ({ page }) => {
   await gotoSeededDay(page);
@@ -47,6 +48,11 @@ test("double-clicking a waiting row's primary button advances exactly one status
 });
 
 test("average consult minutes render in Western digits, and the expected-wait line is computed", async ({ page }) => {
+  // The expected time is the live turn's (domain/turn.ts): a queue that has not moved for 30 minutes gives none, so the
+  // page's clock is the seeded session's, 8 minutes after its last call (10:22), not days later.
+  await page.clock.install({ time: new Date(cairoInstant(SEEDED_DAY, "10:30")) });
+  await gotoSeededDay(page);
+  await selectPractitioner(page, QUEUE_DR);
   // The seed completes two consultations (10 and 12 min; median 11) and writes
   // avg_consult_minutes = 11, so the average shows immediately — in Western
   // digits per Decision B, never Arabic-Indic. Now rendered in the summary
