@@ -221,7 +221,7 @@ test('a late doctor is said, with the delay', function () {
     $ids = ltQueue($clinic, ltBusyDay());
     $this->makeDayState($clinic['doctor'], $clinic['locationId'], $clinic['today'], ['delay_minutes' => 40]);
 
-    expect(ltPage(ltLink($clinic, $ids[7])))->toContain('الدكتور متأخر حوالي 40 دقيقة. متستعجلش.');
+    expect(ltPage(ltLink($clinic, $ids[7])))->toContain('فيه تأخير حوالي 40 دقيقة. متستعجلش.')->not->toContain('متأخر');
 });
 
 test('the clinic offline for 3, 7 and 15 minutes: the time, then the count alone, then the phone', function () {

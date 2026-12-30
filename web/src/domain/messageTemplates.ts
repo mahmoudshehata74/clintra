@@ -118,7 +118,7 @@ export const MESSAGE_TEMPLATES: readonly MessageTemplateDefinition[] = [
     description: "لما الدكتور يتأخر 15 دقيقة أو أكتر",
     kind: MessageTemplateKind.Suggested,
     defaultBody:
-      "مرحباً {{patient_name}}،\n{{doctor_name}} هيتأخر النهارده حوالي {{delay}} دقيقة. دورك بقى حوالي {{turn_time}}، متستعجلش.\nتابع دورك من هنا: {{confirm_link}}",
+      "مرحباً {{patient_name}}،\nفيه تأخير النهارده حوالي {{delay}} دقيقة عند {{doctor_name}}. دورك بقى حوالي {{turn_time}}، متستعجلش.\nتابع دورك من هنا: {{confirm_link}}",
     editable: true,
   },
   {

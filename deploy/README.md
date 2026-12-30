@@ -254,7 +254,9 @@ approved templates, each optional: a kind without its template is never sent, th
 `WHATSAPP_TEMPLATE_TURN_LINK` (clinic, doctor, time or "نمرتك 7", clinic phone, link),
 `WHATSAPP_TEMPLATE_TURN_NEAR` (clinic, doctor, how many ahead, "حوالي 7:20 م" or "قريب", link, clinic phone) and
 `WHATSAPP_TEMPLATE_DOCTOR_LATE` (clinic, doctor, the delay in minutes, "حوالي 8:00 م" or "قريب", link), in the same
-three env files. Existing hosts add these lines by hand.
+three env files. Existing hosts add these lines by hand. The late template's body, worded for any doctor as the app's
+own default is: "{{1}}: فيه تأخير النهارده حوالي {{3}} دقيقة عند {{2}}. دورك بقى {{4}}، متستعجلش. تابع دورك من هنا:
+{{5}}".
 `MESSAGES_ENABLED=false` and `recache.sh` is the kill switch.  Hosts
 bootstrapped before this kit have no `api-worker.env` and no `REVIEW_*`
 lines: create the file as bootstrap.sh does (mode 640, `root:clintra`) and

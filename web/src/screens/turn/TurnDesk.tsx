@@ -128,7 +128,7 @@ export default function TurnDesk(props: TurnDeskProps) {
       {lateRows.length > 0 && lateOpen && (
         <Card>
           <CardHead
-            title={`${withDoctorPrefix(props.practitionerName)} ${T.lateTitle} ${props.delayMinutes} ${T.minutes}`}
+            title={`${T.lateTitle} ${props.delayMinutes} ${T.minutes} ${T.lateAt} ${withDoctorPrefix(props.practitionerName)}`}
             action={<Badge appearance="onDark">{`${props.notArrivedCount} ${T.notArrivedYet}`}</Badge>}
           />
           {props.latePreview && (

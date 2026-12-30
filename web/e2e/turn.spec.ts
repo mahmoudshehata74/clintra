@@ -41,13 +41,13 @@ test("who is close and not here yet: nearest first, each with its turn and one b
 test("the demo's doctor is 40 minutes late: the late card lists who has not arrived, each with one button", async ({ page }) => {
   await openQueue(page);
   const late = page.getByRole("region", { name: T.lateListLabel, exact: true });
-  await expect(page.getByText(`${T.lateTitle} 40 ${T.minutes}`)).toBeVisible();
+  await expect(page.getByText(`${T.lateTitle} 40 ${T.minutes} ${T.lateAt} د. ${QUEUE_DR}`, { exact: true })).toBeVisible();
   await expect(late.locator("[data-turn-row]")).toHaveCount(3);
   await expect(late).toContainText(NEAR);
   await expect(late).not.toContainText(ARRIVED);
   await late.locator("[data-turn-row]").filter({ hasText: NEAR }).getByRole("button", { name: T.sendWhatsApp, exact: true }).click();
   const sheet = page.getByRole("dialog").last();
-  await expect(sheet.getByLabel(MSG.sendBodyLabel, { exact: true })).toHaveValue(/هيتأخر النهارده حوالي 40 دقيقة/);
+  await expect(sheet.getByLabel(MSG.sendBodyLabel, { exact: true })).toHaveValue(new RegExp(`فيه تأخير النهارده حوالي 40 دقيقة عند د. ${QUEUE_DR}\\.`));
 });
 
 test("the patient's view follows the room at once: a call moves the number in the open preview", async ({ page }) => {

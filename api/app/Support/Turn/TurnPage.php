@@ -50,7 +50,7 @@ final class TurnPage
         $age = (int) floor((strtotime($now) - strtotime($syncedAt)) / 60);
         $eta = self::eta($result);
         $lateNote = $result['late_minutes'] >= self::LATE_FROM_MINUTES
-            ? "الدكتور متأخر حوالي {$result['late_minutes']} دقيقة. متستعجلش." : null;
+            ? "فيه تأخير حوالي {$result['late_minutes']} دقيقة. متستعجلش." : null;
         $onWay = $response === 'on_way';
         $moving = $onWay ? [] : [['on_way', 'أنا في الطريق', 'big']];
         $postpone = ['postpone', 'عايز أأجّل', 'big o'];

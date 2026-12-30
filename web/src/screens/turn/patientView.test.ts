@@ -16,7 +16,7 @@ describe("patientView", () => {
       buttons: [{ label: "أنا في الطريق", outline: false }, { label: "عايز أأجّل", outline: true }], fresh: "اتحدّثت دلوقتي",
     });
     expect(patientView(turn({ from: "2026-12-29T17:20:00Z", to: "2026-12-29T17:20:00Z", late_minutes: 40 }), { ...mine, onWay: true }, "عيادة"))
-      .toMatchObject({ eta: "دورك حوالي 7:20 م", line: "الدكتور متأخر حوالي 40 دقيقة. متستعجلش.", buttons: [{ label: "عايز أأجّل", outline: true }] });
+      .toMatchObject({ eta: "دورك حوالي 7:20 م", line: "فيه تأخير حوالي 40 دقيقة. متستعجلش.", buttons: [{ label: "عايز أأجّل", outline: true }] });
   });
 
   it("the other states", () => {

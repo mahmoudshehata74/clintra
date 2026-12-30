@@ -41,7 +41,7 @@ function eta(turn: TurnResult): string | null {
 }
 
 export function patientView(turn: TurnResult, mine: { arrived: boolean; scheduledAt: string | null; onWay: boolean }, clinicName: string): PatientView {
-  const lateNote = turn.late_minutes >= LATE_FROM_MINUTES ? `الدكتور متأخر حوالي ${turn.late_minutes} دقيقة. متستعجلش.` : null;
+  const lateNote = turn.late_minutes >= LATE_FROM_MINUTES ? `فيه تأخير حوالي ${turn.late_minutes} دقيقة. متستعجلش.` : null;
   const postpone = { label: "عايز أأجّل", outline: true };
   const moving = mine.onWay ? [] : [{ label: "أنا في الطريق", outline: false }];
   const base: PatientView = {

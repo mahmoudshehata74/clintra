@@ -58,7 +58,7 @@ describe("the template definitions", () => {
       turn_near:
         "مرحباً {{patient_name}}،\nدورك قرّب عند {{doctor_name}}: قدامك {{turn_ahead}}، ودورك حوالي {{turn_time}}.\nتابع دورك من هنا: {{confirm_link}}\nلو مش هتقدر تيجي، كلّمنا: {{clinic_phone}}",
       doctor_late:
-        "مرحباً {{patient_name}}،\n{{doctor_name}} هيتأخر النهارده حوالي {{delay}} دقيقة. دورك بقى حوالي {{turn_time}}، متستعجلش.\nتابع دورك من هنا: {{confirm_link}}",
+        "مرحباً {{patient_name}}،\nفيه تأخير النهارده حوالي {{delay}} دقيقة عند {{doctor_name}}. دورك بقى حوالي {{turn_time}}، متستعجلش.\nتابع دورك من هنا: {{confirm_link}}",
       custom: "",
     });
   });
@@ -110,7 +110,7 @@ describe("the live turn's placeholders", () => {
       "دورك قرّب عند د. أحمد: قدامك 2، ودورك حوالي 7:20 م.",
     );
     expect(renderTemplate(late, { ...values, delay: 40, turn_time: "20:00" }).text.split("\n")[1]).toBe(
-      "د. أحمد هيتأخر النهارده حوالي 40 دقيقة. دورك بقى حوالي 8:00 م، متستعجلش.",
+      "فيه تأخير النهارده حوالي 40 دقيقة عند د. أحمد. دورك بقى حوالي 8:00 م، متستعجلش.",
     );
   });
 
@@ -119,7 +119,7 @@ describe("the live turn's placeholders", () => {
     expect(nearText.text.split("\n")[1]).toBe("دورك قرّب عند د. أحمد: قدامك 2.");
     expect(nearText.missing).toEqual([]);
     const lateText = renderTemplate(late, { ...values, delay: 40 });
-    expect(lateText.text.split("\n")[1]).toBe("د. أحمد هيتأخر النهارده حوالي 40 دقيقة، متستعجلش.");
+    expect(lateText.text.split("\n")[1]).toBe("فيه تأخير النهارده حوالي 40 دقيقة عند د. أحمد، متستعجلش.");
     expect(lateText.text).not.toContain("[");
     // A clinic's own wording: the clause holding the time goes, whatever it says.
     expect(renderTemplate("{{turn_time}} تقريباً، تعالى.", {}).text).toBe("تعالى.");
