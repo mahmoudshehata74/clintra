@@ -15,9 +15,27 @@ return [
     'admin_code_notices' => [
         'org_id' => ['organizations', true, false],
     ],
+    'attachment_files' => [
+        'attachment_id' => ['attachments', true, true],
+        'org_id' => ['organizations', true, false],
+    ],
+    'attachments' => [
+        'created_by' => ['memberships', true, true],
+        'location_id' => ['locations', true, true],
+        'org_id' => ['organizations', true, false],
+        'patient_id' => ['patients', true, true],
+        'removed_by' => ['memberships', false, true],
+        'visit_id' => ['visits', false, true],
+    ],
     'audit_log' => [
         'actor_membership_id' => ['memberships', true, true],
         'org_id' => ['organizations', true, false],
+    ],
+    'auto_messages' => [
+        'location_id' => ['locations', true, true],
+        'org_id' => ['organizations', true, false],
+        'patient_id' => ['patients', true, true],
+        'visit_id' => ['visits', true, true],
     ],
     'care_plan_items' => [
         'care_plan_id' => ['care_plans', true, false],
@@ -35,6 +53,12 @@ return [
     'cash_close' => [
         'closed_by' => ['memberships', true, false],
         'location_id' => ['locations', true, false],
+    ],
+    'clinic_message_settings' => [
+        'org_id' => ['organizations', true, false],
+    ],
+    'clinic_review_settings' => [
+        'org_id' => ['organizations', true, false],
     ],
     'day_state' => [
         'location_id' => ['locations', true, false],
@@ -54,6 +78,15 @@ return [
         'org_id' => ['organizations', true, false],
         'practitioner_id' => ['practitioners', false, true],
         'pushed_by_membership_id' => ['memberships', true, true],
+    ],
+    'follow_ups' => [
+        'closed_by' => ['memberships', false, true],
+        'created_by' => ['memberships', true, true],
+        'location_id' => ['locations', true, true],
+        'org_id' => ['organizations', true, false],
+        'patient_id' => ['patients', true, true],
+        'practitioner_id' => ['practitioners', true, true],
+        'visit_id' => ['visits', true, true],
     ],
     'form_definitions' => [
         'template_id' => ['specialty_templates', true, false],
@@ -113,6 +146,12 @@ return [
         'visit_id' => ['visits', false, true],
     ],
     'organizations' => [],
+    'patient_clinical_profiles' => [
+        'org_id' => ['organizations', true, false],
+        'patient_id' => ['patients', true, true],
+        'review_consent_by' => ['memberships', false, true],
+        'updated_by' => ['memberships', true, true],
+    ],
     'patients' => [
         'org_id' => ['organizations', true, false],
     ],
@@ -133,6 +172,11 @@ return [
     ],
     'prescription_items' => [
         'prescription_id' => ['prescriptions', true, false],
+    ],
+    'prescription_templates' => [
+        'created_by' => ['memberships', true, true],
+        'org_id' => ['organizations', true, false],
+        'practitioner_id' => ['practitioners', true, true],
     ],
     'prescriptions' => [
         'created_by' => ['memberships', true, true],
@@ -184,6 +228,29 @@ return [
         'device_id' => ['device', true, true],
         'org_id' => ['organizations', true, false],
         'visit_form_data_id' => ['visit_form_data', true, false],
+        'visit_id' => ['visits', true, true],
+    ],
+    'visit_links' => [
+        'created_by' => ['memberships', true, true],
+        'org_id' => ['organizations', true, false],
+        'visit_id' => ['visits', true, true],
+    ],
+    'visit_responses' => [
+        'link_id' => ['visit_links', false, true],
+        'org_id' => ['organizations', true, false],
+        'visit_id' => ['visits', true, true],
+    ],
+    'visit_review_marks' => [
+        'marked_by' => ['memberships', true, true],
+        'org_id' => ['organizations', true, false],
+        'review_id' => ['visit_reviews', true, true],
+    ],
+    'visit_reviews' => [
+        'location_id' => ['locations', true, true],
+        'org_id' => ['organizations', true, false],
+        'patient_id' => ['patients', true, true],
+        'practitioner_id' => ['practitioners', true, true],
+        'requested_by' => ['memberships', true, true],
         'visit_id' => ['visits', true, true],
     ],
     'visits' => [

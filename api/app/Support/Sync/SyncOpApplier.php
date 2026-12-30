@@ -2,6 +2,7 @@
 
 namespace App\Support\Sync;
 
+use App\Support\Forms\FormSchema;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -151,8 +152,24 @@ class SyncOpApplier
         }
 
         $formData = $op['payload']['data'] ?? null;
-        if ($table === 'visit_form_data' && is_array($formData) && ! $this->validVitalValues($formData)) {
+        $specialtyForm = $table === 'visit_form_data' ? $this->specialtyFormOf($op) : null;
+        if ($specialtyForm !== null) {
+            $specialtyRefusal = $this->specialtyFormRefusal($op, $specialtyForm);
+            if ($specialtyRefusal !== null) {
+                return $specialtyRefusal;
+            }
+        } elseif ($table === 'visit_form_data' && is_array($formData) && ! $this->validVitalValues($formData)) {
             return $this->rejected($op, 'invalid_vitals');
+        }
+
+        if ($specialtyForm === null && $table === 'visit_form_data' && is_array($formData) && ! $this->validFormText($formData)) {
+            return $this->rejected($op, 'invalid_form_value');
+        }
+
+        $clinicalProfileRule = $this->applyClinicalProfileRule($op, $table, $currentOrgId, $membershipId);
+
+        if ($clinicalProfileRule !== null) {
+            return $clinicalProfileRule;
         }
 
         $op = $this->withStoredEmptyTitle($op, $table);
@@ -179,6 +196,42 @@ class SyncOpApplier
 
         if ($carePlanRule !== null) {
             return $carePlanRule;
+        }
+
+        $patientDetailsRule = $this->applyPatientDetailsRule($op, $table);
+
+        if ($patientDetailsRule !== null) {
+            return $patientDetailsRule;
+        }
+
+        $followUpRule = $this->applyFollowUpRule($op, $table, $currentOrgId, $membershipId);
+
+        if ($followUpRule !== null) {
+            return $followUpRule;
+        }
+
+        $attachmentRule = $this->applyAttachmentRule($op, $table, $currentOrgId, $membershipId);
+
+        if ($attachmentRule !== null) {
+            return $attachmentRule;
+        }
+
+        $visitLinkRule = $this->applyVisitLinkRule($op, $table, $currentOrgId, $membershipId);
+
+        if ($visitLinkRule !== null) {
+            return $visitLinkRule;
+        }
+
+        $prescriptionTemplateRule = $this->applyPrescriptionTemplateRule($op, $table);
+
+        if ($prescriptionTemplateRule !== null) {
+            return $prescriptionTemplateRule;
+        }
+
+        $prescriptionItemRule = $this->applyPrescriptionItemDurationRule($op, $table);
+
+        if ($prescriptionItemRule !== null) {
+            return $prescriptionItemRule;
         }
 
         $paymentBranchRule = $this->applyPaymentBranchRule($op, $table);
@@ -1001,7 +1054,26 @@ class SyncOpApplier
             && (($payload['syndicate_number'] ?? null) === null
                 || (is_string($payload['syndicate_number']) && mb_strlen($payload['syndicate_number']) <= 50));
 
-        return $isValid ? null : $this->rejected($op, 'practitioner_profile_invalid');
+        if (! $isValid) {
+            return $this->rejected($op, 'practitioner_profile_invalid');
+        }
+
+        // Which specialty form the doctor fills (docs/design-phase-2-4.md, P6): a system template or the
+        // clinic's own, read through specialty_templates' own policy, never an archived one; in an enforced
+        // clinic the owner's choice.
+        if ($table === 'practitioners' && array_key_exists('specialty_id', $payload)
+            && ($current === null || ! $this->sameValue($payload['specialty_id'], $current->specialty_id))) {
+            $specialty = $payload['specialty_id'];
+            if (! is_string($specialty) || ! Str::isUuid($specialty)
+                || ! DB::table('specialty_templates')->where('id', $specialty)->whereNull('archived_at')->exists()) {
+                return $this->rejected($op, 'practitioner_profile_invalid');
+            }
+            if ($this->identity !== null && $this->identity['role'] !== 'owner') {
+                return $this->rejected($op, 'permission_denied');
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -1207,6 +1279,452 @@ class SyncOpApplier
         return $visit !== null && $visit->patient_id === $plan->patient_id && $visit->practitioner_id === $plan->practitioner_id
             ? null
             : $this->rejected($op, 'care_plan_invalid');
+    }
+
+    /**
+     * The follow-up rule (docs/design-phase-2-4.md, P1; docs/schema.md's v32
+     * additions). A follow-up is one row per visit and is never deleted; its
+     * visit, patient, practitioner, branch and creator never change (fixed
+     * columns: column_not_writable), only its due date and its state.
+     *
+     * - A delete is `follow_up_immutable`.
+     * - The row as it would be stored (the stored row with the payload over
+     *   it) must be a well-formed follow-up (`follow_up_invalid`): a due date
+     *   after the visit's day and at most 730 days after it; open with no
+     *   reason, closer or time, or closed with a known reason, a closer and a
+     *   time. A create names a visit of its own patient, practitioner and
+     *   branch, read through visits' own policy (a visit the caller cannot see
+     *   is refused the same way).
+     * - Setting it — a create, a due date change, reopening — happens while
+     *   the visit is in the room or completed (`follow_up_invalid`); closing
+     *   it happens any time, from the follow-ups page.
+     * - created_by on a create and closed_by on a close name the acting
+     *   person: a membership of the token's organization (`actor_not_in_org`),
+     *   and in an enforced organization the proven person (`actor_mismatch`).
+     * - In an enforced organization only the visit's practitioner sets it
+     *   (`permission_denied`, isClinicalPractitioner's visit test); anyone who
+     *   can see the row may close it. In an unenforced organization who sets
+     *   it is the web writer's rule only, as for prescriptions.
+     * - In every organization, a close as not needed names the follow-up's
+     *   own doctor as its closer (`permission_denied`): the front desk closes
+     *   only as refused or unreachable.
+     *
+     * An update of a row the caller cannot see is left to the update itself,
+     * which then matches nothing (`conflict_stale_rev`).
+     *
+     * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
+     */
+    private function applyFollowUpRule(array $op, string $table, string $orgId, string $membershipId): ?array
+    {
+        if ($table !== 'follow_ups') {
+            return null;
+        }
+
+        if ($op['action'] === 'delete') {
+            return $this->rejected($op, 'follow_up_immutable');
+        }
+
+        $payload = is_array($op['payload'] ?? null) ? $op['payload'] : [];
+        $stored = $op['action'] === 'update' ? DB::table('follow_ups')->where('id', $op['entity_id'])->first() : null;
+
+        if ($op['action'] === 'update' && $stored === null) {
+            return null;
+        }
+
+        $row = array_merge($stored === null ? [] : (array) $stored, $payload);
+        $visitId = $row['visit_id'] ?? null;
+        $visit = is_string($visitId) && Str::isUuid($visitId) ? DB::table('visits')->where('id', $visitId)->first() : null;
+
+        if ($visit === null || ! $this->isFollowUpRow($row, $visit, $stored === null)) {
+            return $this->rejected($op, 'follow_up_invalid');
+        }
+
+        $sets = $stored === null
+            || (string) $row['due_date'] !== (string) $stored->due_date
+            || ($stored->status === 'closed' && $row['status'] === 'open');
+        $closes = $row['status'] === 'closed' && ($stored === null || $stored->status === 'open'
+            || ! $this->sameValue($row['closed_reason'], $stored->closed_reason)
+            || ! $this->sameValue($row['closed_by'], $stored->closed_by));
+
+        if ($sets && ! in_array($visit->status, SyncableTables::FOLLOW_UP_VISIT_STATUSES, true)) {
+            return $this->rejected($op, 'follow_up_invalid');
+        }
+
+        $claims = [];
+        if ($stored === null) {
+            $claims[] = $row['created_by'] ?? null;
+        }
+        if ($closes) {
+            $claims[] = $row['closed_by'];
+        }
+        foreach ($claims as $claim) {
+            $refusal = $this->followUpActorRefusal($op, $claim, $orgId, $membershipId);
+
+            if ($refusal !== null) {
+                return $refusal;
+            }
+        }
+
+        if ($sets && $this->identity !== null && ! $this->isClinicalPractitioner('follow_ups', $payload, $stored)) {
+            return $this->rejected($op, 'permission_denied');
+        }
+
+        // "Not needed" is a clinical call: only the follow-up's own doctor closes it so, in any clinic.
+        if ($closes && $row['closed_reason'] === 'not_needed' && ! DB::table('memberships')->where('id', $row['closed_by'])
+            ->where('practitioner_id', $row['practitioner_id'] ?? null)->exists()) {
+            return $this->rejected($op, 'permission_denied');
+        }
+
+        return null;
+    }
+
+    /**
+     * A patient's sex and birth year, both optional (the new-patient form and
+     * the profile): a sex is male or female, a birth year 1900 to this year in
+     * Cairo (`patient_invalid`). Only a value the op sets or changes is
+     * checked, so an older row is never refused for what it already holds.
+     *
+     * @return array{op_id: string, status: string, reason: string}|null
+     */
+    private function applyPatientDetailsRule(array $op, string $table): ?array
+    {
+        if ($table !== 'patients' || $op['action'] === 'delete' || ! is_array($op['payload'] ?? null)) {
+            return null;
+        }
+        $stored = $op['action'] === 'update' ? DB::table('patients')->where('id', $op['entity_id'])->first(['gender', 'birth_year']) : null;
+        foreach (['gender', 'birth_year'] as $column) {
+            if (! array_key_exists($column, $op['payload']) || ($stored !== null && $this->sameValue($op['payload'][$column], $stored->{$column}))) {
+                continue;
+            }
+            $value = $op['payload'][$column];
+            $valid = $value === null || ($column === 'gender'
+                ? in_array($value, ['male', 'female'], true)
+                : is_int($value) && $value >= 1900 && $value <= (int) now('Africa/Cairo')->format('Y'));
+            if (! $valid) {
+                return $this->rejected($op, 'patient_invalid');
+            }
+        }
+
+        return null;
+    }
+
+    /** @param  array<string, mixed>  $row */
+    /**
+     * $isCreate: the patient, practitioner and branch are compared with the
+     * visit's on a create only. They are fixed afterwards (column_not_writable),
+     * while a freed visit row can be reused for another patient's booking
+     * (visits.patient_id stays writable), so comparing them again would
+     * refuse every later close of the original patient's follow-up.
+     */
+    private function isFollowUpRow(array $row, object $visit, bool $isCreate): bool
+    {
+        foreach ($isCreate ? ['patient_id', 'practitioner_id', 'location_id'] : [] as $column) {
+            if (! is_string($row[$column] ?? null) || strtolower($row[$column]) !== strtolower($visit->{$column} ?? '')) {
+                return false;
+            }
+        }
+
+        $due = $row['due_date'] ?? null;
+        if (! is_string($due) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $due) !== 1 || ! checkdate(
+            (int) substr($due, 5, 2), (int) substr($due, 8, 2), (int) substr($due, 0, 4))) {
+            return false;
+        }
+        // Calendar days in UTC: a Cairo day that starts at 01:00 (the spring-forward day) is still a whole day.
+        $daysAfterVisit = (int) round(Carbon::createFromFormat('!Y-m-d', (string) $visit->visit_date, 'UTC')
+            ->diffInDays(Carbon::createFromFormat('!Y-m-d', $due, 'UTC'), false));
+        if ($daysAfterVisit < 1 || $daysAfterVisit > 730) {
+            return false;
+        }
+
+        $status = $row['status'] ?? null;
+        if ($status === 'open') {
+            return ($row['closed_reason'] ?? null) === null && ($row['closed_by'] ?? null) === null
+                && ($row['closed_at'] ?? null) === null;
+        }
+
+        return $status === 'closed'
+            && in_array($row['closed_reason'] ?? null, SyncableTables::FOLLOW_UP_CLOSE_REASONS, true)
+            && is_string($row['closed_by'] ?? null) && $this->isTimestamp($row['closed_at'] ?? null);
+    }
+
+    /**
+     * The saved prescription list rule ("روشتات محفوظة", docs/design-phase-2-4.md's
+     * P3; docs/schema.md's v33 additions):
+     *
+     * - A delete is `prescription_template_immutable` (a list is archived).
+     * - The merged row must hold a name (1 to 80 characters), 1 to 20 items
+     *   each shaped as a drug line (SyncableTables::PRESCRIPTION_TEMPLATE_ITEM_KEYS
+     *   only; a name and instructions; a duration of 1 to 730 days or none,
+     *   and none when ongoing), and archived_at empty or a time
+     *   (`prescription_template_invalid`).
+     * - An active list's name, compared trimmed and case-blind, is not
+     *   another active list's of the same practitioner
+     *   (`conflict_template_name_taken`).
+     * - In an enforced organization only the practitioner it belongs to
+     *   creates or changes it (`permission_denied`). In an unenforced one that
+     *   is the web writer's rule only, as for prescriptions.
+     *
+     * An update of a row the caller cannot see is left to the update itself.
+     *
+     * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
+     */
+    private function applyPrescriptionTemplateRule(array $op, string $table): ?array
+    {
+        if ($table !== 'prescription_templates') {
+            return null;
+        }
+
+        if ($op['action'] === 'delete') {
+            return $this->rejected($op, 'prescription_template_immutable');
+        }
+
+        $payload = is_array($op['payload'] ?? null) ? $op['payload'] : [];
+        $stored = $op['action'] === 'update' ? DB::table('prescription_templates')->where('id', $op['entity_id'])->first() : null;
+
+        if ($op['action'] === 'update' && $stored === null) {
+            return null;
+        }
+
+        $row = array_merge($stored === null ? [] : (array) $stored, $payload);
+        if (is_string($row['items'] ?? null)) {
+            $row['items'] = json_decode($row['items'], true);
+        }
+
+        $name = $row['name'] ?? null;
+        $archivedAt = $row['archived_at'] ?? null;
+        if (! is_string($name) || trim($name) === '' || mb_strlen($name) > SyncableTables::PRESCRIPTION_TEMPLATE_NAME_MAX_LENGTH
+            || ! $this->isTemplateItemList($row['items'] ?? null)
+            || ($archivedAt !== null && ! $this->isTimestamp($archivedAt))
+            || ! is_string($row['practitioner_id'] ?? null) || ! Str::isUuid($row['practitioner_id'])) {
+            return $this->rejected($op, 'prescription_template_invalid');
+        }
+
+        if ($this->identity !== null) {
+            $practitioner = DB::table('memberships')->where('id', $this->identity['membership_id'])->value('practitioner_id');
+            if ($practitioner === null || strtolower((string) $practitioner) !== strtolower($row['practitioner_id'])) {
+                return $this->rejected($op, 'permission_denied');
+            }
+        }
+
+        if ($archivedAt === null && DB::table('prescription_templates')
+            ->where('practitioner_id', $row['practitioner_id'])
+            ->whereNull('archived_at')
+            ->where('id', '<>', $op['entity_id'])
+            ->whereRaw('lower(btrim(name)) = lower(btrim(?))', [$name])
+            ->exists()) {
+            return $this->rejected($op, 'conflict_template_name_taken');
+        }
+
+        return null;
+    }
+
+    /** A saved list's items: 1 to 20 drug lines, each holding only the keys a doctor types, shaped as prescription_items holds them. */
+    private function isTemplateItemList(mixed $items): bool
+    {
+        if (! is_array($items) || ! array_is_list($items) || $items === []
+            || count($items) > SyncableTables::PRESCRIPTION_TEMPLATE_MAX_ITEMS) {
+            return false;
+        }
+
+        foreach ($items as $item) {
+            if (! is_array($item) || array_is_list($item)
+                || array_diff(array_keys($item), SyncableTables::PRESCRIPTION_TEMPLATE_ITEM_KEYS) !== []) {
+                return false;
+            }
+            foreach (['name', 'instructions'] as $required) {
+                if (! is_string($item[$required] ?? null) || trim($item[$required]) === '' || mb_strlen($item[$required]) > 500) {
+                    return false;
+                }
+            }
+            foreach (['form', 'duration', 'note'] as $optional) {
+                $value = $item[$optional] ?? null;
+                if ($value !== null && (! is_string($value) || mb_strlen($value) > 500)) {
+                    return false;
+                }
+            }
+            if (! $this->isDuration($item['duration_days'] ?? null, $item['is_ongoing'] ?? false)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** A drug line's number of days and its "مستمر": days 1 to 730 or none, a boolean, and no days when ongoing. */
+    private function isDuration(mixed $days, mixed $ongoing): bool
+    {
+        if (! is_bool($ongoing)) {
+            return false;
+        }
+        if ($days === null) {
+            return true;
+        }
+
+        return is_int($days) && $days >= 1 && $days <= SyncableTables::PRESCRIPTION_MAX_DURATION_DAYS && ! $ongoing;
+    }
+
+    /**
+     * prescription_items' duration_days and is_ongoing (docs/schema.md's v33
+     * additions), on a create or wherever an update names either: the merged
+     * row must hold a duration of 1 to 730 days or none, a boolean, and no
+     * days when ongoing (`prescription_item_invalid`). A device from before
+     * them names neither; the columns' defaults then apply.
+     *
+     * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
+     */
+    private function applyPrescriptionItemDurationRule(array $op, string $table): ?array
+    {
+        $payload = is_array($op['payload'] ?? null) ? $op['payload'] : [];
+        if ($table !== 'prescription_items' || $op['action'] === 'delete'
+            || (! array_key_exists('duration_days', $payload) && ! array_key_exists('is_ongoing', $payload))) {
+            return null;
+        }
+
+        $stored = $op['action'] === 'update' ? DB::table('prescription_items')->where('id', $op['entity_id'])->first() : null;
+        $days = array_key_exists('duration_days', $payload) ? $payload['duration_days'] : ($stored->duration_days ?? null);
+        $ongoing = array_key_exists('is_ongoing', $payload) ? $payload['is_ongoing'] : ($stored === null ? false : (bool) $stored->is_ongoing);
+
+        return $this->isDuration($days === null ? null : $days, $ongoing) ? null : $this->rejected($op, 'prescription_item_invalid');
+    }
+
+    /**
+     * The confirmation link rule (visit_links, SPEC P9 A): a link is made once
+     * and never changed or deleted (`visit_link_immutable`); its token hash is
+     * lower-case sha256 hex, it ends no later than the end of its visit's day
+     * in Cairo (and after it was made), and its visit is one still to come
+     * (`visit_link_invalid`); who made it is held as an actor column.
+     *
+     * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
+     */
+    private function applyVisitLinkRule(array $op, string $table, string $orgId, string $membershipId): ?array
+    {
+        if ($table !== 'visit_links') {
+            return null;
+        }
+        if ($op['action'] !== 'create') {
+            return $this->rejected($op, 'visit_link_immutable');
+        }
+        $row = is_array($op['payload'] ?? null) ? $op['payload'] : [];
+        $visitId = $row['visit_id'] ?? null;
+        $visit = is_string($visitId) && Str::isUuid($visitId) ? DB::table('visits')->where('id', $visitId)->first(['visit_date', 'status']) : null;
+        $valid = $visit !== null && in_array($visit->status, ['booked', 'confirmed'], true)
+            && is_string($row['token_hash'] ?? null) && preg_match('/^[0-9a-f]{64}$/', $row['token_hash']) === 1
+            && $this->isTimestamp($row['expires_at'] ?? null) && $this->isTimestamp($row['created_at'] ?? null)
+            && Carbon::parse($row['expires_at'])->lte(Carbon::parse($visit->visit_date, 'Africa/Cairo')->endOfDay())
+            && Carbon::parse($row['expires_at'])->gt(Carbon::parse($row['created_at']));
+        if (! $valid) {
+            return $this->rejected($op, 'visit_link_invalid');
+        }
+
+        // Who made it is an actor column (SyncableTables::ACTOR_COLUMNS): filled with the acting member when left out,
+        // refused when it names someone outside the clinic, as every actor claim is.
+        return null;
+    }
+
+    /**
+     * The attachment rule (docs/design-phase-2-4.md, P7; docs/schema.md's v36
+     * additions). An attachment's row is its metadata; the bytes follow
+     * through the attachment endpoints once this create is accepted.
+     *
+     * - A delete is `attachment_immutable`: removing one sets removed_at and
+     *   removed_by, and its bytes stay.
+     * - The row as it would be stored must be well formed
+     *   (`attachment_invalid`): a known kind and type, a trimmed title of 1
+     *   to 120 characters, a date, a size of 1 byte to 8 MB, a sha256 in
+     *   lower-case hex, both dimensions or neither; a visit, when named, of
+     *   the same patient, read through visits' own policy. Everything but the
+     *   title, kind, date and removal is fixed after the create
+     *   (column_not_writable); a removal is not undone.
+     * - created_by on the create and removed_by on a removal name the acting
+     *   person (`actor_not_in_org`, `actor_mismatch` when enforced).
+     * - Anyone of the clinic who sees the patient may add one, the front desk
+     *   too (it never reads the bytes); in an enforced clinic only the
+     *   uploader or an owner removes one or changes it (`permission_denied`).
+     *
+     * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
+     */
+    private function applyAttachmentRule(array $op, string $table, string $orgId, string $membershipId): ?array
+    {
+        if ($table !== 'attachments') {
+            return null;
+        }
+        if ($op['action'] === 'delete') {
+            return $this->rejected($op, 'attachment_immutable');
+        }
+
+        $payload = is_array($op['payload'] ?? null) ? $op['payload'] : [];
+        $stored = $op['action'] === 'update' ? DB::table('attachments')->where('id', $op['entity_id'])->first() : null;
+        if ($op['action'] === 'update' && $stored === null) {
+            return null;
+        }
+
+        $row = array_merge($stored === null ? [] : (array) $stored, $payload);
+        if (! $this->isAttachmentRow($row) || ($stored !== null && $stored->removed_at !== null && ($row['removed_at'] ?? null) === null)) {
+            return $this->rejected($op, 'attachment_invalid');
+        }
+        $visitId = $row['visit_id'] ?? null;
+        if ($stored === null && $visitId !== null) {
+            $visitPatient = is_string($visitId) && Str::isUuid($visitId) ? DB::table('visits')->where('id', $visitId)->value('patient_id') : null;
+            if ($visitPatient === null || strtolower($visitPatient) !== strtolower((string) $row['patient_id'])) {
+                return $this->rejected($op, 'attachment_invalid');
+            }
+        }
+
+        $removes = ($row['removed_at'] ?? null) !== null && ($stored === null || $stored->removed_at === null);
+        $claims = [];
+        if ($stored === null) {
+            $claims[] = $row['created_by'] ?? null;
+        }
+        if ($removes) {
+            $claims[] = $row['removed_by'] ?? null;
+        }
+        foreach ($claims as $claim) {
+            $refusal = $this->followUpActorRefusal($op, $claim, $orgId, $membershipId);
+            if ($refusal !== null) {
+                return $refusal;
+            }
+        }
+
+        if ($stored !== null && $this->identity !== null && $this->identity['role'] !== 'owner'
+            && strtolower((string) $stored->created_by) !== strtolower($membershipId)) {
+            return $this->rejected($op, 'permission_denied');
+        }
+
+        return null;
+    }
+
+    /** @param  array<string, mixed>  $row */
+    private function isAttachmentRow(array $row): bool
+    {
+        $title = $row['title'] ?? null;
+        $size = $row['size_bytes'] ?? null;
+        $width = $row['width'] ?? null;
+        $height = $row['height'] ?? null;
+
+        return in_array($row['kind'] ?? null, SyncableTables::ATTACHMENT_KINDS, true)
+            && in_array($row['mime'] ?? null, SyncableTables::ATTACHMENT_TYPES, true)
+            && is_string($title) && $title === trim($title) && mb_strlen($title) >= 1 && mb_strlen($title) <= SyncableTables::ATTACHMENT_TITLE_MAX
+            && is_string($row['taken_on'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $row['taken_on']) === 1
+            // Not after today in Cairo (a day of slack for a device clock ahead).
+            && $row['taken_on'] <= now('Africa/Cairo')->addDay()->toDateString()
+            && is_int($size) && $size >= 1 && $size <= SyncableTables::ATTACHMENT_MAX_BYTES
+            && is_string($row['sha256'] ?? null) && preg_match('/^[0-9a-f]{64}$/', $row['sha256']) === 1
+            && (($width === null && $height === null) || (is_int($width) && is_int($height) && $width >= 1 && $height >= 1
+                && $width <= 20000 && $height <= 20000))
+            && (($row['removed_at'] ?? null) === null) === (($row['removed_by'] ?? null) === null)
+            && (($row['removed_at'] ?? null) === null || $this->isTimestamp($row['removed_at']));
+    }
+
+    /** A follow-up's created_by or closed_by claim, held as SyncableTables::ACTOR_COLUMNS are (claimsActorInOrg, claimsProvenActor). */
+    private function followUpActorRefusal(array $op, mixed $claim, string $orgId, string $membershipId): ?array
+    {
+        if ($this->identity !== null) {
+            return is_string($claim) && strtolower($claim) === strtolower($membershipId) ? null : $this->rejected($op, 'actor_mismatch');
+        }
+
+        return is_string($claim) && Str::isUuid($claim)
+            && DB::table('memberships')->where('id', $claim)->where('org_id', $orgId)->exists()
+            ? null : $this->rejected($op, 'actor_not_in_org');
     }
 
     private function isTimestamp(mixed $value): bool
@@ -1507,7 +2025,7 @@ class SyncOpApplier
         $clinical = array_diff_key($incoming, array_flip($vitalKeys));
         $earlierClinical = array_diff_key($previous, array_flip($vitalKeys));
         if ($stored === null) {
-            if (array_diff(array_keys($clinical), ['complaint', 'diagnosis']) !== []) return false;
+            if (array_diff(array_keys($clinical), SyncableTables::GENERAL_FORM_TEXT_KEYS) !== []) return false;
             foreach ($clinical as $value) {
                 if ($value !== null && $value !== '') return false;
             }
@@ -1516,6 +2034,201 @@ class SyncOpApplier
         }
 
         return true;
+    }
+
+    /**
+     * The general form's text keys (docs/schema.md's v34 additions): exam and
+     * investigations are text or empty; pregnancy is one of
+     * SyncableTables::PREGNANCY_VALUES or empty. A key left out reads as empty.
+     */
+    private function validFormText(array $data): bool
+    {
+        foreach (['complaint', 'exam', 'investigations', 'diagnosis'] as $key) {
+            $value = $data[$key] ?? null;
+            if ($value !== null && ! is_string($value)) {
+                return false;
+            }
+        }
+        $pregnancy = $data['pregnancy'] ?? null;
+
+        return $pregnancy === null || $pregnancy === '' || in_array($pregnancy, SyncableTables::PREGNANCY_VALUES, true);
+    }
+
+    /**
+     * The clinical profile rule (patient_clinical_profiles, docs/schema.md's v34
+     * additions):
+     *
+     * - A delete is `clinical_profile_immutable`.
+     * - The merged row's lists must be lists of trimmed, non-empty text of at
+     *   most 200 characters (allergies and chronic conditions, 20 each) and of
+     *   `{name, dose}` (current medications, 30; a name, a dose or none), and
+     *   "مفيش حساسية معروفة" excludes a recorded allergy
+     *   (`clinical_profile_invalid`).
+     * - In an enforced organization only a practitioner writes it
+     *   (`permission_denied`); the front desk neither reads nor writes it.
+     * - The review consent (P10, AI.md): `review_consent` is yes, no or none,
+     *   with its `review_consent_by` and `review_consent_at` set exactly when
+     *   it is (`clinical_profile_invalid`); a consent the op changes is
+     *   claimed by the acting person, as an actor column is
+     *   (`actor_mismatch`, `actor_not_in_org`). A recorded answer is never
+     *   cleared back to none.
+     *
+     * @return array{op_id: string, status: string, reason: string}|null null means the op passes the rule.
+     */
+    private function applyClinicalProfileRule(array $op, string $table, string $orgId, string $membershipId): ?array
+    {
+        if ($table !== 'patient_clinical_profiles') {
+            return null;
+        }
+
+        if ($op['action'] === 'delete') {
+            return $this->rejected($op, 'clinical_profile_immutable');
+        }
+
+        $payload = is_array($op['payload'] ?? null) ? $op['payload'] : [];
+        $stored = $op['action'] === 'update' ? DB::table('patient_clinical_profiles')->where('id', $op['entity_id'])->first() : null;
+
+        if ($op['action'] === 'update' && $stored === null) {
+            return null;
+        }
+
+        $row = array_merge($stored === null ? [] : (array) $stored, $payload);
+        foreach (['allergies', 'chronic_conditions', 'current_medications'] as $column) {
+            if (is_string($row[$column] ?? null)) {
+                $row[$column] = json_decode($row[$column], true);
+            }
+        }
+
+        $noKnown = $row['no_known_allergies'] ?? false;
+        $valid = $this->isTextList($row['allergies'] ?? [], SyncableTables::PROFILE_MAX_ALLERGIES)
+            && $this->isTextList($row['chronic_conditions'] ?? [], SyncableTables::PROFILE_MAX_CONDITIONS)
+            && $this->isMedicationList($row['current_medications'] ?? [])
+            && is_bool($noKnown) && ! ($noKnown && ($row['allergies'] ?? []) !== []);
+        $consent = $row['review_consent'] ?? null;
+        // A recorded answer changes between yes and no, never back to none.
+        $valid = $valid && ($consent !== null || ($stored->review_consent ?? null) === null)
+            && ($consent === null || in_array($consent, SyncableTables::REVIEW_CONSENT_VALUES, true))
+            && ($consent === null) === (($row['review_consent_by'] ?? null) === null)
+            && ($consent === null) === (($row['review_consent_at'] ?? null) === null)
+            && ($consent === null || $this->isTimestamp($row['review_consent_at']));
+        if (! $valid) {
+            return $this->rejected($op, 'clinical_profile_invalid');
+        }
+
+        if ($this->identity !== null
+            && DB::table('memberships')->where('id', $this->identity['membership_id'])->value('practitioner_id') === null) {
+            return $this->rejected($op, 'permission_denied');
+        }
+
+        $consentChanged = false;
+        foreach (['review_consent', 'review_consent_by', 'review_consent_at'] as $column) {
+            if (array_key_exists($column, $payload) && ($stored === null ? $payload[$column] !== null
+                : ! $this->sameColumnValue($column, $payload[$column], $stored->{$column}))) {
+                $consentChanged = true;
+            }
+        }
+        if ($consentChanged && $consent !== null) {
+            return $this->followUpActorRefusal($op, $row['review_consent_by'], $orgId, $membershipId);
+        }
+
+        return null;
+    }
+
+    private function isTextList(mixed $list, int $max): bool
+    {
+        if (! is_array($list) || ! array_is_list($list) || count($list) > $max) {
+            return false;
+        }
+        foreach ($list as $entry) {
+            if (! is_string($entry) || trim($entry) === '' || mb_strlen($entry) > SyncableTables::PROFILE_TEXT_MAX_LENGTH) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function isMedicationList(mixed $list): bool
+    {
+        if (! is_array($list) || ! array_is_list($list) || count($list) > SyncableTables::PROFILE_MAX_MEDICATIONS) {
+            return false;
+        }
+        foreach ($list as $entry) {
+            if (! is_array($entry) || array_is_list($entry) || array_diff(array_keys($entry), ['name', 'dose']) !== []) {
+                return false;
+            }
+            $name = $entry['name'] ?? null;
+            $dose = $entry['dose'] ?? null;
+            if (! is_string($name) || trim($name) === '' || mb_strlen($name) > SyncableTables::PROFILE_TEXT_MAX_LENGTH
+                || ($dose !== null && (! is_string($dose) || mb_strlen($dose) > SyncableTables::PROFILE_TEXT_MAX_LENGTH))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The specialty form a visit_form_data op writes (docs/design-phase-2-4.md,
+     * P6): its definition and template when the row's definition belongs to
+     * any template but `general`, else null (the general form's own rules
+     * apply). The definition is the stored row's for an update, the
+     * payload's for a create.
+     *
+     * @return array{definition_id: string, template_id: string, schema: array<string, mixed>}|null
+     */
+    private function specialtyFormOf(array $op): ?array
+    {
+        $definitionId = $op['action'] === 'create'
+            ? ($op['payload']['form_definition_id'] ?? null)
+            : DB::table('visit_form_data')->where('id', $op['entity_id'])->value('form_definition_id');
+        if (! is_string($definitionId) || ! Str::isUuid($definitionId)) {
+            return null;
+        }
+        $form = DB::table('form_definitions as form')->join('specialty_templates as template', 'template.id', '=', 'form.template_id')
+            ->where('form.id', $definitionId)->first(['form.schema', 'template.id as template_id', 'template.key']);
+        if ($form === null || $form->key === 'general') {
+            return null;
+        }
+
+        return ['definition_id' => strtolower($definitionId), 'template_id' => $form->template_id,
+            'schema' => json_decode($form->schema, true, flags: JSON_THROW_ON_ERROR)];
+    }
+
+    /**
+     * A specialty form row's rule: its data fits its definition
+     * (App\Support\Forms\FormSchema, the same table of cases as the device:
+     * `invalid_form_value`), and a new row is the visit's practitioner's own
+     * form, the visit's only row of that template (`form_not_for_visit`).
+     * A delete keeps the general rules.
+     *
+     * @param  array{definition_id: string, template_id: string, schema: array<string, mixed>}  $form
+     */
+    private function specialtyFormRefusal(array $op, array $form): ?array
+    {
+        if ($op['action'] === 'delete') {
+            return null;
+        }
+        $data = $op['payload']['data'] ?? null;
+        if (! is_array($data) || FormSchema::dataProblem($form['schema'], $data) !== null) {
+            return $this->rejected($op, 'invalid_form_value');
+        }
+        if ($op['action'] !== 'create') {
+            return null;
+        }
+        $visitId = $op['payload']['visit_id'] ?? null;
+        $practitionerForm = is_string($visitId) && Str::isUuid($visitId)
+            ? DB::table('visits')->join('practitioners', 'practitioners.id', '=', 'visits.practitioner_id')
+                ->where('visits.id', $visitId)->value('practitioners.specialty_id')
+            : null;
+        $hasRowOfTemplate = is_string($visitId) && Str::isUuid($visitId) && DB::table('visit_form_data as row')
+            ->join('form_definitions as form', 'form.id', '=', 'row.form_definition_id')
+            ->where('row.visit_id', $visitId)->where('form.template_id', $form['template_id'])->exists();
+        if ($practitionerForm !== $form['template_id'] || $hasRowOfTemplate) {
+            return $this->rejected($op, 'form_not_for_visit');
+        }
+
+        return null;
     }
 
     private function validVitalValues(array $data): bool

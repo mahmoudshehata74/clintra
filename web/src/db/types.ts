@@ -204,6 +204,11 @@ export interface Patient {
    * and not yet upgraded or pulled again — read as not archived.
    */
   archived_at?: Instant | null;
+  /**
+   * The patient asked for no automatic messages (P9): set by the front desk, or by a "وقف" reply. Absent on a row
+   * written before docs/schema.md's v37 additions — read as false.
+   */
+  messages_opt_out?: boolean;
   /** Server-assigned; see rev's own doc comment on Visit. */
   rev: number;
 }
@@ -375,10 +380,51 @@ export interface PrescriptionItem {
   form: string | null;
   /** The Arabic dosage line; trimmed, never empty. */
   instructions: string;
+  /** What prints: the duration as typed or chosen ("شهر", "7 أيام"). */
   duration: string | null;
+  /**
+   * The duration as a number of days, 1 to 730, read from `duration`
+   * (domain/rxDuration.ts); null when the text says no number or the drug is
+   * ongoing. Absent on a row from before v33, which reads as null.
+   */
+  duration_days?: number | null;
+  /** "مستمر": taken with no end. Absent on a row from before v33, which reads as false. */
+  is_ongoing?: boolean;
   note: string | null;
   /** 1-based, in append order; removing an item does not renumber the rest. */
   position: number;
+  /** Server-assigned; see rev's own doc comment on Visit. */
+  rev: number;
+}
+
+/** One drug line of a saved prescription list, as a drug line holds it. */
+export interface PrescriptionTemplateItem {
+  name: string;
+  form: string | null;
+  instructions: string;
+  duration: string | null;
+  duration_days: number | null;
+  is_ongoing: boolean;
+  note: string | null;
+}
+
+/**
+ * "روشتات محفوظة" (docs/schema.md's v33 additions): a practitioner's saved
+ * drug list, added to a visit's prescription in one tap. Never deleted:
+ * archived. One active name per practitioner.
+ */
+export interface PrescriptionTemplate {
+  id: string;
+  org_id: string;
+  practitioner_id: string;
+  /** Trimmed, 1 to 80 characters. */
+  name: string;
+  /** 1 to 20 drug lines, in order. */
+  items: PrescriptionTemplateItem[];
+  archived_at: Instant | null;
+  /** Membership id: the practitioner's login that saved it. */
+  created_by: string;
+  created_at: Instant;
   /** Server-assigned; see rev's own doc comment on Visit. */
   rev: number;
 }
@@ -739,6 +785,10 @@ export interface SpecialtyTemplate {
   stall_days: number | null;
   unit_label: string;
   provider_label: string;
+  /** A clinic's own form, removed (P6): visits already written keep showing it; no doctor picks it again. */
+  archived_at?: Instant | null;
+  /** Server-assigned (P6); the contract's own rows carry none. */
+  rev?: number;
 }
 
 export interface FormDefinition {
@@ -747,6 +797,7 @@ export interface FormDefinition {
   version: number;
   schema: unknown;
   is_current: boolean;
+  rev?: number;
 }
 
 /** Natural key is the composite visit_id + form_definition_id; `id` added as the Dexie primary key. */
@@ -910,5 +961,208 @@ export interface MessageTemplate {
   updated_by: string;
   updated_at: Instant;
   /** Server-assigned; see rev's own doc comment on Visit. */
+  rev: number;
+}
+
+export const FollowUpStatus = {
+  Open: "open",
+  Closed: "closed",
+} as const;
+
+export type FollowUpStatus = (typeof FollowUpStatus)[keyof typeof FollowUpStatus];
+
+/** Why a follow-up was closed: "من غير متابعة", the patient refused, or could not be reached. */
+export const FollowUpCloseReason = {
+  NotNeeded: "not_needed",
+  Refused: "refused",
+  Unreachable: "unreachable",
+} as const;
+
+export type FollowUpCloseReason = (typeof FollowUpCloseReason)[keyof typeof FollowUpCloseReason];
+
+/**
+ * The follow-up a visit's practitioner asked for ("متابعة بعد"), one per
+ * visit and never deleted (docs/schema.md's v32 additions). Whether it is
+ * booked or done is derived from the patient's later visits, never stored
+ * (domain/followUps.ts).
+ */
+export interface FollowUp {
+  id: string;
+  org_id: string;
+  location_id: string;
+  patient_id: string;
+  practitioner_id: string;
+  /** Unique: one follow-up per visit. */
+  visit_id: string;
+  due_date: ClinicDay;
+  status: FollowUpStatus;
+  /** Null while open. */
+  closed_reason: FollowUpCloseReason | null;
+  /** Membership id — who closed it; null while open. */
+  closed_by: string | null;
+  closed_at: Instant | null;
+  /** Membership id — the practitioner's login that set it first. */
+  created_by: string;
+  created_at: Instant;
+  /** Server-assigned; see rev's own doc comment on Visit. */
+  rev: number;
+}
+
+/** One current medication on a clinical profile: its name, and its dose when given. */
+export interface ProfileMedication {
+  name: string;
+  dose: string | null;
+}
+
+/**
+ * A patient's clinical profile (docs/schema.md's v34 additions): allergies
+ * — or "مفيش حساسية معروفة", never both — chronic conditions and current
+ * medications. One per patient, clinical: practitioners write it, the front
+ * desk is shown none of it. Never deleted.
+ */
+/** A patient's answer to the visit review (patient_clinical_profiles.review_consent). */
+export type ReviewConsent = "yes" | "no";
+
+export interface PatientClinicalProfile {
+  id: string;
+  org_id: string;
+  /** Unique: one profile per patient. */
+  patient_id: string;
+  /** Trimmed, at most 20. */
+  allergies: string[];
+  no_known_allergies: boolean;
+  /** Trimmed, at most 20. */
+  chronic_conditions: string[];
+  /** At most 30. */
+  current_medications: ProfileMedication[];
+  /**
+   * The patient's answer to the visit review (AI.md): "yes", "no", or none
+   * yet; who recorded it and when, set exactly when it is. Absent on a row
+   * written before the column existed.
+   */
+  review_consent?: ReviewConsent | null;
+  review_consent_by?: string | null;
+  review_consent_at?: Instant | null;
+  /** Membership id: who changed it last. */
+  updated_by: string;
+  updated_at: Instant;
+  /** Server-assigned; see rev's own doc comment on Visit. */
+  rev: number;
+}
+
+/** What an attachment is (docs/design-phase-2-4.md, P7; screen 29's chips). */
+export const AttachmentKind = {
+  Photo: "photo",
+  Xray: "xray",
+  Lab: "lab",
+  Report: "report",
+  Other: "other",
+} as const;
+export type AttachmentKind = (typeof AttachmentKind)[keyof typeof AttachmentKind];
+
+export type AttachmentMime = "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
+
+/**
+ * A patient's file (docs/schema.md's v36 additions): its metadata, synced;
+ * the bytes go up through the attachment endpoints and stay on this device
+ * in attachment_blobs. Only title, kind, taken_on and the removal change.
+ */
+export interface Attachment {
+  id: string;
+  org_id: string;
+  location_id: string;
+  patient_id: string;
+  visit_id: string | null;
+  kind: AttachmentKind;
+  /** 1 to 120 characters, trimmed. A support session receives none (null). */
+  title: string | null;
+  taken_on: ClinicDay;
+  mime: AttachmentMime;
+  size_bytes: number;
+  /** Lower-case hex of the file's bytes. */
+  sha256: string;
+  width: number | null;
+  height: number | null;
+  has_thumb: boolean;
+  /** Membership id: who added it. */
+  created_by: string;
+  created_at: Instant;
+  removed_at: Instant | null;
+  removed_by: string | null;
+  /** Server-assigned; see rev's own doc comment on Visit. */
+  rev: number;
+}
+
+/**
+ * This device's copy of an attachment's file or thumbnail, never synced. A
+ * waiting one is the only copy until it is uploaded and is never dropped; an
+ * uploaded one is a cache, dropped oldest-used first past the cap
+ * (db/attachmentBlobs.ts).
+ */
+export interface AttachmentBlob {
+  /** "<attachment id>:file" or "<attachment id>:thumb". */
+  id: string;
+  attachment_id: string;
+  part: "file" | "thumb";
+  blob: Blob;
+  size: number;
+  state: "waiting" | "uploaded" | "refused";
+  /** Why the server refused it, kept for the sync review (the file stays openable). */
+  refusal: string | null;
+  used_at: Instant;
+}
+
+/**
+ * A message's confirmation link (P9, docs/schema.md's v37 additions): made by the device when it opens the message;
+ * only the token's sha256 is stored, the token itself is only in the text handed to WhatsApp. Never changed.
+ */
+export interface VisitLink {
+  id: string;
+  org_id: string;
+  visit_id: string;
+  /** Lower-case sha256 hex of the token. */
+  token_hash: string;
+  /** The end of the visit's day in Cairo. */
+  expires_at: Instant;
+  created_by: string;
+  created_at: Instant;
+  rev: number;
+}
+
+/** An automatic message's state (auto_messages.status, P9). */
+export type AutoMessageStatus = "queued" | "sent" | "delivered" | "read" | "failed" | "skipped";
+
+/**
+ * An automatic message (P9, docs/schema.md's v37 additions): written by the server only, pulled; one per visit, kind
+ * and visit time. Never a body or a phone.
+ */
+export interface AutoMessage {
+  id: string;
+  org_id: string;
+  location_id: string;
+  visit_id: string;
+  patient_id: string;
+  template_key: "booking_confirmation" | "appointment_reminder";
+  visit_at: Instant;
+  status: AutoMessageStatus;
+  /** Why it was not sent (skipped or failed): "opted_out", "visit_changed", "cap_reached", ... */
+  reason: string | null;
+  sent_at: Instant | null;
+  created_at: Instant;
+  updated_at: Instant;
+  rev: number;
+}
+
+/** "هاجي" or "عايز أأجّل" (visit_responses.response). */
+export type VisitResponseKind = "coming" | "postpone";
+
+/** A patient's answer to a link or a WhatsApp button (P9): written by the server only, pulled. The latest one wins. */
+export interface VisitResponse {
+  id: string;
+  org_id: string;
+  visit_id: string;
+  link_id: string | null;
+  response: VisitResponseKind;
+  created_at: Instant;
   rev: number;
 }

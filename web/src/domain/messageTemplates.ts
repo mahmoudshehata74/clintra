@@ -4,7 +4,7 @@ import { formatEgyptianPhoneForDisplay } from "./phone";
 import { formatCairoDisplayDate, type ClinicDay, type ClockTime } from "./time";
 
 /**
- * The message templates (docs/schema.md's v19 additions). The six keys, their
+ * The message templates (docs/schema.md's v19 and v32 additions). The seven keys, their
  * names, descriptions, kinds and default bodies ship with the app, here — not
  * in the database: a default seeded by a migration would only reach the
  * organizations that existed when it ran. message_templates stores only an
@@ -17,6 +17,7 @@ export const MessageTemplateKey = {
   PostVisitFollowup: "post_visit_followup",
   CarePlanSessionReminder: "care_plan_session_reminder",
   BalanceReminder: "balance_reminder",
+  FollowupDue: "followup_due",
   Custom: "custom",
 } as const;
 
@@ -51,7 +52,7 @@ export const MESSAGE_TEMPLATES: readonly MessageTemplateDefinition[] = [
     description: "بعد الحجز",
     kind: MessageTemplateKind.Suggested,
     defaultBody:
-      "مرحباً {{patient_name}}،\nاتأكد حجزك في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nلو محتاج تعدّل أو تلغي، اتصل: {{clinic_phone}}\nشكراً لثقتك.",
+      "مرحباً {{patient_name}}،\nاتأكد حجزك في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nأكّد حضورك أو أجّل من هنا: {{confirm_link}}\nلو محتاج تعدّل أو تلغي، اتصل: {{clinic_phone}}\nشكراً لثقتك.",
     editable: true,
   },
   {
@@ -60,7 +61,7 @@ export const MESSAGE_TEMPLATES: readonly MessageTemplateDefinition[] = [
     description: "قبل الموعد بيوم",
     kind: MessageTemplateKind.Suggested,
     defaultBody:
-      "مرحباً {{patient_name}}،\nبنفكّرك بموعدك بكرة في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nلو مش هتقدر تيجي، كلّمنا: {{clinic_phone}}",
+      "مرحباً {{patient_name}}،\nبنفكّرك بموعدك بكرة في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nأكّد حضورك أو أجّل من هنا: {{confirm_link}}\nلو مش هتقدر تيجي، كلّمنا: {{clinic_phone}}",
     editable: true,
   },
   {
@@ -88,6 +89,15 @@ export const MESSAGE_TEMPLATES: readonly MessageTemplateDefinition[] = [
     kind: MessageTemplateKind.Optional,
     defaultBody:
       "مرحباً {{patient_name}}،\nفيه مبلغ متبقي {{balance}} على زيارتك في {{clinic_name}}.\nلأي استفسار: {{clinic_phone}}",
+    editable: true,
+  },
+  {
+    key: MessageTemplateKey.FollowupDue,
+    name: "متابعة متأخرة",
+    description: "لما ميعاد المتابعة يعدّي",
+    kind: MessageTemplateKind.Suggested,
+    defaultBody:
+      "مرحباً {{patient_name}}،\nميعاد متابعتك يوم {{date}} مع {{doctor_name}} في {{clinic_name}}.\nعشان تحجز ميعاد، كلّمنا: {{clinic_phone}}",
     editable: true,
   },
   {
@@ -139,6 +149,8 @@ export const TemplatePlaceholder = {
   DoctorName: "doctor_name",
   SessionLabel: "session_label",
   Balance: "balance",
+  /** The message's confirmation link (P9): filled only when the message is opened, never stored. */
+  ConfirmLink: "confirm_link",
 } as const;
 
 export type TemplatePlaceholder = (typeof TemplatePlaceholder)[keyof typeof TemplatePlaceholder];
@@ -155,6 +167,7 @@ export const PLACEHOLDER_LABELS: Record<TemplatePlaceholder, string> = {
   [TemplatePlaceholder.DoctorName]: "اسم الطبيب",
   [TemplatePlaceholder.SessionLabel]: "الجلسة",
   [TemplatePlaceholder.Balance]: "المبلغ المتبقي",
+  [TemplatePlaceholder.ConfirmLink]: "لينك التأكيد",
 };
 
 /** What a known placeholder with no value renders as: its label in square brackets, e.g. "[الجلسة]". */
@@ -198,6 +211,9 @@ function formattedValue(placeholder: TemplatePlaceholder, values: TemplateValues
     }
     case TemplatePlaceholder.Balance:
       return values.balance == null ? null : formatPiastresForDisplay(values.balance);
+    case TemplatePlaceholder.ConfirmLink:
+      // Never a value of the text: renderTemplate keeps the token for the moment the message is opened.
+      return null;
     default:
       return textValue(values[placeholder]);
   }
@@ -215,10 +231,14 @@ const PLACEHOLDER_PATTERN = /\{\{([a-z_]+)\}\}/g;
  * would receive — and is reported in `missing`, so a screen can warn before
  * sending; an unknown {{token}} is left untouched and is not reported.
  */
-export function renderTemplate(body: string, values: TemplateValues): RenderedTemplate {
+export function renderTemplate(body: string, values: TemplateValues, options: { links?: boolean } = {}): RenderedTemplate {
   const missing: TemplatePlaceholder[] = [];
-  const text = body.replace(PLACEHOLDER_PATTERN, (token, name: string) => {
+  const text = withLinkLines(body, options.links ?? false).replace(PLACEHOLDER_PATTERN, (token, name: string) => {
     if (!KNOWN_PLACEHOLDERS.has(name)) {
+      return token;
+    }
+    if (name === TemplatePlaceholder.ConfirmLink) {
+      // Kept as written: the link is made, and put in, only when the message is opened (db/messages.ts).
       return token;
     }
     const placeholder = name as TemplatePlaceholder;
@@ -232,4 +252,19 @@ export function renderTemplate(body: string, values: TemplateValues): RenderedTe
     return value;
   });
   return { text, missing };
+}
+
+/** The confirmation link's own token, as a body holds it. */
+export const CONFIRM_LINK_TOKEN = `{{${TemplatePlaceholder.ConfirmLink}}}`;
+
+/**
+ * A body with its confirmation link lines kept, or — where links are not
+ * available (no public address configured, the demo) — every line holding
+ * the link dropped whole, never shown as missing.
+ */
+export function withLinkLines(body: string, links: boolean): string {
+  if (links || !body.includes(CONFIRM_LINK_TOKEN)) {
+    return body;
+  }
+  return body.split("\n").filter((line) => !line.includes(CONFIRM_LINK_TOKEN)).join("\n");
 }

@@ -6,7 +6,14 @@ import type { ClintraDatabase } from "./database";
 import { getDeviceId } from "./deviceRegistration";
 import { runAtomicMutations } from "./mutate";
 import { AuditAction, type Membership, type Visit, type VisitFormData, type VisitFormRevision } from "./types";
-import { EMPTY_VISIT_FORM_VALUES, findGeneralFormDefinition, findVisitFormData, type VisitFormFieldValues } from "./visitForm";
+import {
+  findGeneralFormDefinition,
+  findVisitFormData,
+  INITIAL_FORM_DATA,
+  VISIT_FORM_TEXT_KEYS,
+  type VisitFormFieldKey,
+  type VisitFormFieldValues,
+} from "./visitForm";
 import { readVitals, VITAL_FIELDS, type VisitVitals } from "../domain/vitals";
 
 // Clinical corrections after completion (docs/design-clinical-corrections.md,
@@ -50,15 +57,27 @@ export function canCorrectVisit(
   return membership.role === Role.Owner || membership.practitioner_id === visit.practitioner_id;
 }
 
-/** The general form's two fields as they are compared and stored: trimmed, "" for none. */
-function trimmedValues(values: VisitFormFieldValues): VisitFormFieldValues {
-  return { complaint: values.complaint.trim(), diagnosis: values.diagnosis.trim() };
+/**
+ * The general form's text fields a correction names, as they are compared
+ * and stored: trimmed, "" for none. A field it leaves out (exam,
+ * investigations or pregnancy from a caller that predates them) keeps its
+ * stored value.
+ */
+function trimmedValues(values: VisitFormFieldValues): Partial<Record<VisitFormFieldKey, string>> {
+  const named: Partial<Record<VisitFormFieldKey, string>> = {};
+  for (const key of VISIT_FORM_TEXT_KEYS) {
+    const value = values[key];
+    if (value !== undefined) {
+      named[key] = value.trim();
+    }
+  }
+  return named;
 }
 
-/** A stored form's two fields as compared: a missing or null value reads as "" (the server stores a pushed "" as null). */
-function comparableValues(data: unknown): VisitFormFieldValues {
-  const record = (data ?? {}) as Partial<Record<keyof VisitFormFieldValues, string | null>>;
-  return { complaint: (record.complaint ?? "").trim(), diagnosis: (record.diagnosis ?? "").trim() };
+/** A stored form's text fields as compared: a missing or null value reads as "" (the server stores a pushed "" as null). */
+function comparableValues(data: unknown): Record<VisitFormFieldKey, string> {
+  const record = (data ?? {}) as Partial<Record<VisitFormFieldKey, string | null>>;
+  return Object.fromEntries(VISIT_FORM_TEXT_KEYS.map((key) => [key, (record[key] ?? "").trim()])) as Record<VisitFormFieldKey, string>;
 }
 
 /**
@@ -110,10 +129,10 @@ export async function correctVisitForm(
     async (write) => {
       const formDefinition = await findGeneralFormDefinition(db);
       const existing = await findVisitFormData(db, visitId, formDefinition.id);
-      const previousData = existing?.data ?? EMPTY_VISIT_FORM_VALUES;
+      const previousData = existing?.data ?? INITIAL_FORM_DATA;
       const previous = comparableValues(previousData);
       const previousVitals = readVitals(previousData);
-      if (previous.complaint === corrected.complaint && previous.diagnosis === corrected.diagnosis
+      if ((Object.keys(corrected) as VisitFormFieldKey[]).every((key) => previous[key] === corrected[key])
           && (!vitals || VITAL_FIELDS.every((field) => previousVitals[field] === vitals[field]))) {
         throw new Error(CorrectionError.Unchanged);
       }
@@ -124,7 +143,7 @@ export async function correctVisitForm(
       if (existing) {
         form = existing;
       } else {
-        form = { id: id(), visit_id: visitId, form_definition_id: formDefinition.id, data: { ...EMPTY_VISIT_FORM_VALUES }, rev: 1 };
+        form = { id: id(), visit_id: visitId, form_definition_id: formDefinition.id, data: { ...INITIAL_FORM_DATA }, rev: 1 };
         await write({
           table: db.visit_form_data,
           entity: "visit_form_data",

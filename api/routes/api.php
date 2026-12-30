@@ -1,18 +1,22 @@
 <?php
 
+use App\Http\Controllers\AttachmentFileController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DeviceAuditController;
 use App\Http\Controllers\DeviceRegistrationController;
 use App\Http\Controllers\DeploymentProbeController;
+use App\Http\Controllers\FormsController;
 use App\Http\Controllers\IdentityRolloutController;
 use App\Http\Controllers\InitialOwnerPinController;
 use App\Http\Controllers\OwnerSetupController;
+use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\StaffController;
 use App\Http\Controllers\StaffIdentityController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\SyncBootstrapController;
 use App\Http\Controllers\SyncPullController;
 use App\Http\Controllers\SyncPushController;
+use App\Http\Controllers\WhatsAppWebhookController;
 use Illuminate\Support\Facades\Route;
 
 // No auth middleware: this endpoint IS how a device gets its first
@@ -50,6 +54,39 @@ Route::middleware(['membership', 'throttle:sync', 'gzip'])->get('/sync/bootstrap
 Route::middleware(['membership', 'throttle:sync', 'person:enforced'])->post('/staff', [StaffController::class, 'store']);
 Route::middleware(['membership', 'throttle:sync', 'person:enforced'])
     ->put('/staff/{membership}/practitioner', [StaffController::class, 'setPractitioner']);
+
+// A clinic's own specialty forms, online only — see
+// App\Http\Controllers\FormsController.
+Route::middleware(['membership', 'throttle:sync', 'person:enforced'])->post('/forms', [FormsController::class, 'publish']);
+Route::middleware(['membership', 'throttle:sync', 'person:enforced'])
+    ->post('/forms/{template}/archive', [FormsController::class, 'archive']);
+
+// An attachment's bytes (P7), never synced — see
+// App\Http\Controllers\AttachmentFileController.
+Route::middleware(['membership', 'throttle:attachments', 'person:enforced'])->group(function () {
+    Route::put('/attachments/{attachment}/file', [AttachmentFileController::class, 'putFile']);
+    Route::put('/attachments/{attachment}/thumb', [AttachmentFileController::class, 'putThumb']);
+    Route::get('/attachments/{attachment}/file', [AttachmentFileController::class, 'getFile']);
+    Route::get('/attachments/{attachment}/thumb', [AttachmentFileController::class, 'getThumb']);
+});
+
+// The WhatsApp Cloud API webhook (P9): no device token — Meta signs each
+// event with the app secret. See App\Http\Controllers\WhatsAppWebhookController.
+Route::middleware('throttle:whatsapp-webhook')->group(function () {
+    Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify']);
+    Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'receive']);
+});
+
+// The visit review (P10, AI.md), online only and never synced — see
+// App\Http\Controllers\ReviewController.
+Route::middleware(['membership', 'throttle:reviews', 'person:enforced'])->group(function () {
+    Route::get('/reviews/settings', [ReviewController::class, 'settings']);
+    Route::post('/visits/{visit}/reviews', [ReviewController::class, 'store']);
+    Route::get('/visits/{visit}/reviews', [ReviewController::class, 'index']);
+    Route::get('/reviews/{review}', [ReviewController::class, 'show']);
+    Route::post('/reviews/{review}/cancel', [ReviewController::class, 'cancel']);
+    Route::post('/reviews/{review}/marks', [ReviewController::class, 'mark']);
+});
 
 // Identity (docs/design-identity-permissions.md, 6.5, and its "A1
 // decisions"): signing in, passwords, owner recovery, credentials and

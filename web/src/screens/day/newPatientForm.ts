@@ -1,3 +1,4 @@
+import { parseBirthYear, type PatientGender } from "../../domain/patientDetails";
 import { normalizeEgyptianPhone } from "../../domain/phone";
 import { dayScreenStrings } from "./strings";
 
@@ -6,19 +7,27 @@ export interface NewPatientFormState {
   phone: string;
   /** "من غير رقم": when true the phone field is disabled and ignored. */
   phoneOmitted: boolean;
+  /** النوع, optional. */
+  gender: PatientGender | null;
+  /** سنة الميلاد as typed, optional. */
+  birthYear: string;
 }
 
 export type NewPatientValidation =
-  | { ok: true; fullName: string; phone: string | null }
-  | { ok: false; nameError: string | null; phoneError: string | null };
+  | { ok: true; fullName: string; phone: string | null; gender: PatientGender | null; birthYear: number | null }
+  | { ok: false; nameError: string | null; phoneError: string | null; birthYearError: string | null };
 
 /**
  * Validates the new-patient form: the name is required (after trimming), and
  * the phone — only when "من غير رقم" is not active and something was typed —
- * must normalise cleanly. Each field reports its own problem; nothing here
- * writes anything, it only decides whether the caller may proceed to write.
+ * must normalise cleanly; a birth year, when typed, is four digits from 1900
+ * to this year. Each field reports its own problem; nothing here writes
+ * anything, it only decides whether the caller may proceed to write.
  */
-export function validateNewPatientForm(state: NewPatientFormState): NewPatientValidation {
+export function validateNewPatientForm(
+  state: NewPatientFormState,
+  thisYear: number = new Date().getFullYear(),
+): NewPatientValidation {
   const trimmedName = state.fullName.trim();
   const nameError = trimmedName ? null : dayScreenStrings.newPatientNameRequiredError;
 
@@ -33,11 +42,14 @@ export function validateNewPatientForm(state: NewPatientFormState): NewPatientVa
     }
   }
 
-  if (nameError || phoneError) {
-    return { ok: false, nameError, phoneError };
+  const birthYear = parseBirthYear(state.birthYear, thisYear);
+  const birthYearError = birthYear === undefined ? dayScreenStrings.newPatientBirthYearInvalidError : null;
+
+  if (nameError || phoneError || birthYear === undefined) {
+    return { ok: false, nameError, phoneError, birthYearError };
   }
 
-  return { ok: true, fullName: trimmedName, phone };
+  return { ok: true, fullName: trimmedName, phone, gender: state.gender, birthYear };
 }
 
 export interface NewPatientFormSeed {

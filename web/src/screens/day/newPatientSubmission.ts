@@ -4,7 +4,7 @@ import { validateNewPatientForm, type NewPatientFormState } from "./newPatientFo
 
 export type SubmitNewPatientFormResult =
   | ({ ok: true } & CreatePatientResult)
-  | { ok: false; nameError: string | null; phoneError: string | null };
+  | { ok: false; nameError: string | null; phoneError: string | null; birthYearError: string | null };
 
 /**
  * Validates the new-patient form and, only if it passes, writes the patient
@@ -26,6 +26,8 @@ export async function submitNewPatientForm(
     orgId,
     fullName: validation.fullName,
     phone: validation.phone,
+    gender: validation.gender,
+    birthYear: validation.birthYear,
   });
   return { ok: true, ...result };
 }

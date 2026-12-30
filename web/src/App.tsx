@@ -1,5 +1,5 @@
 import { ensureContractReferenceData } from "./db/contractReferenceData";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, lazy, Suspense } from "react";
 import LockScreen from "./auth/LockScreen";
 import InitialOwnerPin from "./auth/InitialOwnerPin";
 import { OwnerSetup, OwnerSetupElsewhere } from "./auth/OwnerSetup";
@@ -40,7 +40,13 @@ import { dayScreenStrings } from "./screens/day/strings";
 import MessagesScreen from "./screens/messages/MessagesScreen";
 import { messagesStrings } from "./screens/messages/strings";
 import PatientsScreen from "./screens/patient/PatientsScreen";
-import ReportsScreen from "./screens/reports/ReportsScreen";
+// Phases 2 and 4's pages load as chunks of their own (precached like every script, so offline as before).
+const FollowUpsScreen = lazy(() => import("./screens/followUps/FollowUpsScreen"));
+import type { FollowUpsTab } from "./screens/followUps/followUpsModel";
+import MorningSummary from "./screens/doctor/MorningSummary";
+import { owedReportRange } from "./screens/doctor/morningSummaryModel";
+import { followUpsStrings } from "./screens/followUps/strings";
+import ReportsScreen, { type ReportsStart } from "./screens/reports/ReportsScreen";
 import DashboardScreen from "./screens/reports/DashboardScreen";
 import { canSeeReports } from "./screens/reports/reportsModel";
 import { reportsStrings } from "./screens/reports/strings";
@@ -51,6 +57,7 @@ import { visitWorkspaceStrings } from "./screens/visit/strings";
 import { SYNC_AUTH_ERROR_EVENT_NAME, startSyncEngine, type SyncEngineHandle } from "./sync/engine";
 import { FakeTransport } from "./sync/fakeTransport";
 import { selectSyncTransport } from "./sync/httpTransport";
+import { startAttachmentUploads } from "./sync/attachmentUploader";
 
 // Idle auto-lock window — 10 minutes, decided by the owner in
 // docs/auth-plan.md (Layer 3): long enough to survive a reschedule phone call,
@@ -140,6 +147,7 @@ export default function App() {
     }
     let handle: SyncEngineHandle | null = null;
     let unsubscribeUnlock: (() => void) | undefined;
+    let stopUploads: (() => void) | undefined;
     let cancelled = false;
 
     function onAuthError() {
@@ -162,6 +170,8 @@ export default function App() {
           ? async () => (await db.device_keys.get(device.id))?.private_key
           : undefined);
         handle = startSyncEngine(db, transport, undefined, deviceReadiness);
+        // Attachments' bytes follow their accepted rows (sync/attachmentUploader.ts); a support device adds none.
+        if (!isSupportMode()) stopUploads = startAttachmentUploads(db);
         unsubscribeUnlock = subscribeSession(() => {
           if (getActiveMembershipId()) handle?.triggerSync();
         });
@@ -171,6 +181,7 @@ export default function App() {
       cancelled = true;
       window.removeEventListener(SYNC_AUTH_ERROR_EVENT_NAME, onAuthError);
       unsubscribeUnlock?.();
+      stopUploads?.();
       handle?.stop();
     };
   }, [bootStatus]);
@@ -222,8 +233,12 @@ export default function App() {
   // role, on the same guarded membership — an owner's half-edited template
   // survives an idle lock too. The patients page ("المرضى") — search and
   // the patient profile — does the same, for every role.
-  type ViewKey = "dashboard" | "day" | "patients" | "doctor" | "visit" | "messages" | "reports";
+  type ViewKey = "dashboard" | "day" | "patients" | "followups" | "doctor" | "visit" | "messages" | "reports";
   const [selectedView, setSelectedView] = useState<ViewKey>("day");
+  // Where the morning summary's lines open the follow-ups page and the
+  // reports; cleared whenever a view is picked from the navigation.
+  const [followUpsTab, setFollowUpsTab] = useState<FollowUpsTab | undefined>(undefined);
+  const [reportsStart, setReportsStart] = useState<ReportsStart | undefined>(undefined);
   const viewingMembership = useGuardedActingMembership();
   const currentView: ViewKey = selectedView;
   const identityState = useLiveQuery(async () => {
@@ -266,6 +281,8 @@ export default function App() {
   const isVisitViewShown = currentView === "visit" && activeDoctorPractitionerId !== null && clinical;
   const isMessagesViewShown = currentView === "messages" && viewingMembership !== undefined && hasPermission(access, "messages.send", true);
   const isPatientsViewShown = currentView === "patients" && viewingMembership !== undefined;
+  // The follow-ups page ("المتابعات", screen 20): every role, like the patients page.
+  const isFollowUpsViewShown = currentView === "followups" && viewingMembership !== undefined;
   // The reports page ("التقارير"): the owner, or a membership tied to a doctor (canSeeReports).
   const isReportsViewShown = currentView === "reports" && viewingMembership !== undefined && hasPermission(access, "reports.view", canSeeReports(viewingMembership));
   const isDashboardViewShown = currentView === "dashboard" && viewingMembership?.role === Role.Owner && !isSupportMode();
@@ -280,6 +297,14 @@ export default function App() {
   // current day by the dev-only ?seedDay=1 affordance) — AppShell no longer
   // computes its own, so its date block never disagrees with the grid below it.
   const [dayScreenToday, setDayScreenToday] = useState<ClinicDay>(() => todayInCairo());
+  const openFollowUps = useCallback((tab: FollowUpsTab) => {
+    setFollowUpsTab(tab);
+    setSelectedView("followups");
+  }, []);
+  const openOwedInvoices = useCallback(() => {
+    setReportsStart({ report: "unpaid_invoices", ...owedReportRange(dayScreenToday) });
+    setSelectedView("reports");
+  }, [dayScreenToday]);
 
   if (bootStatus !== "ready") {
     if (supportError) return <main className="flex min-h-screen items-center justify-center bg-paper p-5" dir="rtl"><div className="w-full max-w-md rounded-card border border-rule bg-card p-6 text-center"><h1 className="text-lg font-semibold">كلينترا</h1><p role="alert" className="mt-4 text-sm text-danger">{supportError}</p></div></main>;
@@ -347,6 +372,8 @@ export default function App() {
                 ? "messages"
                 : isPatientsViewShown
                   ? "patients"
+                  : isFollowUpsViewShown
+                    ? "followups"
                   : isReportsViewShown
                     ? "reports"
                     : (openSection ?? "day")
@@ -355,7 +382,12 @@ export default function App() {
           // The audit and settings sheets open over the day screen, so
           // picking either (or "اليوم") leaves the doctor's day, the visit,
           // the messages page and the patients page.
-          setSelectedView(key === "dashboard" || key === "doctor" || key === "visit" || key === "messages" || key === "patients" || key === "reports" ? key : "day");
+          setSelectedView(
+            key === "dashboard" || key === "doctor" || key === "visit" || key === "messages" || key === "patients"
+              || key === "followups" || key === "reports" ? key : "day",
+          );
+          setFollowUpsTab(undefined);
+          setReportsStart(undefined);
           setOpenSection(key === "audit" || key === "settings" ? key : null);
         }}
         title={
@@ -369,6 +401,8 @@ export default function App() {
                 ? messagesStrings.appBarTitle
                 : isPatientsViewShown
                   ? patientProfileStrings.appBarTitle
+                  : isFollowUpsViewShown
+                    ? followUpsStrings.appBarTitle
                   : isReportsViewShown
                     ? reportsStrings.appBarTitle
                     : dayScreenTitle
@@ -387,7 +421,7 @@ export default function App() {
             the current visit: it owns the seed/boot load, the day actually
             on screen (onTodayChange, which both read) and any sheet left
             open, none of which should restart on switching views. */}
-        <div className={isDashboardViewShown || isDoctorViewShown || isVisitViewShown || isMessagesViewShown || isPatientsViewShown || isReportsViewShown ? "hidden" : undefined}>
+        <div className={isDashboardViewShown || isDoctorViewShown || isVisitViewShown || isMessagesViewShown || isPatientsViewShown || isFollowUpsViewShown || isReportsViewShown ? "hidden" : undefined}>
           <DayScreen
             isSettingsOpen={isSettingsOpen}
             onCloseSettings={() => setOpenSection(null)}
@@ -402,6 +436,8 @@ export default function App() {
             practitionerId={activeDoctorPractitionerId}
             today={dayScreenToday}
             onPractitionerName={handlePractitionerName}
+            onOpenFollowUps={openFollowUps}
+            onOpenOwedInvoices={openOwedInvoices}
           />
         )}
         {isVisitViewShown && activeDoctorPractitionerId && (
@@ -413,8 +449,32 @@ export default function App() {
         )}
         {isMessagesViewShown && <MessagesScreen membership={viewingMembership} />}
         {isPatientsViewShown && <PatientsScreen />}
-        {isReportsViewShown && <ReportsScreen membership={viewingMembership} />}
-        {isDashboardViewShown && <DashboardScreen orgId={viewingMembership.org_id} today={dayScreenToday} />}
+        {isFollowUpsViewShown && (
+          <Suspense fallback={null}>
+            <FollowUpsScreen membership={viewingMembership} today={dayScreenToday} initialTab={followUpsTab} />
+          </Suspense>
+        )}
+        {isReportsViewShown && <ReportsScreen membership={viewingMembership} start={reportsStart} />}
+        {isDashboardViewShown && (
+          <DashboardScreen
+            orgId={viewingMembership.org_id}
+            today={dayScreenToday}
+            top={
+              // An owner with no doctor's screen (no practitioner, or a stopped one) gets the morning
+              // summary above the dashboard (screen 22).
+              activeDoctorPractitionerId === null ? (
+                <MorningSummary
+                  membership={viewingMembership}
+                  practitionerId={null}
+                  locationId={null}
+                  today={dayScreenToday}
+                  onOpenFollowUps={openFollowUps}
+                  onOpenOwedInvoices={openOwedInvoices}
+                />
+              ) : null
+            }
+          />
+        )}
       </AppShell>
       {isLocked && <LockScreen defaultMembershipId={lastMembershipId} />}
     </IdentityAccessContext.Provider>

@@ -96,7 +96,8 @@ export default defineConfig(({ mode }) => ({
         // (no backend exists), so no other runtime caching rule is added.
         runtimeCaching: [
           {
-            urlPattern: ({ request }) => request.mode === "navigate",
+            // The patient's link page (/r/, P9) is the API's own page: the service worker leaves it alone.
+            urlPattern: ({ request, url }) => request.mode === "navigate" && !url.pathname.startsWith("/r/"),
             handler: "StaleWhileRevalidate",
             options: { cacheName: "app-shell" },
           },

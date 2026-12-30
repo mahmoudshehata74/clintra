@@ -1,4 +1,12 @@
-import { AuditAction, CarePlanItemStatus, CarePlanStatus, InvoiceStatus, MessageChannel, type AuditLog } from "../db/types";
+import {
+  AuditAction,
+  CarePlanItemStatus,
+  CarePlanStatus,
+  FollowUpStatus,
+  InvoiceStatus,
+  MessageChannel,
+  type AuditLog,
+} from "../db/types";
 import { findMessageTemplate } from "./messageTemplates";
 import { VisitStatus } from "./visitStatus";
 import { VITAL_CONFIG, VITAL_FIELDS } from "./vitals";
@@ -29,7 +37,7 @@ function dataFieldOf(value: unknown, field: string): string {
 }
 
 interface VisitFormFieldConfig {
-  key: "complaint" | "diagnosis";
+  key: "complaint" | "exam" | "investigations" | "pregnancy" | "diagnosis";
   createVerb: string;
   updateVerb: string;
 }
@@ -40,10 +48,17 @@ interface VisitFormFieldConfig {
 // specific rather than falling through to the generic verb.
 const VISIT_FORM_FIELDS: readonly VisitFormFieldConfig[] = [
   { key: "complaint", createVerb: "سجّل شكوى", updateVerb: "عدّل شكوى" },
+  { key: "exam", createVerb: "سجّل الفحص", updateVerb: "عدّل الفحص" },
+  { key: "investigations", createVerb: "سجّل نتايج التحاليل", updateVerb: "عدّل نتايج التحاليل" },
+  // The question, never a state: "سجّل الحمل" would read as a pregnancy to anyone in the audit log.
+  { key: "pregnancy", createVerb: "جاوب سؤال الحمل", updateVerb: "عدّل إجابة الحمل" },
   { key: "diagnosis", createVerb: "سجّل تشخيص", updateVerb: "عدّل تشخيص" },
 ];
 
 const VISIT_FORM_EXCERPT_MAX_LENGTH = 40;
+
+/** "حمل"'s stored answers as the visit reads them (screens/visit/strings.ts). */
+const PREGNANCY_ANSWERS: Readonly<Record<string, string>> = { yes: "أيوه", no: "لأ", unknown: "مش معروف" };
 
 function excerptOf(value: string): string {
   return value.length > VISIT_FORM_EXCERPT_MAX_LENGTH
@@ -72,7 +87,8 @@ export function describeVisitFormChange(row: AuditVerbRow): VisitFormChange | un
     const before = dataFieldOf(row.before, field.key);
     const after = dataFieldOf(row.after, field.key);
     if (after !== before) {
-      return { verb: before === "" ? field.createVerb : field.updateVerb, excerpt: excerptOf(after) };
+      const shown = field.key === "pregnancy" ? (PREGNANCY_ANSWERS[after] ?? "") : after;
+      return { verb: before === "" ? field.createVerb : field.updateVerb, excerpt: excerptOf(shown) };
     }
   }
   for (const field of VITAL_FIELDS) {
@@ -227,6 +243,10 @@ function describeSettingsUpdate(row: AuditVerbRow): string | undefined {
   return undefined;
 }
 
+/** A follow-up closed ("اقفل المتابعة", or "من غير متابعة") and set again after being closed. */
+const FOLLOW_UP_CLOSE_VERB = "قفل المتابعة";
+const FOLLOW_UP_REOPEN_VERB = "رجّع المتابعة";
+
 const CREATE_VERBS: Partial<Record<string, string>> = {
   visits: "أنشأ حجز",
   patients: "أضاف مريض",
@@ -237,6 +257,15 @@ const CREATE_VERBS: Partial<Record<string, string>> = {
   prescription_items: "أضاف دواء",
   care_plans: "بدأ خطة رعاية",
   care_plan_items: "أضاف جلسات للخطة",
+  // A follow-up set from the visit (db/followUps.ts): its date, never more.
+  follow_ups: "حدّد متابعة",
+  attachments: "أضاف مرفق",
+  // A message's confirmation link (db/messages.ts, P9): never the token.
+  visit_links: "بعت لينك تأكيد",
+  // A doctor's saved prescription list (db/prescriptionTemplates.ts): the verb only, never its name or drugs.
+  prescription_templates: "حفظ روشتة",
+  // The clinical profile (db/clinicalProfiles.ts): the verb only, never what it holds.
+  patient_clinical_profiles: "سجّل البيانات الطبية",
   // A correction of a completed visit's form (db/visitCorrections.ts); its
   // line names the patient, never the text or the reason.
   visit_form_revisions: "عدّل نموذج زيارة مكتملة",
@@ -280,6 +309,10 @@ const FALLBACK_UPDATE_VERBS: Partial<Record<string, string>> = {
   practitioners: "عدّل بيانات الطبيب",
   care_plans: CARE_PLAN_EDIT_VERB,
   care_plan_items: CARE_PLAN_EDIT_VERB,
+  follow_ups: "غيّر ميعاد المتابعة",
+  attachments: "عدّل بيانات مرفق",
+  prescription_templates: "عدّل روشتة محفوظة",
+  patient_clinical_profiles: "عدّل البيانات الطبية",
   services: "عدّل خدمة",
   service_price_overrides: "عدّل سعر خاص",
   schedules: "عدّل مواعيد العمل",
@@ -342,6 +375,24 @@ export function describeAuditVerb(row: AuditVerbRow): string {
     if (invoiceVerb) {
       return invoiceVerb;
     }
+  }
+
+  if (row.entity === "follow_ups" && statusChanged) {
+    return afterStatus === FollowUpStatus.Closed ? FOLLOW_UP_CLOSE_VERB : FOLLOW_UP_REOPEN_VERB;
+  }
+  // Which specialty form a doctor fills (P6): the verb only, never the form's name.
+  if (row.entity === "practitioners" && fieldOf(row.before, "specialty_id") !== fieldOf(row.after, "specialty_id")) {
+    return "غيّر نموذج الطبيب";
+  }
+  if (row.entity === "attachments" && fieldOf(row.before, "removed_at") == null && fieldOf(row.after, "removed_at") != null) {
+    return "شال مرفق";
+  }
+  if (row.entity === "prescription_templates" && fieldOf(row.before, "archived_at") == null && fieldOf(row.after, "archived_at") != null) {
+    return "شال روشتة محفوظة";
+  }
+  // A closed follow-up closed again for another reason ("من غير متابعة" over the front desk's close).
+  if (row.entity === "follow_ups" && afterStatus === FollowUpStatus.Closed && fieldOf(row.before, "closed_reason") !== fieldOf(row.after, "closed_reason")) {
+    return FOLLOW_UP_CLOSE_VERB;
   }
 
   if (row.entity === "care_plans" && statusChanged) {

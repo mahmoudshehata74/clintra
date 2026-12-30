@@ -108,7 +108,7 @@ test('disable-reason-step-up-refusal-chip-and-enable', async ({ page }) => {
   await page.getByRole('button', { name: 'تأكيد', exact: true }).click();
   await expect(page.locator('.notice[role="status"]')).toHaveText('اتوقفت العيادة');
   await expect(page.locator('[data-disabled-reason]')).toContainText('سبب التجربة');
-  await expect(page.locator('.state-chip')).toHaveText('موقوفة');
+  await expect(page.locator('[data-clinic-state]')).toHaveText('موقوفة');
   await page.getByRole('link', { name: 'العيادات', exact: true }).click();
   const row = page.locator(`tr[data-org-id="${fixture.org}"]`);
   await expect(row.locator('.state-chip')).toHaveText('موقوفة');
@@ -209,11 +209,13 @@ test('an owner phone another clinic uses provisions straight away', async ({ pag
     await page.locator('.step-up[open] [name="otp"]').fill(command('otp', fixture.id, String(offset)).otp);
     await page.locator('.step-up[open] [data-confirm-step-up]').click();
   }
+  // The current step's code, then the next one: both stay inside the server's one-step window and each is newer than
+  // the last used, whenever the 30-second step rolls over (the previous step's code could fall out of the window).
   await fillClinic('عيادة أولى', 'أمينة عبد الرؤوف');
-  await submit(-1);
+  await submit(0);
   await expect(page.locator('[data-minted-code]')).toBeVisible();
   await fillClinic('عيادة تانية', 'اسم مختلف');
-  await submit(0);
+  await submit(1);
   await expect(page.locator('[data-minted-code]')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
@@ -352,4 +354,38 @@ test('figures-log-operation-labels-and-one-filter-option', async ({ page }) => {
   await expect(page.locator('select[name="action"] option[value="figures.view"]')).toHaveCount(1);
   await expect(page.locator('select[name="action"] option[value="figures.view"]')).toHaveText('عرض الأرقام والعيادات');
   await screens(page, 'review-operation-labels');
+});
+
+test('review-assistant-off-by-default-confirmation-and-step-up', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/panel/clinic/' + fixture.org);
+  const section = page.locator('[data-review-settings]');
+  await expect(section.locator('[data-review-mode]')).toHaveText('مقفول');
+  await expect(section.locator('[data-review-usage]')).toContainText('0 من 500');
+  await section.scrollIntoViewIfNeeded();
+  await screens(page, 'review-settings');
+  // On without the confirmation: refused, still off.
+  await section.getByLabel('صامت', { exact: true }).check();
+  await section.getByRole('button', { name: 'احفظ', exact: true }).click();
+  await section.getByRole('dialog').getByLabel('كود التحقق', { exact: true }).fill(command('otp', fixture.id).otp);
+  await section.getByRole('button', { name: 'تأكيد', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('قبل الفتح: علّم إن دكتور راجع نتيجة الاختبار والعيادة وافقت كتابةً');
+  await expect(page.locator('[data-review-mode]')).toHaveText('مقفول');
+  await page.locator('[data-review-settings]').getByLabel('صامت', { exact: true }).check();
+  await page.locator('[data-review-settings]').getByLabel('دكتور راجع نتيجة الاختبار، والعيادة وافقت كتابةً', { exact: true }).check();
+  await page.locator('[data-review-settings]').getByRole('button', { name: 'احفظ', exact: true }).click();
+  await page.locator('[data-review-settings]').getByRole('dialog').getByLabel('كود التحقق', { exact: true }).fill(command('otp', fixture.id, '1').otp);
+  await page.locator('[data-review-settings]').getByRole('button', { name: 'تأكيد', exact: true }).click();
+  await expect(page.locator('.notice[role="status"]')).toHaveText('اتحفظت إعدادات المساعد');
+  await expect(page.locator('[data-review-mode]')).toHaveText('صامت');
+  await page.locator('[data-review-settings]').scrollIntoViewIfNeeded();
+  await screens(page, 'review-settings-silent');
+  // Screen 32 itself: the clinic's two feature sections, as the design shows them.
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const [name, selector] of [['review', '[data-review-settings]'], ['messages', '[data-message-settings]']] as const) {
+      await page.locator(selector).screenshot({ path: `${shots}/s32-${test.info().project.name}-${name}-${colorScheme}.png` });
+    }
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
 });

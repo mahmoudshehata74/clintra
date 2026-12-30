@@ -451,6 +451,21 @@ test('a panel mint notice reaches only its clinic and drops out after seven days
     expect($this->withMembership($this->asApp(), $owner, fn () => CodeNotices::current()))->toHaveCount(1);
 });
 
+test('a notice an hour inside its seven days is read in a UTC session too: the cutoff carries its offset', function () {
+    [$org, , $owner] = b5Fixture();
+    $this->cleanupFirst(fn () => $this->fx()->table('admin_code_notices')->where('org_id', $org)->delete());
+    $this->asPlatformRole('clintra_admin_mint', fn ($db) => $db->insert("INSERT INTO admin_code_notices(id,org_id,purpose,issued_at) VALUES (?::uuid,?::uuid,'owner_recovery',now()-interval '7 days' + interval '1 hour')", [$this->platformId(), $org]));
+    $read = fn () => $this->withMembership($this->asApp(), $owner, fn () => CodeNotices::current());
+
+    expect($read())->toHaveCount(1);
+    DB::statement("SET TIME ZONE 'UTC'");
+    try {
+        expect($read())->toHaveCount(1);
+    } finally {
+        DB::statement('RESET TIME ZONE');
+    }
+});
+
 test('B5 functions and grants are limited to their declared owners callers and columns', function () {
     $functions = [
         'admin_active_count()' => ['clintra_admin_auth', ['clintra_admin_auth', 'clintra_admin_mint']],

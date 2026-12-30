@@ -190,6 +190,30 @@ describe("describeAuditVerb", () => {
   });
 
   describe("visit_form_data", () => {
+    it.each([
+      ["exam", "سجّل الفحص", "عدّل الفحص"],
+      ["investigations", "سجّل نتايج التحاليل", "عدّل نتايج التحاليل"],
+      ["pregnancy", "جاوب سؤال الحمل", "عدّل إجابة الحمل"],
+    ])("names %s's first save and its edit (v34)", (key, created, edited) => {
+      const base = { complaint: "", diagnosis: "" };
+      expect(describeAuditVerb({ entity: "visit_form_data", action: AuditAction.Update, before: visitFormData(base), after: visitFormData({ ...base, [key]: "no" }) })).toBe(created);
+      expect(describeAuditVerb({
+        entity: "visit_form_data", action: AuditAction.Update, before: visitFormData({ ...base, [key]: "no" }), after: visitFormData({ ...base, [key]: "yes" }),
+      })).toBe(edited);
+    });
+
+    it("reads a pregnancy answer in words in its excerpt, never as the English value", () => {
+      const base = { complaint: "", diagnosis: "" };
+      expect(describeVisitFormChange({ entity: "visit_form_data", action: AuditAction.Update, before: visitFormData(base), after: visitFormData({ ...base, pregnancy: "no" }) }))
+        .toEqual({ verb: "جاوب سؤال الحمل", excerpt: "لأ" });
+    });
+
+    it("names a clinical profile's save without its content", () => {
+      const profile = { patient_id: "p-1", allergies: ["بنسلين"], no_known_allergies: false, chronic_conditions: [], current_medications: [] };
+      expect(describeAuditVerb({ entity: "patient_clinical_profiles", action: AuditAction.Create, before: null, after: profile })).toBe("سجّل البيانات الطبية");
+      expect(describeAuditVerb({ entity: "patient_clinical_profiles", action: AuditAction.Update, before: profile, after: { ...profile, allergies: [] } })).toBe("عدّل البيانات الطبية");
+    });
+
     it("names a vital field change without exposing its measurement", () => {
       const row = {
         entity: "visit_form_data", action: AuditAction.Update,
@@ -342,5 +366,20 @@ describe("describeAuditVerb: settings", () => {
     });
     expect(verb).not.toContain("1234");
     expect(verb).not.toContain("5678");
+  });
+});
+
+describe("follow-ups", () => {
+  const verb = (before: Record<string, unknown>, after: Record<string, unknown>) =>
+    describeAuditVerb({ entity: "follow_ups", action: AuditAction.Update, before, after });
+  const open = { status: "open", closed_reason: null, due_date: "2027-01-03" };
+  const refused = { status: "closed", closed_reason: "refused", due_date: "2027-01-03" };
+
+  it("names a date move, a close, a reopen, and a closed one's reason changed by the doctor", () => {
+    expect(verb(open, { ...open, due_date: "2027-01-10" })).toBe("غيّر ميعاد المتابعة");
+    expect(verb(open, refused)).toBe("قفل المتابعة");
+    expect(verb(refused, open)).toBe("رجّع المتابعة");
+    // "من غير متابعة" over one the front desk closed: still closed, the date unchanged.
+    expect(verb(refused, { ...refused, closed_reason: "not_needed" })).toBe("قفل المتابعة");
   });
 });

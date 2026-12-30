@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registrationStrings as activation } from "../src/auth/registrationStrings";
-import { reportsStrings as R } from "../src/screens/reports/strings";
+import { followUpsStrings as FU } from "../src/screens/followUps/strings";
+import { formBuilderStrings as FORMS } from "../src/screens/day/formBuilderStrings";
+import { specialtyFormStrings as SPECIALTY } from "../src/screens/visit/strings";
+import { attachmentStrings as ATT, clinicalProfileStrings as CLIN } from "../src/screens/patient/strings";
+import { demoPicture } from "../src/domain/pngImage";
+import { bookAllStrings as BOOK_ALL } from "../src/screens/carePlan/strings";
+import { reportsStrings as R, weeklyStrings as W } from "../src/screens/reports/strings";
+import { morningStrings as MORNING } from "../src/screens/doctor/strings";
 import { prepareAudit } from "./auditSupport";
 import { layoutFindings } from "./layoutGuard";
 import {
@@ -9,13 +16,17 @@ import {
   AUTH,
   closeSheet,
   fillNewPlan,
+  gotoRealDay,
   gotoSeededDay,
+  karimInRoom,
   karimWorkspaceOnPlanDay,
   lockOverlay,
   login,
   MSG,
   openAuditLog,
   openMessagesPage,
+  openRangeReports,
+  openVisitSheet,
   OWNER_NAME,
   OWNER_PIN,
   PATIENTS,
@@ -35,7 +46,9 @@ import {
   selectPractitioner,
   sidebar,
   SIDEBAR,
+  SLOTS_DR,
   syncSettled,
+  VISIT,
   ASSISTANT_NAME,
 } from "./support";
 
@@ -228,7 +241,7 @@ test("other screens: patients, messages, reports, dashboard, doctor's day", asyn
   await expect(page.getByRole("navigation", { name: MSG.templatesHeading })).toBeVisible();
   await guard(page, "messages page");
 
-  await sidebar(page).getByRole("button", { name: SIDEBAR.navReports, exact: true }).click();
+  await openRangeReports(page);
   await page.getByLabel(R.fromLabel, { exact: true }).fill(SEEDED_DAY);
   await page.getByLabel(R.toLabel, { exact: true }).fill(SEEDED_DAY);
   await page.getByRole("group", { name: R.reportsNavLabel, exact: true }).getByRole("button", { name: R.titleVisits, exact: true }).click();
@@ -242,6 +255,161 @@ test("other screens: patients, messages, reports, dashboard, doctor's day", asyn
   await sidebar(page).getByRole("button", { name: SIDEBAR.navDoctor, exact: true }).click();
   await expect(sidebar(page).getByRole("button", { name: SIDEBAR.navDoctor, exact: true })).toHaveAttribute("aria-current", "page");
   await guard(page, "doctor's day");
+});
+
+test("follow-ups page: every tab", async ({ page }) => {
+  // The demo's follow-ups are written on the real day (?demo=1), not the pinned seed day.
+  await gotoRealDay(page, OWNER);
+  await lengthenNames(page);
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navFollowUps, exact: true }).click();
+  const tabs = page.getByRole("group", { name: FU.tabsLabel, exact: true });
+  for (const tab of [FU.tabOverdue, FU.tabWeek, FU.tabStalled, FU.tabLapsed]) {
+    await tabs.getByRole("button", { name: new RegExp(`^${tab}`) }).click();
+    await expect(tabs.getByRole("button", { name: new RegExp(`^${tab}`) })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("list", { name: tab, exact: true }).getByRole("listitem").first()).toBeVisible();
+    await guard(page, `follow-ups page, ${tab}`);
+  }
+  // A row asking which reason closes it.
+  await tabs.getByRole("button", { name: new RegExp(`^${FU.tabOverdue}`) }).click();
+  await page.getByRole("list", { name: FU.tabOverdue, exact: true }).getByRole("listitem").first()
+    .getByRole("button", { name: FU.close, exact: true }).click();
+  await expect(page.getByRole("group", { name: FU.closeQuestion, exact: true })).toBeVisible();
+  await guard(page, "follow-ups page, closing a row");
+  await page.getByRole("group", { name: FU.closeQuestion, exact: true }).getByRole("button", { name: FU.closeBack, exact: true }).click();
+
+  // The booking sheet a row opens, with the patient chosen.
+  await page.getByRole("list", { name: FU.tabOverdue, exact: true }).getByRole("listitem").first()
+    .getByRole("button", { name: FU.book, exact: true }).click();
+  const booking = page.getByRole("dialog").last();
+  await expect(booking).toBeVisible();
+  await guard(page, "follow-ups page, booking a patient");
+});
+
+test("visit sheet: the follow-up's other-date form", async ({ page }) => {
+  await karimInRoom(page);
+  const workspace = await openVisitSheet(page);
+  const section = workspace.getByRole("region", { name: VISIT.followUpHeading, exact: true });
+  await section.getByRole("button", { name: VISIT.followUpOtherDate, exact: true }).click();
+  await expect(section.getByLabel(VISIT.followUpDateLabel, { exact: true })).toBeVisible();
+  await guard(page, "visit sheet, follow-up date form");
+});
+
+test("weekly report and morning summary", async ({ page }) => {
+  // The demo's history and follow-ups are written on the real day (?demo=1), not the pinned seed day.
+  await gotoRealDay(page, OWNER);
+  await lengthenNames(page);
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navReports, exact: true }).click();
+  const weekly = page.getByRole("region", { name: W.title, exact: true });
+  await expect(weekly.getByText(W.countNote, { exact: true })).toBeVisible();
+  await guard(page, "weekly report");
+  await weekly.getByRole("group", { name: W.doctorLabel, exact: true }).getByRole("button").last().click();
+  await guard(page, "weekly report, one doctor");
+
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navDoctor, exact: true }).click();
+  await expect(page.getByRole("region", { name: MORNING.cardLabel, exact: true })).toBeVisible();
+  await guard(page, "doctor's day, morning summary");
+});
+
+test("visit sheet: the prescription's actions, drug form and saved lists", async ({ page }) => {
+  await karimInRoom(page);
+  await lengthenNames(page);
+  const workspace = await openVisitSheet(page);
+  await workspace.getByRole("button", { name: VISIT.rxAdd, exact: true }).click();
+  await expect(workspace.getByRole("group", { name: VISIT.rxDurationChipsLabel, exact: true })).toBeVisible();
+  await guard(page, "visit sheet, drug form with duration chips");
+  await workspace.getByRole("button", { name: VISIT.rxCancel, exact: true }).click();
+  await workspace.getByRole("button", { name: VISIT.rxFromSaved, exact: true }).click();
+  const saved = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: VISIT.rxTemplatesTitle }) });
+  await expect(saved.getByRole("listitem").first()).toBeVisible();
+  await guard(page, "saved prescription lists");
+  // The lists' own list: the visit sheet around it has its own "عدّل" (the clinical strip's).
+  await saved.getByRole("list", { name: VISIT.rxTemplatesTitle, exact: true }).getByRole("button", { name: VISIT.rxTemplateEdit, exact: true }).first().click();
+  await expect(saved.getByLabel(VISIT.rxSaveNameLabel, { exact: true })).toBeVisible();
+  await guard(page, "saved prescription list, editing");
+});
+
+test("book all sessions sheet", async ({ page }) => {
+  // The demo's stalled plan (ياسر محمد) has three suggested sessions.
+  await gotoRealDay(page, OWNER);
+  await lengthenNames(page);
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navFollowUps, exact: true }).click();
+  await page.getByRole("group", { name: FU.tabsLabel, exact: true }).getByRole("button", { name: new RegExp(`^${FU.tabStalled}`) }).click();
+  await page.getByRole("list", { name: FU.tabStalled, exact: true }).getByRole("listitem").first()
+    .getByRole("button", { name: FU.openPlan, exact: true }).click();
+  await page.getByRole("button", { name: BOOK_ALL.open, exact: true }).click();
+  const sheet = page.getByRole("dialog").last();
+  await expect(sheet.getByRole("list", { name: BOOK_ALL.resultsLabel, exact: true }).getByRole("listitem").first()).toBeVisible();
+  await guard(page, "book all sessions");
+  await sheet.getByRole("button", { name: new RegExp(`^${BOOK_ALL.change} `) }).first().click();
+  await expect(sheet.getByLabel(BOOK_ALL.changeDayLabel, { exact: true })).toBeVisible();
+  await guard(page, "book all sessions, changing a row");
+});
+
+test("visit sheet: the clinical strip, its editor and the new fields", async ({ page }) => {
+  await karimInRoom(page);
+  await lengthenNames(page);
+  const workspace = await openVisitSheet(page);
+  await expect(workspace.getByRole("region", { name: CLIN.stripLabel, exact: true }).first()).toBeVisible();
+  await expect(workspace.getByLabel(VISIT.examLabel, { exact: true })).toBeVisible();
+  await guard(page, "visit sheet, clinical strip and exam fields");
+  await workspace.getByRole("region", { name: CLIN.stripLabel, exact: true }).first().getByRole("button", { name: CLIN.edit, exact: true }).click();
+  await expect(page.getByRole("heading", { name: CLIN.sheetTitle, exact: true })).toBeVisible();
+  await guard(page, "clinical profile editor");
+});
+
+test("settings: the forms tab and the form builder", async ({ page }) => {
+  await karimInRoom(page);
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navSettings, exact: true }).click();
+  const settings = topLayer(page);
+  await settings.getByRole("button", { name: FORMS.tab, exact: true }).click();
+  await expect(settings.getByRole("listitem").filter({ hasText: "جلدية" })).toBeVisible();
+  await guard(page, "settings, forms", settings);
+  await settings.getByRole("listitem").filter({ hasText: "جلدية" }).getByRole("button", { name: FORMS.edit, exact: true }).click();
+  await settings.getByRole("button", { name: `${FORMS.editField} نوع البشرة`, exact: true }).click();
+  await expect(settings.getByLabel(FORMS.optionsLabel, { exact: true })).toBeVisible();
+  await guard(page, "form builder, a field open", settings);
+});
+
+test("visit sheet: the dental chart and the physiotherapy form", async ({ page }) => {
+  await karimInRoom(page);
+  // Physiotherapy first, untouched: once the visit has a dental row it keeps the dental form.
+  for (const form of ["علاج طبيعي", "أسنان"]) {
+    await sidebar(page).getByRole("button", { name: SIDEBAR.navSettings, exact: true }).click();
+    const settings = topLayer(page);
+    await settings.getByRole("button", { name: S.settingsPractitionersTab, exact: true }).click();
+    await settings.getByRole("listitem").filter({ hasText: SLOTS_DR }).getByLabel(FORMS.doctorFormLabel, { exact: true }).selectOption({ label: form });
+    await expect(settings.getByText(FORMS.doctorFormSaved, { exact: true })).toBeVisible();
+    await closeTop(page);
+    const workspace = await openVisitSheet(page);
+    const region = workspace.getByRole("region", { name: form, exact: true });
+    if (form === "أسنان") {
+      await region.getByRole("button", { name: `${SPECIALTY.toothPrefix} 36: ${SPECIALTY.noFindings}`, exact: true }).click();
+      await region.getByRole("button", { name: SPECIALTY.findingCaries, exact: true }).click();
+    }
+    await expect(region).toBeVisible();
+    // The tooth chart is the one sideways scroller a page may have (data-scroll-x).
+    await guard(page, `visit sheet, ${form}`);
+    await closeTop(page);
+  }
+});
+
+test("attachments: the tab, the new attachment sheet and the viewer", async ({ page }) => {
+  await karimInRoom(page);
+  await lengthenNames(page);
+  const workspace = await openVisitSheet(page);
+  await workspace.getByRole("button", { name: ATT.visitButton, exact: true }).click();
+  const panel = page.getByRole("region", { name: new RegExp(`^${ATT.headingPrefix} `) });
+  await expect(panel).toBeVisible();
+  await guard(page, "attachments tab");
+  await panel.locator(`input[type=file][aria-label="${ATT.pickFile}"]`).setInputFiles({ name: "x.png", mimeType: "image/png", buffer: Buffer.from(demoPicture(400, 300)) });
+  const sheet = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: ATT.newTitle, exact: true }) });
+  await expect(sheet.getByRole("img", { name: ATT.previewLabel, exact: true })).toBeVisible();
+  await guard(page, "new attachment sheet");
+  await sheet.getByLabel(ATT.titleLabel, { exact: true }).fill("أشعة صدر بعد العلاج الطبيعي بأسبوعين");
+  await sheet.getByRole("button", { name: ATT.save, exact: true }).click();
+  await panel.getByRole("button", { name: new RegExp(`^أشعة صدر بعد`) }).click();
+  await expect(page.getByRole("img", { name: "أشعة صدر بعد العلاج الطبيعي بأسبوعين", exact: true })).toBeVisible();
+  await guard(page, "attachment viewer");
 });
 
 test("care plan sheet", async ({ page }) => {
@@ -337,6 +505,7 @@ test("the bottom bar and the reports table fade at an edge with more past it, an
   await expect(fade("end")).toHaveCount(0);
 
   await bar.getByRole("button", { name: SIDEBAR.navReports, exact: true }).click();
+  await page.getByRole("group", { name: W.pageTabsLabel, exact: true }).getByRole("button", { name: W.tabReports, exact: true }).click();
   // The visits report's table is wider than the phone: its end fades.
   await page.getByLabel(R.fromLabel, { exact: true }).fill(SEEDED_DAY);
   await page.getByLabel(R.toLabel, { exact: true }).fill(SEEDED_DAY);

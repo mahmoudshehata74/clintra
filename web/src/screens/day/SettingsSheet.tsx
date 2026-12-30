@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, lazy, Suspense } from "react";
 import text from "../../auth/identityStrings";
 import { useIdentityAccess } from "../../auth/permissions";
 import { useDeviceAccount } from "../../auth/rollout";
@@ -6,6 +6,9 @@ import ToggleGroup from "../../components/ui/ToggleGroup";
 import { db } from "../../db/database";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { withDoctorPrefix } from "./doctorName";
+import { formBuilderStrings } from "./formBuilderStrings";
+// The form builder (P6) is its own chunk: loaded when its tab opens.
+const FormsPanel = lazy(() => import("./FormsPanel"));
 import IdentityRolloutPanel from "./IdentityRolloutPanel";
 import PractitionersPanel from "./PractitionersPanel";
 import { countServicesByState } from "./serviceCounts";
@@ -18,7 +21,7 @@ import { isSupportMode } from "../../auth/supportMode";
 import { dayScreenStrings } from "./strings";
 import WorkingHoursPanel from "./WorkingHoursPanel";
 
-type Panel = "hours" | "services" | "staff" | "practitioners" | "rollout" | "support";
+type Panel = "hours" | "services" | "staff" | "practitioners" | "forms" | "rollout" | "support";
 
 interface SettingsSheetProps {
   practitionerId: string;
@@ -32,6 +35,7 @@ const TAB_OPTIONS: readonly { value: Panel; label: string }[] = [
   { value: "services", label: dayScreenStrings.settingsServicesTab },
   { value: "staff", label: dayScreenStrings.settingsStaffTab },
   { value: "practitioners", label: dayScreenStrings.settingsPractitionersTab },
+  { value: "forms", label: formBuilderStrings.tab },
   { value: "rollout", label: text.rolloutTitle },
   { value: "support", label: "دعم كلينترا" },
 ];
@@ -99,7 +103,9 @@ export default function SettingsSheet({ practitionerId, locationId, orgId, onDis
               title: dayScreenStrings.settingsStaffTab,
               subtitle: context ? `${context.activeStaffCount} ${dayScreenStrings.settingsStaffHeadActiveUnit}` : undefined,
             }
-          : { title: panel === "support" ? "دعم كلينترا" : panel === "rollout" ? text.rolloutTitle : dayScreenStrings.settingsPractitionersTab, subtitle: undefined };
+          : panel === "forms"
+            ? { title: formBuilderStrings.headTitle, subtitle: undefined }
+            : { title: panel === "support" ? "دعم كلينترا" : panel === "rollout" ? text.rolloutTitle : dayScreenStrings.settingsPractitionersTab, subtitle: undefined };
 
   return (
     <Sheet onDismiss={onDismiss} size="lg">
@@ -122,6 +128,11 @@ export default function SettingsSheet({ practitionerId, locationId, orgId, onDis
       {panel === "services" && <ServicesPanel orgId={orgId} />}
       {panel === "staff" && <StaffPanel orgId={orgId} />}
       {panel === "practitioners" && <PractitionersPanel orgId={orgId} />}
+      {panel === "forms" && (
+        <Suspense fallback={null}>
+          <FormsPanel orgId={orgId} />
+        </Suspense>
+      )}
       {panel === "rollout" && ownerId && <IdentityRolloutPanel key={ownerId} ownerId={ownerId} />}
       {panel === "support" && ownerId && <SupportPanel orgId={orgId} />}
     </Sheet>

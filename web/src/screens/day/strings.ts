@@ -157,6 +157,12 @@ export const dayScreenStrings = {
   newPatientOnlyNameRequiredHint: "الاسم هو المطلوب الوحيد",
   newPatientNameRequiredError: "لازم تكتب اسم المريض",
   newPatientPhoneInvalidError: "الرقم ده مش صحيح",
+  // The new-patient form's optional sex and birth year (REPORT-2: not in the design).
+  newPatientGenderLabel: "النوع (اختياري)",
+  newPatientGenderMale: "ذكر",
+  newPatientGenderFemale: "أنثى",
+  newPatientBirthYearLabel: "سنة الميلاد (اختياري)",
+  newPatientBirthYearInvalidError: "اكتب سنة الميلاد بأربع أرقام، زي 1987",
   newPatientSubmitButton: "إضافة",
   // Shown when undoing a new-patient booking reverses the visit but then the
   // patient reversal itself fails: the assistant must know the patient
@@ -216,6 +222,9 @@ export const dayScreenStrings = {
   // A visit left outside the doctor's hours by a schedule exception (a
   // closed date, or new hours for the date): kept, never cancelled.
   outsideHoursRowBadge: "خارج مواعيد العمل",
+  /** The visit's latest answer to its confirmation link (P9). */
+  responseComingBadge: "أكّد من اللينك",
+  responsePostponeBadge: "عايزين يأجّلوا",
   dayClosedByException: "اليوم ده إجازة للطبيب",
   // A closure's optional reason, after the closed-day line on the day
   // screen and tomorrow's sheet and under the closure in settings, e.g.
@@ -267,6 +276,7 @@ export const dayScreenStrings = {
   syncReviewNoServerRow: "مفيش نسخة على السيرفر — الميعاد ده اتحجز لمريض تاني",
   // The one action on a row the server's version already replaced (sync/pullCollisions.ts's displaced_by_server).
   syncReviewAcknowledgeAction: "تمام",
+  syncReviewOpenFile: "افتح الملف",
   // A create conflict whose local row is already gone (sync/reviewActions.ts's rowGone): neither action is offered, only syncReviewAcknowledgeAction.
   syncReviewRowGone: "النسخة دي مبقتش موجودة على الجهاز",
   // A refused correction, or a refused late write of a completed visit's

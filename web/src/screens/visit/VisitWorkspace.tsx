@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, lazy, Suspense } from "react";
 import { useGuardedActingMembership } from "../../auth/useActingMembership";
 import { isSupportMode } from "../../auth/supportMode";
 import Ltr from "../../components/Ltr";
 import { saveFailedStrings } from "../../components/strings";
 import { attemptSave } from "../../components/ui/attemptSave";
 import RxDoseText from "./RxDoseText";
+import SlashDate from "../../components/SlashDate";
+import ToggleGroup from "../../components/ui/ToggleGroup";
 import Badge from "../../components/ui/Badge";
 import Button from "../../components/ui/Button";
 import { CardFooter } from "../../components/ui/Card";
@@ -21,28 +23,45 @@ import { useLiveQuery } from "../../db/useLiveQuery";
 import {
   EMPTY_VISIT_FORM_VALUES,
   findGeneralFormDefinition,
+  Pregnancy,
   readVisitFormValues,
   saveVisitFormField,
+  VISIT_FORM_TEXT_KEYS,
   type VisitFormFieldKey,
   type VisitFormFieldValues,
 } from "../../db/visitForm";
 import { canCorrectVisit } from "../../db/visitCorrections";
 import { readsClinicalText } from "../../domain/clinicalAccess";
+import { asksPregnancy } from "../../domain/clinicalProfile";
 import { readVitals, type VisitVitals } from "../../domain/vitals";
+import { DURATION_CHIPS, durationChipOf } from "../../domain/rxDuration";
+import { formatSlashDayMonth } from "../../domain/slashDate";
+import { todayInCairo } from "../../domain/time";
+import { itemValuesOf, pickLastPrescription, repeatLastPrescription } from "../../db/prescriptions";
+import { saveTemplate } from "../../db/prescriptionTemplates";
+import PrescriptionTemplatesSheet from "./PrescriptionTemplatesSheet";
 import { VisitStatus } from "../../domain/visitStatus";
 import CarePlanEntry from "../carePlan/CarePlanEntry";
 import { dayScreenStrings } from "../day/strings";
+import ClinicalStrip from "../patient/ClinicalStrip";
 import PatientProfileSheet from "../patient/PatientProfileSheet";
 import type { ProfileTab } from "../patient/profileModel";
-import { patientProfileStrings } from "../patient/strings";
+import { attachmentStrings, patientProfileStrings } from "../patient/strings";
 import PrescriptionPrintSheet from "../prescription/PrescriptionPrintSheet";
 import { computeRxPrintState } from "../prescription/printModel";
 import { visitWorkspaceStrings as T } from "./strings";
 import CompletedVisitFields from "./VisitCorrection";
+// A chunk of its own (phases 2 and 4): loaded when it is first shown.
+const VisitSpecialtyForm = lazy(() => import("./VisitSpecialtyForm"));
+import PrevisitSummaryCard from "./PrevisitSummaryCard";
+// A chunk of its own (phases 2 and 4): loaded when it is first shown.
+const VisitReviewPanel = lazy(() => import("./VisitReviewPanel"));
+import FollowUpChips from "./FollowUpChips";
 import VisitVitalsFields from "./VisitVitalsFields";
 import {
   buildVisitHistory,
   computeRxAccess,
+  addedLine,
   countPhrase,
   priorCompletedVisits,
   RX_COUNT_FORMS,
@@ -92,18 +111,31 @@ interface WorkspaceData {
 /** How long the muted "اتحفظ" hint stays under a field after its autosave commits. */
 const SAVED_INDICATOR_MS = 2000;
 
-const FIELD_CONFIG: readonly { key: VisitFormFieldKey; label: string; placeholder: string }[] = [
+/** The text fields in screen 23's order; "حمل" sits between the investigations and the diagnosis. */
+type TextFieldKey = Exclude<VisitFormFieldKey, "pregnancy">;
+
+const FIELD_CONFIG: readonly { key: TextFieldKey; label: string; placeholder: string }[] = [
   {
     key: "complaint",
     label: dayScreenStrings.visitFormComplaintLabel,
     placeholder: dayScreenStrings.visitFormComplaintPlaceholder,
   },
+  { key: "exam", label: T.examLabel, placeholder: T.examPlaceholder },
+  { key: "investigations", label: T.investigationsLabel, placeholder: T.investigationsPlaceholder },
   {
     key: "diagnosis",
     label: dayScreenStrings.visitFormDiagnosisLabel,
     placeholder: dayScreenStrings.visitFormDiagnosisPlaceholder,
   },
 ];
+
+const PREGNANCY_OPTIONS: readonly { value: Pregnancy; label: string }[] = [
+  { value: Pregnancy.Yes, label: T.pregnancyYes },
+  { value: Pregnancy.No, label: T.pregnancyNo },
+  { value: Pregnancy.Unknown, label: T.pregnancyUnknown },
+];
+
+const NO_FIELDS: Record<VisitFormFieldKey, boolean> = { complaint: false, exam: false, investigations: false, pregnancy: false, diagnosis: false };
 
 /**
  * The visit workspace (reference screen 10, "الزيارة — النموذج المتكامل")
@@ -306,16 +338,27 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
             <button type="button" data-support-nav onClick={() => setProfileTab("payments")} className={QUICK_BUTTON}>
               {patientProfileStrings.invoicesQuick}
             </button>
+            <button type="button" data-support-nav onClick={() => setProfileTab("attachments")} className={QUICK_BUTTON}>
+              {attachmentStrings.visitButton}
+            </button>
           </div>
         )}
       </div>
+      {/* `.clin`: allergies, conditions and medications, for whoever reads clinical text. */}
+      {data.patient && canReadClinical && (
+        <ClinicalStrip patientId={data.patient.id} canEdit={actingPractitionerId !== null && !isSupportMode()} />
+      )}
       {data.patient && profileTab && (
         <PatientProfileSheet patientId={data.patient.id} initialTab={profileTab} onDismiss={() => setProfileTab(null)} />
       )}
 
-      {/* `.visit-main` */}
-      <div className="flex flex-col gap-3.5 p-5">
+      {/* `.visit-main`, and `.visit-aside` beside it when there is room (under it on a phone). */}
+      <div className="@container">
+      <div className="grid grid-cols-1 @[820px]:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="flex min-w-0 flex-col gap-3.5 p-5">
         <CarePlanEntry visit={visit} />
+
+        {canReadClinical && !completed && <PrevisitSummaryCard visit={visit} onOpenAttachments={() => setProfileTab("attachments")} />}
 
         {history.length > 0 && (
           <section
@@ -358,6 +401,7 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
             key={visit.id}
             visitId={visit.id}
             stored={data.values}
+            asksPregnancy={asksPregnancy(data.patient, todayInCairo(now))}
             vitals={data.vitals}
             showVitals={completed}
             revisionCount={data.revisionCount}
@@ -365,24 +409,64 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
             showsHistory={canReadClinical}
           />
         ) : (
-          <VisitFields key={visit.id} visitId={visit.id} stored={data.values} pendingSaves={pendingSaves} />
+          <VisitFields
+            key={visit.id}
+            visitId={visit.id}
+            stored={data.values}
+            asksPregnancy={asksPregnancy(data.patient, todayInCairo(now))}
+            pendingSaves={pendingSaves}
+          />
+        )}
+
+        {canReadClinical && (
+          <Suspense fallback={null}><VisitSpecialtyForm
+            key={`specialty-${visit.id}`}
+            visit={visit}
+            canWrite={actingPractitionerId !== null && actingPractitionerId === visit.practitioner_id && !isSupportMode()}
+            canCorrect={canWriteClinical && !isSupportMode() && canCorrectVisit(actingMembership, visit)}
+            pendingSaves={pendingSaves}
+          /></Suspense>
         )}
 
         {access.isShown && (
           <RxSection
             visitId={visit.id}
+            patientId={data.patient?.id ?? null}
+            practitionerId={actingPractitionerId}
+            canSave={access.canEdit}
             items={data.items}
             canEdit={access.canEdit}
             readOnlyLine={access.readOnlyLine}
             print={print}
           />
         )}
+
+        <FollowUpChips visit={visit} actingPractitionerId={actingPractitionerId} />
+      </div>
+      {canReadClinical && (
+        <div className="px-5 pb-5 empty:hidden @[820px]:ps-0 @[820px]:pt-5">
+          <Suspense fallback={null}><VisitReviewPanel
+            visit={visit}
+            practitionerMemberId={actingMembership && !isSupportMode() && actingPractitionerId !== null && actingPractitionerId === visit.practitioner_id
+              ? actingMembership.id : null}
+            readsClinical={canReadClinical && !isSupportMode()}
+            visitOpen={OPEN_STATUSES.has(visit.status)}
+            complaint={data.values.complaint ?? ""}
+            diagnosis={data.values.diagnosis ?? ""}
+            pendingSaves={pendingSaves}
+          /></Suspense>
+        </div>
+      )}
+      </div>
       </div>
 
       {layout === "sheet" ? <div className="sticky bottom-0 z-10">{runRow}</div> : runRow}
     </>
   );
 }
+
+/** A visit the doctor may still ask a review of (AI.md, "Flow" 1). */
+const OPEN_STATUSES: ReadonlySet<string> = new Set([VisitStatus.Booked, VisitStatus.Confirmed, VisitStatus.Arrived, VisitStatus.InRoom]);
 
 // `.pt-summary .qbtn` (its 8px radius on the control token).
 const QUICK_BUTTON =
@@ -419,35 +503,40 @@ interface VisitFieldsProps {
   visitId: string;
   /** The stored values, live. */
   stored: VisitFormFieldValues;
+  /** "حمل" is asked: a patient recorded female, aged 12 to 55 or of unknown age (domain/clinicalProfile.ts). */
+  asksPregnancy: boolean;
   /** Every save still in flight (attemptSave's result), so "حفظ ومتابعة لاحقًا" can wait for them. */
   pendingSaves: Set<Promise<boolean>>;
 }
 
 /**
- * Complaint and diagnosis (`.field` + `textarea.in`), autosaved on blur, no
- * save button — the visit form's behaviour, unchanged: a live update from
- * the database (this form's own committed save, another tab's write) never
- * overwrites the field being typed into.
+ * The complaint, exam, investigations and diagnosis (`.field` +
+ * `textarea.in`), autosaved on blur, no save button — the visit form's
+ * behaviour, unchanged: a live update from the database (this form's own
+ * committed save, another tab's write) never overwrites the field being
+ * typed into. "حمل" is three chips, saved on the tap.
  */
-function VisitFields({ visitId, stored, pendingSaves }: VisitFieldsProps) {
+function VisitFields({ visitId, stored, asksPregnancy, pendingSaves }: VisitFieldsProps) {
   const [values, setValues] = useState<VisitFormFieldValues>(stored);
-  const [justSaved, setJustSaved] = useState<Record<VisitFormFieldKey, boolean>>({
-    complaint: false,
-    diagnosis: false,
-  });
+  const [justSaved, setJustSaved] = useState<Record<VisitFormFieldKey, boolean>>(NO_FIELDS);
   // Which field is mid-edit, as a ref: the hydration effect below must read
   // it without itself re-running on every focus change (that would refetch a
   // value the field's own save had not committed yet, visibly reverting what
   // the doctor just typed for an instant).
-  const [failed, setFailed] = useState<Record<VisitFormFieldKey, boolean>>({ complaint: false, diagnosis: false });
+  const [failed, setFailed] = useState<Record<VisitFormFieldKey, boolean>>(NO_FIELDS);
   const focusedFieldRef = useRef<VisitFormFieldKey | null>(null);
   const savedTimeouts = useRef<Partial<Record<VisitFormFieldKey, ReturnType<typeof setTimeout>>>>({});
 
   useEffect(() => {
-    setValues((prev) => ({
-      complaint: focusedFieldRef.current === "complaint" ? prev.complaint : stored.complaint,
-      diagnosis: focusedFieldRef.current === "diagnosis" ? prev.diagnosis : stored.diagnosis,
-    }));
+    setValues((prev) => {
+      const next = { ...prev };
+      for (const key of VISIT_FORM_TEXT_KEYS) {
+        if (focusedFieldRef.current !== key) {
+          Object.assign(next, { [key]: stored[key] ?? "" });
+        }
+      }
+      return next;
+    });
   }, [stored]);
 
   useEffect(() => {
@@ -472,10 +561,10 @@ function VisitFields({ visitId, stored, pendingSaves }: VisitFieldsProps) {
     }, SAVED_INDICATOR_MS);
   }
 
-  async function handleBlur(field: VisitFormFieldKey) {
+  async function handleBlur(field: VisitFormFieldKey, chosen?: string) {
     focusedFieldRef.current = null;
-    const value = values[field];
-    if (value === stored[field]) {
+    const value = chosen ?? values[field] ?? "";
+    if (value === (stored[field] ?? "")) {
       return;
     }
     const save = attemptSave(() => saveVisitFormField(db, visitId, field, value));
@@ -490,9 +579,28 @@ function VisitFields({ visitId, stored, pendingSaves }: VisitFieldsProps) {
 
   if (isSupportMode()) return <>{FIELD_CONFIG.map((field) => <div key={field.key} className="flex flex-col gap-1"><p className="text-xs font-bold text-muted">{field.label}</p><p className="min-h-10 rounded-control border border-rule bg-field px-3 py-2 text-sm">{stored[field.key] ?? ""}</p></div>)}</>;
 
+  const pregnancy = (
+    <div key="pregnancy" className="flex flex-col gap-[5px]" data-support-write>
+      <span className="text-[11px] font-bold tracking-[0.02em] text-muted">{T.pregnancyLabel}</span>
+      <ToggleGroup
+        variant="chip"
+        label={T.pregnancyLabel}
+        value={values.pregnancy ?? ""}
+        onChange={(answer) => {
+          setValues((prev) => ({ ...prev, pregnancy: answer }));
+          void handleBlur("pregnancy", answer);
+        }}
+        options={PREGNANCY_OPTIONS}
+      />
+      {justSaved.pregnancy && <span className="text-[11.5px] text-muted">{dayScreenStrings.visitFormSavedIndicator}</span>}
+      {failed.pregnancy && <span role="alert" className="text-[11.5px] text-danger">{saveFailedStrings.line}</span>}
+    </div>
+  );
+
   return (
     <>
-      {FIELD_CONFIG.map((field) => (
+      {FIELD_CONFIG.flatMap((field) => [
+        ...(field.key === "diagnosis" && asksPregnancy ? [pregnancy] : []),
         <Field
           key={field.key}
           id={`visit-form-${field.key}`}
@@ -501,7 +609,7 @@ function VisitFields({ visitId, stored, pendingSaves }: VisitFieldsProps) {
           error={failed[field.key] ? saveFailedStrings.line : undefined}
         >
           <TextArea
-            value={values[field.key]}
+            value={values[field.key] ?? ""}
             placeholder={field.placeholder}
             onChange={(event) => {
               focusedFieldRef.current = field.key;
@@ -513,8 +621,8 @@ function VisitFields({ visitId, stored, pendingSaves }: VisitFieldsProps) {
             }}
             onBlur={() => void handleBlur(field.key)}
           />
-        </Field>
-      ))}
+        </Field>,
+      ])}
     </>
   );
 }
@@ -523,6 +631,12 @@ function VisitFields({ visitId, stored, pendingSaves }: VisitFieldsProps) {
 
 interface RxSectionProps {
   visitId: string;
+  /** The visit's patient: their recorded allergies stay in sight above the drug form. */
+  patientId: string | null;
+  /** The signed-in member's practitioner: their saved lists ("من المحفوظة"). */
+  practitionerId: string | null;
+  /** "احفظ دي": while the prescription can be edited (once printed, reprint is its only control). */
+  canSave: boolean;
   items: PrescriptionItem[];
   canEdit: boolean;
   readOnlyLine: string | null;
@@ -541,11 +655,44 @@ type RxEditor = { kind: "add" } | { kind: "edit"; itemId: string } | null;
  * print button opens the printed prescription (screen 16) for anyone who
  * sees the section; who may issue the first print is that sheet's to say.
  */
-function RxSection({ visitId, items, canEdit, readOnlyLine, print }: RxSectionProps) {
+function RxSection({ visitId, patientId, practitionerId, canSave, items, canEdit, readOnlyLine, print }: RxSectionProps) {
   const [editor, setEditor] = useState<RxEditor>(null);
   const [isPrintOpen, setIsPrintOpen] = useState(false);
+  const [isTemplatesOpen, setIsTemplatesOpen] = useState(false);
+  const [isSaveOpen, setIsSaveOpen] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  // What "كرّر آخر وصفة", "ضيفها" or "احفظ دي" just did, or why it did nothing.
+  const [actionLine, setActionLine] = useState<{ text: string; failed: boolean } | null>(null);
   const openEditor = canEdit ? editor : null;
+  // The day of the patient's last earlier prescription with a drug: "كرّر آخر وصفة · 24 / 8".
+  const lastDay = useLiveQuery(async () => {
+    const visit = await db.visits.get(visitId);
+    if (!visit) {
+      return null;
+    }
+    const candidates = (await db.prescriptions.where("patient_id").equals(visit.patient_id).toArray()).filter(
+      (candidate) => candidate.visit_id !== visitId,
+    );
+    if (candidates.length === 0) {
+      return null;
+    }
+    const [candidateItems, candidateVisits] = await Promise.all([
+      db.prescription_items.where("prescription_id").anyOf(candidates.map((candidate) => candidate.id)).toArray(),
+      db.visits.bulkGet(candidates.map((candidate) => candidate.visit_id)),
+    ]);
+    const last = pickLastPrescription(candidates, candidateVisits, candidateItems);
+    return last ? (last.visitDate ?? todayInCairo(new Date(last.prescription.created_at))) : null;
+  }, [visitId]);
+
+  async function repeatLast() {
+    setActionLine(null);
+    try {
+      const result = await repeatLastPrescription(db, visitId);
+      setActionLine({ text: addedLine(result.items.length, result.skipped), failed: false });
+    } catch (error) {
+      setActionLine({ text: rxErrorMessage(error).message, failed: true });
+    }
+  }
 
   async function remove(itemId: string) {
     setRemoveError(null);
@@ -566,6 +713,46 @@ function RxSection({ visitId, items, canEdit, readOnlyLine, print }: RxSectionPr
           </Badge>
         )}
       </div>
+
+      {(canEdit || (canSave && items.length > 0)) && (
+        // The design's `.chips` row above the drugs.
+        <div className="mb-2.5 flex flex-wrap gap-1.5" data-support-write>
+          {canEdit && lastDay && (
+            <Button variant="secondary" size="sm" className="min-h-11" onClick={() => void repeatLast()}>
+              {`${T.rxRepeatLast} · `}
+              <SlashDate>{formatSlashDayMonth(lastDay)}</SlashDate>
+            </Button>
+          )}
+          {canEdit && practitionerId !== null && (
+            <Button variant="plain" size="sm" className="min-h-11" onClick={() => setIsTemplatesOpen(true)}>
+              {T.rxFromSaved}
+            </Button>
+          )}
+          {canSave && items.length > 0 && (
+            <Button variant="plain" size="sm" className="min-h-11" aria-expanded={isSaveOpen} onClick={() => setIsSaveOpen((open) => !open)}>
+              {T.rxSaveThis}
+            </Button>
+          )}
+        </div>
+      )}
+      {canSave && isSaveOpen && (
+        <SaveTemplateForm
+          items={items}
+          onDone={(line) => {
+            setIsSaveOpen(false);
+            setActionLine({ text: line, failed: false });
+          }}
+          onCancel={() => setIsSaveOpen(false)}
+        />
+      )}
+      <p role="status" className="empty:hidden mb-2 text-[12.5px] font-semibold text-eligible">
+        {actionLine && !actionLine.failed ? actionLine.text : null}
+      </p>
+      {actionLine?.failed && (
+        <p role="alert" className="mb-2 text-[12.5px] text-danger">
+          {actionLine.text}
+        </p>
+      )}
 
       {items.length > 0 && (
         <ul aria-label={T.rxHeading} className="flex flex-col gap-1.5">
@@ -592,6 +779,11 @@ function RxSection({ visitId, items, canEdit, readOnlyLine, print }: RxSectionPr
         </ul>
       )}
 
+      {canEdit && openEditor !== null && patientId !== null && (
+        <div className="mt-2">
+          <ClinicalStrip patientId={patientId} canEdit={false} placement="inline" />
+        </div>
+      )}
       {canEdit &&
         (openEditor?.kind === "add" ? (
           <div className="mt-2">
@@ -627,7 +819,48 @@ function RxSection({ visitId, items, canEdit, readOnlyLine, print }: RxSectionPr
       {print && isPrintOpen && (
         <PrescriptionPrintSheet prescriptionId={print.prescriptionId} onDismiss={() => setIsPrintOpen(false)} />
       )}
+      {isTemplatesOpen && practitionerId !== null && (
+        <PrescriptionTemplatesSheet
+          visitId={visitId}
+          practitionerId={practitionerId}
+          onDismiss={() => setIsTemplatesOpen(false)}
+          onAdded={(line) => setActionLine({ text: line, failed: false })}
+        />
+      )}
     </section>
+  );
+}
+
+/** "احفظ دي": names the prescription's current drugs as a saved list of the doctor's. */
+function SaveTemplateForm({ items, onDone, onCancel }: { items: PrescriptionItem[]; onDone: (line: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    try {
+      await saveTemplate(db, name, items.map((item) => itemValuesOf(item)));
+      onDone(T.rxSaved);
+    } catch (caught) {
+      setError(rxErrorMessage(caught).message);
+    }
+  }
+
+  return (
+    <form data-support-write noValidate onSubmit={(event) => void save(event)} className="mb-2.5 flex flex-col gap-2 rounded-control border border-copper-line bg-card p-3">
+      <Field label={T.rxSaveNameLabel} id="rx-save-template-name" error={error ?? undefined}>
+        <TextInput value={name} placeholder={T.rxSaveNamePlaceholder} onChange={(event) => setName(event.target.value)} />
+      </Field>
+      <div className="flex gap-2">
+        <Button type="submit" variant="primary" size="sm" className="min-h-11 flex-1">
+          {T.rxSaveConfirm}
+        </Button>
+        <Button variant="secondary" size="sm" className="min-h-11" onClick={onCancel}>
+          {T.rxCancel}
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -757,6 +990,14 @@ function RxItemForm({ initial, confirmLabel, onSubmit, onDone }: RxItemFormProps
           onChange={(event) => set("instructions", event.target.value)}
         />
       </Field>
+      {/* The design's duration chips: each fills the text below (and so its number of days). */}
+      <ToggleGroup
+        variant="chip"
+        label={T.rxDurationChipsLabel}
+        value={durationChipOf(draft.duration) ?? ""}
+        onChange={(label) => set("duration", label)}
+        options={DURATION_CHIPS.map((chip) => ({ value: chip.label, label: chip.label }))}
+      />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={T.rxDurationLabel} id={`${idPrefix}-duration`}>
           <TextInput

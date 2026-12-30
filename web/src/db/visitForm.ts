@@ -7,15 +7,41 @@ import type { ClintraDatabase } from "./database";
 import { runAtomicMutations } from "./mutate";
 import { AuditAction, type FormDefinition, type SpecialtyTemplate, type VisitFormData } from "./types";
 
-/** The general form's two v1 fields — see docs/schema.md's form_definitions/visit_form_data section. */
-export type VisitFormFieldKey = "complaint" | "diagnosis";
+/**
+ * The general form's text fields — see docs/schema.md's form_definitions/
+ * visit_form_data section; exam, investigations and pregnancy joined the
+ * same definition in v34 (docs/design-phase-2-4.md's P5). A row written
+ * before them reads them as empty.
+ */
+export type VisitFormFieldKey = "complaint" | "exam" | "investigations" | "pregnancy" | "diagnosis";
+
+/** The text fields in the order the visit shows them. */
+export const VISIT_FORM_TEXT_KEYS: readonly VisitFormFieldKey[] = ["complaint", "exam", "investigations", "pregnancy", "diagnosis"];
+
+/** "حمل": yes, no, not known; "" while unanswered. */
+export const Pregnancy = { Yes: "yes", No: "no", Unknown: "unknown" } as const;
+export type Pregnancy = (typeof Pregnancy)[keyof typeof Pregnancy];
 
 export interface VisitFormFieldValues {
   complaint: string;
+  /** Optional here so a value built before v34 still types; readVisitFormValues always fills it. */
+  exam?: string;
+  investigations?: string;
+  /** A Pregnancy, or "" while unanswered. */
+  pregnancy?: Pregnancy | "";
   diagnosis: string;
 }
 
-export const EMPTY_VISIT_FORM_VALUES: VisitFormFieldValues = { complaint: "", diagnosis: "" };
+/** The form's values with nothing recorded, as read. */
+export const EMPTY_VISIT_FORM_VALUES: VisitFormFieldValues = { complaint: "", exam: "", investigations: "", pregnancy: "", diagnosis: "" };
+
+/**
+ * What a new form row starts with before its first field: the two fields
+ * every version of the app has written. A key added since (exam,
+ * investigations, pregnancy) is written when it is first saved and reads as
+ * empty until then, so a row looks the same whichever device made it.
+ */
+export const INITIAL_FORM_DATA: Readonly<Record<string, string>> = { complaint: "", diagnosis: "" };
 
 export interface VisitFormSchemaField {
   key: VisitFormFieldKey | VitalField;
@@ -72,8 +98,15 @@ export async function findVisitFormData(
 
 /** A visit_form_data row read as the general form's two fields; a visit with no row yet reads as both empty. */
 export function readVisitFormValues(row: VisitFormData | undefined): VisitFormFieldValues {
-  const values = row?.data as Partial<VisitFormFieldValues> | undefined;
-  return { complaint: values?.complaint ?? "", diagnosis: values?.diagnosis ?? "" };
+  const values = row?.data as Partial<Record<VisitFormFieldKey, string | null>> | undefined;
+  const pregnancy = values?.pregnancy;
+  return {
+    complaint: values?.complaint ?? "",
+    exam: values?.exam ?? "",
+    investigations: values?.investigations ?? "",
+    pregnancy: pregnancy === Pregnancy.Yes || pregnancy === Pregnancy.No || pregnancy === Pregnancy.Unknown ? pregnancy : "",
+    diagnosis: values?.diagnosis ?? "",
+  };
 }
 
 /** saveVisitFormField's refusal once the visit is completed: from then on the form changes only by correction. */
@@ -122,7 +155,7 @@ async function saveGeneralFormValue(db: ClintraDatabase, visitId: string, field:
     const existing = await findVisitFormData(db, visitId, definition.id);
     const after: VisitFormData = {
       id: existing?.id ?? id(), visit_id: visitId, form_definition_id: definition.id,
-      data: { ...(existing?.data as Record<string, unknown> | undefined ?? EMPTY_VISIT_FORM_VALUES), [field]: value },
+      data: { ...(existing?.data as Record<string, unknown> | undefined ?? INITIAL_FORM_DATA), [field]: value },
       rev: existing?.rev ?? 1,
     };
     return write({

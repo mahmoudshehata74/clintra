@@ -21,6 +21,10 @@ const ENTITY_GROUP: Partial<Record<string, AuditGroup>> = {
   prescription_items: "visits",
   care_plans: "visits",
   care_plan_items: "visits",
+  follow_ups: "visits",
+  patient_clinical_profiles: "visits",
+  attachments: "visits",
+  visit_links: "visits",
   patients: "visits",
   messages: "visits",
   invoices: "invoices",
@@ -35,6 +39,7 @@ const ENTITY_GROUP: Partial<Record<string, AuditGroup>> = {
   membership_practitioners: "settings",
   practitioners: "settings",
   message_templates: "settings",
+  prescription_templates: "settings",
 };
 
 /** The filter a row's entity is listed under, or null for one listed under "الكل" only. */

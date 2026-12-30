@@ -149,6 +149,77 @@ function apiRouteInventory(): array
         'GET api/sync/pull' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => $reads('/api/sync/pull')],
         'GET api/sync/bootstrap' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => $reads('/api/sync/bootstrap')],
         'POST api/staff' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => null],
+        // A clinic's own forms (P6): another clinic's owner publishing into or
+        // archiving A's template is not_found and changes nothing.
+        'POST api/forms' => [
+            'body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                $template = inventoryClinicForm($orgA);
+                $test->withToken($orgB['token'])->postJson('/api/forms', [
+                    'template_id' => $template, 'definition_id' => (string) Str::uuid(), 'name' => 'نموذج تاني',
+                    'schema' => ['version' => 2, 'fields' => [['key' => 'note', 'label' => 'ملاحظة', 'type' => 'text']]],
+                ])->assertNotFound();
+                expect(test()->fx()->table('form_definitions')->where('template_id', $template)->count())->toBe(1);
+            },
+        ],
+        'POST api/forms/{template}/archive' => [
+            'body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                $template = inventoryClinicForm($orgA);
+                $test->withToken($orgB['token'])->postJson('/api/forms/'.$template.'/archive')->assertNotFound();
+                expect(test()->fx()->table('specialty_templates')->where('id', $template)->value('archived_at'))->toBeNull();
+            },
+        ],
+        // An attachment's bytes (P7): another clinic's token finds nothing to read or write.
+        'PUT api/attachments/{attachment}/file' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => fn (TestCase $test, array $orgA, array $orgB) => inventoryForeignAttachment($test, $orgA, $orgB, 'PUT', 'file')],
+        'PUT api/attachments/{attachment}/thumb' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => fn (TestCase $test, array $orgA, array $orgB) => inventoryForeignAttachment($test, $orgA, $orgB, 'PUT', 'thumb')],
+        'GET api/attachments/{attachment}/file' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => fn (TestCase $test, array $orgA, array $orgB) => inventoryForeignAttachment($test, $orgA, $orgB, 'GET', 'file')],
+        'GET api/attachments/{attachment}/thumb' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => fn (TestCase $test, array $orgA, array $orgB) => inventoryForeignAttachment($test, $orgA, $orgB, 'GET', 'thumb')],
+        // The visit review (P10): another clinic's token reads only its own clinic's settings, and finds none of A's
+        // visits or reviews to ask, read, cancel or mark.
+        'GET api/reviews/settings' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                config(['reviews.enabled' => true]);
+                inventoryForeignReview($orgA);
+                $test->withToken($orgB['token'])->getJson('/api/reviews/settings')->assertOk()->assertJsonPath('mode', 'off')->assertJsonPath('remaining', 500);
+            }],
+        'POST api/visits/{visit}/reviews' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                $review = inventoryForeignReview($orgA);
+                $test->withToken($orgB['token'])->postJson("/api/visits/{$review->visit_id}/reviews", ['id' => (string) Str::uuid(), 'requested_by' => $orgB['membershipId']])
+                    ->assertNotFound();
+                expect(test()->fx()->table('visit_reviews')->where('visit_id', $review->visit_id)->count())->toBe(1);
+            }],
+        'GET api/visits/{visit}/reviews' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                $review = inventoryForeignReview($orgA);
+                $test->withToken($orgB['token'])->getJson("/api/visits/{$review->visit_id}/reviews")->assertNotFound();
+            }],
+        'GET api/reviews/{review}' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                $review = inventoryForeignReview($orgA);
+                $test->withToken($orgB['token'])->getJson("/api/reviews/{$review->id}")->assertNotFound();
+            }],
+        'POST api/reviews/{review}/cancel' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                $review = inventoryForeignReview($orgA, 'queued');
+                $test->withToken($orgB['token'])->postJson("/api/reviews/{$review->id}/cancel", ['by' => $orgB['membershipId']])->assertNotFound();
+                expect(test()->fx()->table('visit_reviews')->where('id', $review->id)->value('status'))->toBe('queued');
+            }],
+        'POST api/reviews/{review}/marks' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401,
+            'otherOrg' => function (TestCase $test, array $orgA, array $orgB): void {
+                $review = inventoryForeignReview($orgA);
+                $test->withToken($orgB['token'])->postJson("/api/reviews/{$review->id}/marks",
+                    ['id' => (string) Str::uuid(), 'item' => null, 'mark' => 'useful', 'marked_by' => $orgB['membershipId']])->assertNotFound();
+                expect(test()->fx()->table('visit_review_marks')->where('review_id', $review->id)->count())->toBe(0);
+            }],
+        // The WhatsApp webhook (P9): no device token; Meta's signature or verify token, else 403.
+        'GET api/webhooks/whatsapp' => ['body' => [], 'unauthenticated' => 403, 'revoked' => 403, 'otherOrg' => null],
+        'POST api/webhooks/whatsapp' => ['body' => [], 'unauthenticated' => 403, 'revoked' => 403, 'otherOrg' => null],
         'POST api/audit/push' => ['body' => ['rows' => []], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => null],
         'GET api/audit/pull' => ['body' => [], 'unauthenticated' => 401, 'revoked' => 401, 'otherOrg' => $reads('/api/audit/pull')],
         // Identity (A1). Resetting a password and revoking a credential need a
@@ -240,5 +311,67 @@ test('a valid token of another organization never reads or writes its rows', fun
         $checked++;
     }
 
-    expect($checked)->toBe(9);
+    // Nine routes, P6's two form routes, P7's four attachment routes and P10's six review routes.
+    expect($checked)->toBe(21);
 });
+
+/** A form A's owner published, through the endpoint. */
+function inventoryClinicForm(array $orgA): string
+{
+    $template = (string) Str::uuid();
+    test()->withToken($orgA['token'])->postJson('/api/forms', [
+        'template_id' => $template, 'definition_id' => (string) Str::uuid(), 'name' => 'نموذج العيادة',
+        'schema' => ['version' => 2, 'fields' => [['key' => 'note', 'label' => 'ملاحظة', 'type' => 'text']]],
+    ])->assertCreated();
+
+    return $template;
+}
+
+/** A's visit in the room with a review of it (done unless named), and A's clinic set to visible. */
+function inventoryForeignReview(array $orgA, string $status = 'done'): object
+{
+    $test = test();
+    $template = $test->makeSpecialtyTemplate(null);
+    $practitioner = $test->makePractitioner($orgA['orgId'], $template, 'inventory doctor');
+    $visit = $test->makeVisit($orgA['orgId'], $orgA['locationId'], $practitioner, $orgA['patientId'], $orgA['membershipId'], ['status' => 'in_room']);
+    $id = (string) Str::uuid();
+    $test->fx()->table('clinic_review_settings')->updateOrInsert(['org_id' => $orgA['orgId']], ['mode' => 'visible', 'monthly_cap' => 500]);
+    $test->fx()->table('visit_reviews')->insert(['id' => $id, 'org_id' => $orgA['orgId'], 'location_id' => $orgA['locationId'], 'visit_id' => $visit,
+        'patient_id' => $orgA['patientId'], 'practitioner_id' => $practitioner, 'requested_by' => $orgA['membershipId'], 'mode' => 'visible',
+        'status' => $status, 'input' => $status === 'queued' ? '{}' : null, 'input_hash' => str_repeat('a', 64), 'provider' => 'fake', 'prompt_version' => 'v1']);
+    $test->cleanupFirst(function () use ($id, $orgA) {
+        test()->fx()->table('visit_review_marks')->where('review_id', $id)->delete();
+        test()->fx()->table('visit_reviews')->where('id', $id)->delete();
+        test()->fx()->table('clinic_review_settings')->where('org_id', $orgA['orgId'])->delete();
+    });
+
+    return $test->fx()->table('visit_reviews')->where('id', $id)->first();
+}
+
+/** B's token on A's attachment: not found, and A's row keeps no bytes. */
+function inventoryForeignAttachment(TestCase $test, array $orgA, array $orgB, string $method, string $part): void
+{
+    $id = (string) Str::uuid();
+    $bytes = "\xFF\xD8\xFF\xE0".str_repeat('x', 60);
+    $test->withToken($orgA['token'])->postJson('/api/sync/push', ['ops' => [[
+        'op_id' => (string) Str::uuid(), 'entity' => 'attachments', 'entity_id' => $id, 'action' => 'create',
+        'payload' => ['id' => $id, 'org_id' => $orgA['orgId'], 'location_id' => $orgA['locationId'], 'patient_id' => $orgA['patientId'],
+            'visit_id' => null, 'kind' => 'photo', 'title' => 'inventory', 'taken_on' => '2026-12-20', 'mime' => 'image/jpeg',
+            'size_bytes' => strlen($bytes), 'sha256' => hash('sha256', $bytes), 'width' => null, 'height' => null, 'has_thumb' => false,
+            'created_by' => $orgA['membershipId'], 'created_at' => now()->toIso8601String(), 'removed_at' => null, 'removed_by' => null],
+        'created_at' => now()->toIso8601String(),
+    ]]])->assertJsonPath('results.0.status', 'accepted');
+    test()->cleanupFirst(function () use ($id) {
+        test()->fx()->table('attachment_files')->where('attachment_id', $id)->delete();
+        test()->fx()->table('audit_log')->where('entity_id', $id)->delete();
+        test()->fx()->table('sync_ledger')->where('entity_id', $id)->delete();
+        test()->fx()->table('attachments')->where('id', $id)->delete();
+    });
+    $test->flushHeaders();
+    $response = $method === 'PUT'
+        ? $test->call('PUT', "/api/attachments/{$id}/{$part}", [], [], [], ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.$orgB['token']], $bytes)
+        : $test->withToken($orgB['token'])->get("/api/attachments/{$id}/{$part}");
+    $response->assertNotFound();
+    expect(test()->fx()->table('attachment_files')->where('attachment_id', $id)->exists())->toBeFalse();
+}

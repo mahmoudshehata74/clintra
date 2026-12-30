@@ -1,0 +1,82 @@
+{
+  "_comment": "Specialty form schema v2 (docs/design-phase-2-4.md, P6): the same cases are run by web/src/domain/formSchema.test.ts and api/tests/Unit/FormSchemaTest.php. 'problem' is null for a valid case.",
+  "definitions": {
+    "every_type": {
+      "version": 2,
+      "fields": [
+        { "key": "note", "label": "ملاحظة", "type": "text" },
+        { "key": "story", "label": "القصة", "type": "textarea" },
+        { "key": "angle", "label": "الزاوية", "type": "number", "min": 0, "max": 180, "step": 5, "unit": "°", "compare": true },
+        { "key": "pain", "label": "الألم", "type": "scale", "compare": true, "lowerIsBetter": true },
+        { "key": "side", "label": "الناحية", "type": "choice", "options": ["يمين", "شمال"] },
+        { "key": "done", "label": "اللي اتعمل", "type": "multi", "options": ["موجات", "تمارين", "تدليك"] },
+        { "key": "swelling", "label": "تورم", "type": "yesno" },
+        { "key": "rom", "label": "مدى الحركة", "type": "measures", "min": 0, "max": 180, "unit": "°", "rows": [{ "label": "ثني الركبة", "side": true }], "suggestions": ["فرد الركبة"], "compare": true },
+        { "key": "part_two", "label": "الجزء التاني", "type": "heading" }
+      ]
+    },
+    "nine_stories": {
+      "version": 2,
+      "fields": [
+        { "key": "s1", "label": "1", "type": "textarea" }, { "key": "s2", "label": "2", "type": "textarea" },
+        { "key": "s3", "label": "3", "type": "textarea" }, { "key": "s4", "label": "4", "type": "textarea" },
+        { "key": "s5", "label": "5", "type": "textarea" }, { "key": "s6", "label": "6", "type": "textarea" },
+        { "key": "s7", "label": "7", "type": "textarea" }, { "key": "s8", "label": "8", "type": "textarea" },
+        { "key": "s9", "label": "9", "type": "textarea" }
+      ]
+    },
+    "dental": {
+      "version": 2,
+      "fields": [
+        { "key": "teeth", "label": "الأسنان", "type": "tooth_chart" },
+        { "key": "procedure", "label": "الإجراء النهارده", "type": "textarea" }
+      ]
+    }
+  },
+  "definition_cases": [
+    { "name": "every type is well formed", "definition": "every_type", "system": false, "problem": null },
+    { "name": "the tooth chart on a system form", "definition": "dental", "system": true, "problem": null },
+    { "name": "the tooth chart on a clinic's own form", "definition": "dental", "system": false, "problem": "tooth_chart_not_system" },
+    { "name": "a unit that is not text", "schema": { "version": 2, "fields": [{ "key": "a", "label": "أ", "type": "number", "unit": 5 }] }, "system": false, "problem": "attributes" },
+    { "name": "a compare that is not true or false", "schema": { "version": 2, "fields": [{ "key": "a", "label": "أ", "type": "scale", "compare": "yes" }] }, "system": false, "problem": "attributes" },
+    { "name": "suggestions that are not a list of labels", "schema": { "version": 2, "fields": [{ "key": "a", "label": "أ", "type": "measures", "suggestions": "ثني" }] }, "system": false, "problem": "attributes" },
+    { "name": "not version 2", "schema": { "version": 1, "fields": [{ "key": "a", "label": "أ", "type": "text" }] }, "system": false, "problem": "shape" },
+    { "name": "no fields", "schema": { "version": 2, "fields": [] }, "system": false, "problem": "field_count" },
+    { "name": "a key used twice", "schema": { "version": 2, "fields": [{ "key": "a", "label": "أ", "type": "text" }, { "key": "a", "label": "ب", "type": "text" }] }, "system": false, "problem": "key" },
+    { "name": "a key that is not a key", "schema": { "version": 2, "fields": [{ "key": "Pain Level", "label": "أ", "type": "text" }] }, "system": false, "problem": "key" },
+    { "name": "a label over 80 characters", "schema": { "version": 2, "fields": [{ "key": "a", "label": "@repeat:ض:81", "type": "text" }] }, "system": false, "problem": "label" },
+    { "name": "an unknown type", "schema": { "version": 2, "fields": [{ "key": "a", "label": "أ", "type": "date" }] }, "system": false, "problem": "type" },
+    { "name": "a choice with one option", "schema": { "version": 2, "fields": [{ "key": "a", "label": "أ", "type": "choice", "options": ["بس"] }] }, "system": false, "problem": "options" },
+    { "name": "a choice with the same option twice", "schema": { "version": 2, "fields": [{ "key": "a", "label": "أ", "type": "multi", "options": ["x", "x"] }] }, "system": false, "problem": "options" },
+    { "name": "a number whose minimum is not below its maximum", "schema": { "version": 2, "fields": [{ "key": "a", "label": "أ", "type": "number", "min": 10, "max": 10 }] }, "system": false, "problem": "range" },
+    { "name": "a number with no step", "schema": { "version": 2, "fields": [{ "key": "a", "label": "أ", "type": "number", "step": 0 }] }, "system": false, "problem": "range" }
+  ],
+  "data_cases": [
+    { "name": "an empty form", "definition": "every_type", "data": {}, "problem": null },
+    { "name": "every answer empty", "definition": "every_type", "data": { "note": null, "angle": null, "pain": null, "rom": null }, "problem": null },
+    { "name": "every type answered", "definition": "every_type", "data": { "note": "تمام", "story": "وقع على ركبته", "angle": 95, "pain": 6, "side": "يمين", "done": ["موجات", "تمارين"], "swelling": false, "rom": [{ "label": "ثني الركبة", "side": "left", "value": 110 }, { "label": "فرد الركبة", "side": null, "value": null }] }, "problem": null },
+    { "name": "an unknown key", "definition": "every_type", "data": { "weight": 70 }, "field": "weight", "problem": "unknown_key" },
+    { "name": "a heading holds no answer", "definition": "every_type", "data": { "part_two": "x" }, "field": "part_two", "problem": "unknown_key" },
+    { "name": "text for a number", "definition": "every_type", "data": { "angle": "95" }, "field": "angle", "problem": "number" },
+    { "name": "a number past its maximum", "definition": "every_type", "data": { "angle": 185 }, "field": "angle", "problem": "number" },
+    { "name": "a number off its step", "definition": "every_type", "data": { "angle": 92 }, "field": "angle", "problem": "number" },
+    { "name": "a scale past 10", "definition": "every_type", "data": { "pain": 11 }, "field": "pain", "problem": "scale" },
+    { "name": "a scale that is not whole", "definition": "every_type", "data": { "pain": 5.5 }, "field": "pain", "problem": "scale" },
+    { "name": "a choice that is not an option", "definition": "every_type", "data": { "side": "فوق" }, "field": "side", "problem": "choice" },
+    { "name": "a multi answer twice", "definition": "every_type", "data": { "done": ["موجات", "موجات"] }, "field": "done", "problem": "multi" },
+    { "name": "yes or no as text", "definition": "every_type", "data": { "swelling": "yes" }, "field": "swelling", "problem": "yesno" },
+    { "name": "a measure past its maximum", "definition": "every_type", "data": { "rom": [{ "label": "ثني الركبة", "side": "left", "value": 200 }] }, "field": "rom", "problem": "measures" },
+    { "name": "a measure on an unknown side", "definition": "every_type", "data": { "rom": [{ "label": "ثني الركبة", "side": "up", "value": 90 }] }, "field": "rom", "problem": "measures" },
+    { "name": "a measure with no label", "definition": "every_type", "data": { "rom": [{ "label": "", "value": 90 }] }, "field": "rom", "problem": "measures" },
+    { "name": "text over 500 characters", "definition": "every_type", "data": { "note": "@repeat:ض:501" }, "field": "note", "problem": "text" },
+    { "name": "nine full answers, each within its field but over 64 KB together", "definition": "nine_stories", "data": { "s1": "@repeat:ض:4000", "s2": "@repeat:ض:4000", "s3": "@repeat:ض:4000", "s4": "@repeat:ض:4000", "s5": "@repeat:ض:4000", "s6": "@repeat:ض:4000", "s7": "@repeat:ض:4000", "s8": "@repeat:ض:4000", "s9": "@repeat:ض:4000" }, "field": null, "problem": "size" },
+    { "name": "eight full answers fit", "definition": "nine_stories", "data": { "s1": "@repeat:ض:4000", "s2": "@repeat:ض:4000", "s3": "@repeat:ض:4000", "s4": "@repeat:ض:4000", "s5": "@repeat:ض:4000", "s6": "@repeat:ض:4000", "s7": "@repeat:ض:4000", "s8": "@repeat:ض:4000" }, "problem": null },
+    { "name": "a chart with findings and surfaces", "definition": "dental", "data": { "teeth": { "36": [{ "finding": "caries", "surfaces": ["O", "M"] }, { "finding": "root_canal" }], "55": [{ "finding": "missing" }] } }, "problem": null },
+    { "name": "a chart cleared of every finding", "definition": "dental", "data": { "teeth": {} }, "problem": null },
+    { "name": "a cleared chart as the server hands it back", "definition": "dental", "data": { "teeth": [] }, "problem": null },
+    { "name": "a tooth that is not an FDI number", "definition": "dental", "data": { "teeth": { "19": [{ "finding": "caries" }] } }, "field": "teeth", "problem": "tooth_chart" },
+    { "name": "an unknown finding", "definition": "dental", "data": { "teeth": { "11": [{ "finding": "broken" }] } }, "field": "teeth", "problem": "tooth_chart" },
+    { "name": "surfaces on a finding that has none", "definition": "dental", "data": { "teeth": { "11": [{ "finding": "crown", "surfaces": ["O"] }] } }, "field": "teeth", "problem": "tooth_chart" },
+    { "name": "an unknown surface", "definition": "dental", "data": { "teeth": { "11": [{ "finding": "filled", "surfaces": ["X"] }] } }, "field": "teeth", "problem": "tooth_chart" }
+  ]
+}

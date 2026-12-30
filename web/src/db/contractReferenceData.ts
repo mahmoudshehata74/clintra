@@ -16,8 +16,11 @@ export const CONTRACT_FORM_DEFINITIONS = referenceData.form_definitions as FormD
  * (db/visitForm.ts's findGeneralFormDefinition — the patient profile, the
  * doctor's day, care plans, prescriptions) threw
  * "general_specialty_template_not_found". Raw writes: no sync op and no
- * audit row, as for any reference data. A row already present is left as
- * it is.
+ * audit row, as for any reference data. A template already present is left
+ * as it is; a form definition whose content differs from the contract's (a
+ * device from before the general form gained exam, investigations and
+ * pregnancy, docs/schema.md's v34 additions) is replaced by it, as the
+ * server's migration replaced its own.
  */
 export async function ensureContractReferenceData(db: ClintraDatabase): Promise<void> {
   await db.transaction("rw", [db.specialty_templates, db.form_definitions], async () => {
@@ -27,7 +30,8 @@ export async function ensureContractReferenceData(db: ClintraDatabase): Promise<
       }
     }
     for (const definition of CONTRACT_FORM_DEFINITIONS) {
-      if ((await db.form_definitions.get(definition.id)) === undefined) {
+      const stored = await db.form_definitions.get(definition.id);
+      if (stored === undefined || JSON.stringify(stored) !== JSON.stringify(definition)) {
         await db.form_definitions.put(definition);
       }
     }

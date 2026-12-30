@@ -2,7 +2,10 @@ import Dexie, { type EntityTable } from "dexie";
 import { isSupportMode, supportDatabaseName } from "../auth/supportMode";
 import { numberMarkKey } from "./deviceRegistration";
 import type {
+  AutoMessage,
   AuditLog,
+  VisitLink,
+  VisitResponse,
   RemoteAuditLog,
   CarePlan,
   CarePlanItem,
@@ -11,6 +14,7 @@ import type {
   DevicePreference,
   DeviceRegistration,
   DeviceKey,
+  FollowUp,
   FormDefinition,
   Invoice,
   InvoiceItem,
@@ -28,6 +32,10 @@ import type {
   PractitionerLocation,
   Prescription,
   PrescriptionItem,
+  PrescriptionTemplate,
+  PatientClinicalProfile,
+  Attachment,
+  AttachmentBlob,
   Schedule,
   ScheduleException,
   Service,
@@ -72,8 +80,16 @@ export class ClintraDatabase extends Dexie {
   care_plan_items!: EntityTable<CarePlanItem, "id">;
   prescriptions!: EntityTable<Prescription, "id">;
   prescription_items!: EntityTable<PrescriptionItem, "id">;
+  prescription_templates!: EntityTable<PrescriptionTemplate, "id">;
+  patient_clinical_profiles!: EntityTable<PatientClinicalProfile, "id">;
+  attachments!: EntityTable<Attachment, "id">;
+  attachment_blobs!: EntityTable<AttachmentBlob, "id">;
+  visit_links!: EntityTable<VisitLink, "id">;
+  visit_responses!: EntityTable<VisitResponse, "id">;
+  auto_messages!: EntityTable<AutoMessage, "id">;
   messages!: EntityTable<Message, "id">;
   message_templates!: EntityTable<MessageTemplate, "id">;
+  follow_ups!: EntityTable<FollowUp, "id">;
   sync_ops!: EntityTable<SyncOp, "op_id">;
   sync_review!: EntityTable<SyncReview, "id">;
   device!: EntityTable<DeviceRegistration, "id">;
@@ -659,6 +675,68 @@ export class ClintraDatabase extends Dexie {
     this.version(31).stores({
       visits:
         "id, [org_id+location_id+visit_date+status], [practitioner_id+visit_date], &[practitioner_id+visit_date+position], &[practitioner_id+visit_date+unique_scheduled_at], [patient_id+status]",
+    });
+
+    // Follow-ups (db/followUps.ts; the server's
+    // 2026_09_12_000091_create_follow_ups_table.php; docs/schema.md's v32
+    // additions). A new store, so nothing to backfill:
+    // - &visit_id: one follow-up per visit, enforced by the database itself,
+    //   and the lookup the visit workspace's "متابعة بعد" makes.
+    // - patient_id: a patient's follow-ups (the profile's timeline, P8).
+    // - due_date: the follow-ups page reads open ones by due date.
+    this.version(32).stores({
+      follow_ups: "id, &visit_id, patient_id, due_date",
+    });
+
+    // Prescriptions, phase 2 (db/prescriptions.ts, db/prescriptionTemplates.ts;
+    // the server's 2026_09_12_000092_add_prescription_durations_and_templates.php;
+    // docs/schema.md's v33 additions):
+    // - prescription_templates, a new store: practitioner_id, a doctor's own
+    //   saved lists.
+    // - prescription_items gains duration_days and is_ongoing, read from each
+    //   existing row's duration text as the server defaults them: no number,
+    //   not ongoing. Not indexed, so the store's schema is unchanged.
+    this.version(33)
+      .stores({
+        prescription_templates: "id, practitioner_id",
+      })
+      .upgrade((tx) =>
+        tx
+          .table("prescription_items")
+          .toCollection()
+          .modify((item: PrescriptionItem) => {
+            item.duration_days ??= null;
+            item.is_ongoing ??= false;
+          }),
+      );
+
+    // The clinical profile (db/clinicalProfiles.ts; the server's
+    // 2026_09_12_000093_add_clinical_profiles_and_visit_fields.php;
+    // docs/schema.md's v34 additions). A new store: &patient_id, one profile
+    // per patient, the lookup every screen makes.
+    this.version(34).stores({
+      patient_clinical_profiles: "id, &patient_id",
+    });
+
+    // Attachments (db/attachments.ts; the server's
+    // 2026_09_12_000096_create_attachments_tables.php; docs/schema.md's v36
+    // additions). v35 is skipped so the version matches the schema doc's
+    // section (P6's v35 changed no store). Two new stores:
+    // - attachments, synced metadata: a patient's files (patient_id) and a
+    //   visit's (visit_id).
+    // - attachment_blobs, this device's own bytes, never synced: one row per
+    //   file and per thumbnail ("<attachment id>:file" / ":thumb"); `state`
+    //   finds what still waits to upload, `used_at` the oldest uploaded copy
+    //   to drop when the cache is over its cap.
+    this.version(36).stores({
+      attachments: "id, patient_id, visit_id",
+      attachment_blobs: "id, attachment_id, state, used_at",
+    });
+    // P9: a message's confirmation links and the answers to them (docs/schema.md's v37 additions).
+    this.version(37).stores({
+      visit_links: "id, visit_id",
+      visit_responses: "id, visit_id",
+      auto_messages: "id, visit_id, patient_id",
     });
   }
 }

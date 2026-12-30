@@ -43,6 +43,7 @@ const CHILD_LINKS: Readonly<Record<string, readonly ChildLink[]>> = {
     { entity: "visit_form_data", column: "visit_id" },
     { entity: "invoices", column: "visit_id" },
     { entity: "messages", column: "visit_id" },
+    { entity: "follow_ups", column: "visit_id" },
   ],
   visit_form_data: [{ entity: "visit_form_revisions", column: "visit_form_data_id" }],
   prescriptions: [{ entity: "prescription_items", column: "prescription_id" }],

@@ -107,10 +107,11 @@ class SyncPuller
         foreach ($page->groupBy('entity') as $entity => $entries) {
             // Every value ever written to sync_ledger.entity is in this same
             // list — SyncOpApplier refuses any other entity before writing
-            // anything, and StaffController writes only membership rows — so
-            // this check is defense against querying an unexpected table name
-            // some other way, not a case expected to ever trigger.
-            if (! in_array($entity, SyncableTables::NAMES, true)) {
+            // anything, StaffController writes only membership rows and
+            // FormsController only PULL_ONLY ones — so this check is defense
+            // against querying an unexpected table name some other way, not a
+            // case expected to ever trigger.
+            if (! in_array($entity, SyncableTables::NAMES, true) && ! in_array($entity, SyncableTables::PULL_ONLY, true)) {
                 continue;
             }
             $rows[$entity] = DB::table($entity)->whereIn('id', $entries->pluck('entity_id')->unique()->values()->all())

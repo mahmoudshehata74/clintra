@@ -12,16 +12,20 @@ use App\Support\Sync\SyncableTables;
  */
 const SUPPORT_NOT_CLINICAL = [
     // Fixed vocabularies the database checks.
-    'care_plan_items.status', 'care_plans.status', 'invoices.status', 'memberships.location_scope',
+    'care_plan_items.status', 'care_plans.status', 'follow_ups.closed_reason', 'follow_ups.status', 'invoices.status', 'memberships.location_scope',
     'memberships.practitioner_scope', 'memberships.role', 'message_templates.key', 'messages.channel',
     'messages.template_key', 'payments.method', 'schedule_exceptions.type', 'schedules.mode',
-    'schedules.next_mode', 'visits.source', 'visits.status',
+    'schedules.next_mode', 'visits.source', 'visits.status', 'attachments.kind', 'attachments.mime',
     // Fixed vocabularies the applications hold: permission keys and the patient's gender.
     'memberships.permissions', 'patients.gender',
     // Who and what: support identifies people, services and documents by them.
     'memberships.display_name', 'memberships.username', 'patients.full_name', 'patients.phone', 'messages.phone',
     'practitioners.full_name', 'practitioners.title', 'practitioners.syndicate_number', 'services.name',
     'payments.receipt_number',
+    // A file's fingerprint: says nothing of its content.
+    'attachments.sha256',
+    // A confirmation link's token hash (P9): not clinical, and never the token itself.
+    'visit_links.token_hash',
 ];
 
 test('every text or JSON column of a synced table is classified for support sessions', function () {

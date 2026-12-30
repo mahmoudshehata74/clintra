@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Support\DestructiveCommandGuard;
 use App\Support\PlatformSchemaReset;
 use App\Support\TestingDatabaseGuard;
 use App\Support\TrustedProxyGuard;
@@ -26,6 +27,7 @@ class AppServiceProvider extends ServiceProvider
         // .env.testing would otherwise run on the dev database.
         TestingDatabaseGuard::check($this->app->environment(), config('database.connections'));
 
+        $this->app->bind(\App\Support\Attachments\AttachmentStore::class, \App\Support\Attachments\PostgresAttachmentStore::class);
         $this->app->singleton(PlatformSchemaReset::class, fn () => new PlatformSchemaReset(fn ($name) => DB::connection($name)));
     }
 
@@ -34,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        DestructiveCommandGuard::apply(config('database.connections'));
         if ($this->app->runningInConsole()) {
             $reset = $this->app->make(PlatformSchemaReset::class);
             Event::listen(CommandStarting::class, [$reset, 'starting']);
@@ -72,6 +75,30 @@ class AppServiceProvider extends ServiceProvider
         // 30 requests per 15 minutes per device token, on top of the
         // database's own failed-attempt limits, which a forged
         // X-Forwarded-For cannot reset either.
+        // Attachments (P7): uploads and downloads carry up to 8 MB each, so
+        // their own budget, apart from sync's: 60 a minute per device token.
+        RateLimiter::for('attachments', function (Request $request) {
+            return Limit::perMinute(60)->by('attachments:'.($request->bearerToken() ?? $request->ip()));
+        });
+
+        // A review is polled every 2 s for up to 90 s (AI.md, "Flow").
+        RateLimiter::for('reviews', function (Request $request) {
+            return Limit::perMinute(90)->by('reviews:'.($request->bearerToken() ?? $request->ip()));
+        });
+
+        // The patient's link page (P9): by address, and by token so one link cannot be hammered from many.
+        RateLimiter::for('link-address', function (Request $request) {
+            return Limit::perMinute(30)->by('link-address:'.$request->ip());
+        });
+        RateLimiter::for('link-token', function (Request $request) {
+            return Limit::perMinute(10)->by('link-token:'.hash('sha256', (string) $request->route('token')));
+        });
+
+        // Meta's webhook deliveries (P9): bursts of status updates are normal.
+        RateLimiter::for('whatsapp-webhook', function (Request $request) {
+            return Limit::perMinute(600)->by('whatsapp-webhook:'.$request->ip());
+        });
+
         RateLimiter::for('auth', function (Request $request) {
             return Limit::perMinutes(15, 30)->by('auth:'.($request->bearerToken() ?? $request->ip()));
         });

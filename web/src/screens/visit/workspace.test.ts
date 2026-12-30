@@ -9,6 +9,7 @@ import { VisitStatus } from "../../domain/visitStatus";
 import { dayScreenStrings } from "../day/strings";
 import { visitWorkspaceStrings as T } from "./strings";
 import {
+  addedLine,
   buildVisitHistory,
   computeRxAccess,
   countPhrase,
@@ -322,5 +323,14 @@ describe("sessionLengthPhrase", () => {
     expect(sessionLengthPhrase(0)).toBe("أقل من دقيقة");
     expect(sessionLengthPhrase(1)).toBe("دقيقة واحدة");
     expect(sessionLengthPhrase(14)).toBe("14 دقيقة");
+  });
+});
+
+describe("addedLine", () => {
+  it("says how many drugs were added, and how many were already there", () => {
+    expect(addedLine(2, 0)).toBe("اتضاف دوائين");
+    expect(addedLine(1, 1)).toBe("اتضاف دواء واحد، ودواء واحد كان موجود");
+    expect(addedLine(3, 2)).toBe("اتضاف 3 أدوية، ودوائين كانوا موجودين");
+    expect(addedLine(0, 2)).toBe("كل الأدوية دي موجودة في الوصفة");
   });
 });

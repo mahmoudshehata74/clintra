@@ -9,6 +9,7 @@
                 <div class="clinic-title"><h1 id="clinic-name" data-clinic-name>{{ $clinic['name'] }}</h1><span class="state-chip {{ $clinic['disabled_at'] ? '' : 'state-chip-success' }}" data-clinic-state>{{ $clinic['disabled_at'] ? 'موقوفة' : 'شغّالة' }}</span></div>
                 <p>التخصص: <span data-clinic-specialty>{{ App\Support\Specialties::label($clinic['specialty'] ?? 'general') }}</span></p>
                 @if ($clinic['disabled_at'])<p data-disabled-reason>موقوفة من <bdi dir="ltr">{{ (new DateTimeImmutable($clinic['disabled_at']))->setTimezone(new DateTimeZone('Africa/Cairo'))->format('Y-m-d H:i') }}</bdi> — السبب: {{ $clinic['disabled_reason'] }}</p>@endif
+                @if ($attachmentUsage)<p data-attachment-usage>المرفقات: <bdi dir="ltr">{{ App\Support\Bytes::words($attachmentUsage['used']) }}</bdi> من <bdi dir="ltr">{{ App\Support\Bytes::words($attachmentUsage['quota']) }}</bdi>@if ($attachmentUsage['used'] >= $attachmentUsage['quota']) — <strong>المساحة خلصت</strong>@endif</p>@endif
                 <a class="text-link" href="{{ route('filament.admin.pages.admin-log', ['org_id'=>$clinic['id']]) }}">سجل الإدارة للعيادة</a>
             </section>
             <section class="detail-card location-card" aria-labelledby="clinic-locations"><h2 id="clinic-locations">الفروع ({{ count($clinic['locations']) }})</h2><ul>@forelse ($clinic['locations'] as $location)<li data-location-name>{{ $location['name'] }}</li>@empty<li>مفيش فروع</li>@endforelse</ul></section>
@@ -92,6 +93,62 @@
                     </div>
                 @empty <p>مفيش طلبات مستنية موافقة</p> @endforelse
             </section>
+            @if ($reviewUsage)
+                @php($reviewModes = ['off' => 'مقفول', 'silent' => 'صامت', 'visible' => 'ظاهر'])
+                <section class="detail-card" aria-labelledby="clinic-reviews" data-review-settings>
+                    <div class="clinic-title"><h2 id="clinic-reviews">مساعد الـAI</h2><span class="state-chip {{ $reviewUsage['mode'] === 'off' ? '' : 'state-chip-success' }}" data-review-mode>{{ $reviewModes[$reviewUsage['mode']] ?? 'مقفول' }}</span></div>
+                    <form method="post" action="{{ route('panel.review-settings', ['org'=>$clinic['id']]) }}" class="review-settings-form">
+                        @csrf
+                        <fieldset class="field"><legend>الوضع</legend>
+                            @foreach ($reviewModes as $value => $label)
+                                <label><input type="radio" name="mode" value="{{ $value }}" @checked($reviewUsage['mode'] === $value)> {{ $label }}</label>
+                            @endforeach
+                            <p class="hint">صامت: المراجعة بتظهر بعد قفل الزيارة، والدكتور يقيّمها. ظاهر: بتظهر للدكتور أثناء الكشف.</p>
+                        </fieldset>
+                        <label class="field" for="review-cap">الحد الشهري<input class="in" id="review-cap" name="monthly_cap" type="number" inputmode="numeric" min="0" max="100000" required value="{{ $reviewUsage['monthly_cap'] }}"><span class="hint">مراجعات للعيادة كلها</span></label>
+                        @php($reviewMonths = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'])
+                        <p data-review-usage>استخدام الشهر ده: {{ $reviewMonths[(int) (new DateTimeImmutable('now', new DateTimeZone('Africa/Cairo')))->format('n') - 1] }} · <bdi dir="ltr">{{ $reviewUsage['month_count'] }}</bdi> من <bdi dir="ltr">{{ $reviewUsage['monthly_cap'] }}</bdi> · <bdi dir="ltr">{{ number_format($reviewUsage['month_tokens']) }}</bdi> توكن</p>
+                        <fieldset class="field"><legend>قبل الفتح</legend>
+                            @if ($reviewUsage['mode'] === 'off')
+                                <label><input type="checkbox" name="confirmed" value="1" data-review-confirmed> دكتور راجع نتيجة الاختبار، والعيادة وافقت كتابةً</label>
+                            @else
+                                <p data-review-confirmed-done>دكتور راجع نتيجة الاختبار، والعيادة وافقت كتابةً — <strong>اتعمل</strong></p>
+                            @endif
+                        </fieldset>
+                        <button class="run" type="button" data-open-step-up>احفظ</button>
+                        <p class="hint">محتاج كود التحقق</p>
+                        <x-step-up id="review-step-up" />
+                    </form>
+                </section>
+            @endif
+            @if ($messageUsage)
+                <section class="detail-card" aria-labelledby="clinic-messages" data-message-settings>
+                    <div class="clinic-title"><h2 id="clinic-messages">الرسايل الأوتوماتيك</h2><span class="state-chip {{ $messageUsage['enabled'] ? 'state-chip-success' : '' }}" data-message-state>{{ $messageUsage['enabled'] ? 'شغالة' : 'مقفولة' }}</span></div>
+                    <form method="post" action="{{ route('panel.message-settings', ['org'=>$clinic['id']]) }}" class="review-settings-form">
+                        @csrf
+                        <fieldset class="field"><legend>الإرسال</legend>
+                            <p class="hint">من رقم Clintra الرسمي على واتساب</p>
+                            <label><input type="radio" name="enabled" value="0" @checked(! $messageUsage['enabled'])> مقفول</label>
+                            <label><input type="radio" name="enabled" value="1" @checked($messageUsage['enabled'])> شغال</label>
+                        </fieldset>
+                        <fieldset class="field"><legend>تأكيد الحجز</legend>
+                            <p class="hint">بعد الحجز بدقيقتين</p>
+                            <label><input type="radio" name="confirmation" value="0" @checked(! $messageUsage['confirmation'])> لأ</label>
+                            <label><input type="radio" name="confirmation" value="1" @checked($messageUsage['confirmation'])> أيوه</label>
+                        </fieldset>
+                        <fieldset class="field"><legend>تذكير بكرة</legend>
+                            <p class="hint">الساعة 6 المغرب قبل الميعاد بيوم</p>
+                            <label><input type="radio" name="reminder" value="0" @checked(! $messageUsage['reminder'])> لأ</label>
+                            <label><input type="radio" name="reminder" value="1" @checked($messageUsage['reminder'])> أيوه</label>
+                        </fieldset>
+                        <label class="field" for="message-cap">الحد الشهري<input class="in" id="message-cap" name="monthly_cap" type="number" inputmode="numeric" min="0" max="100000" required value="{{ $messageUsage['monthly_cap'] }}"><span class="hint">رسايل للعيادة كلها</span></label>
+                        <p data-message-usage>اتبعت الشهر ده: <bdi dir="ltr">{{ $messageUsage['month_sent'] }}</bdi> من <bdi dir="ltr">{{ $messageUsage['monthly_cap'] }}</bdi></p>
+                        <button class="run" type="button" data-open-step-up>احفظ</button>
+                        <p class="hint">محتاج كود التحقق</p>
+                        <x-step-up id="message-step-up" />
+                    </form>
+                </section>
+            @endif
             <section class="detail-card {{ $clinic['disabled_at'] ? '' : 'danger-card' }}" aria-labelledby="clinic-action-title">
                 <h2 id="clinic-action-title">{{ $clinic['disabled_at'] ? 'تشغيل العيادة' : 'إيقاف العيادة' }}</h2>
                 <p>{{ $clinic['disabled_at'] ? 'المزامنة هترجع، وكل اللي اتسجّل على الأجهزة وقت الإيقاف هيتبعت.' : 'أجهزة العيادة هتكمّل شغل على الجهاز، والمزامنة هتقف لحد ما العيادة تتشغّل تاني. مفيش أي بيانات بتتمسح.' }}</p>

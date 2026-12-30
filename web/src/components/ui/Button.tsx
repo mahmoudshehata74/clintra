@@ -5,7 +5,7 @@ export type ButtonSize = "md" | "sm";
 // The reference only ever defines a compact form for these four (see the
 // doc comment below) — the other three stop at their own single size.
 // Exported so the gallery's demo data can be typed against the same split.
-export type SmCapableVariant = "primary" | "secondary" | "danger" | "muted" | "onDark";
+export type SmCapableVariant = "primary" | "secondary" | "danger" | "muted" | "plain" | "onDark";
 export type MdOnlyVariant = "onDarkCopper" | "outline" | "dashed";
 export type ButtonVariant = SmCapableVariant | MdOnlyVariant;
 
@@ -99,6 +99,12 @@ const VARIANT_SIZE_CLASSES: Record<ButtonVariant, SizeClasses> = {
   muted: {
     md: "border-[1.5px] border-rule bg-field px-3.5 py-2 text-[12.5px] font-semibold text-muted",
     sm: "border-[1.5px] border-rule bg-field px-3 py-2 text-[11.5px] font-semibold text-muted",
+  },
+  // docs/reference/clintra-screens-v2.html's `.sm.plain` (screens 20 to 32):
+  // muted text on the card itself, beside a secondary (`.sm`) action.
+  plain: {
+    md: "border-[1.5px] border-rule bg-card px-3.5 py-2 text-[12.5px] font-semibold text-muted",
+    sm: "border-[1.5px] border-rule bg-card px-3 py-2 text-[11.5px] font-semibold text-muted",
   },
   onDark: {
     md: "gap-[7px] border border-glass/[0.16] bg-glass/[0.09] px-[13px] py-1.5 text-xs font-semibold text-on-dark",

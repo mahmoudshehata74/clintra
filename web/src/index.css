@@ -446,12 +446,27 @@ body {
   }
 }
 
+/* Screen 21: the weekly report prints on one A4 portrait page
+   (WeeklyReport.tsx's `.weekly-report-print-target`). */
+@page weekly-report {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@layer utilities {
+  .weekly-report-print-target {
+    page: weekly-report;
+  }
+}
+
 @media print {
-  body:has(> .rx-print-target) {
+  body:has(> .rx-print-target),
+  body:has(> .weekly-report-print-target) {
     background-color: var(--color-print-paper);
   }
 
-  body:has(> .rx-print-target) > #root {
+  body:has(> .rx-print-target) > #root,
+  body:has(> .weekly-report-print-target) > #root {
     display: none;
   }
 }

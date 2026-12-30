@@ -64,8 +64,14 @@ class SyncBootstrapPuller
      * date, so a fresh device books around a closure from its first pull.
      * visit_form_revisions are windowed through their visit's date, like
      * prescriptions, so a fresh device shows "تم التعديل" and the history of
-     * a corrected visit in the window. Each stage was appended after the existing
-     * ones, so a cursor minted before it existed keeps its meaning.
+     * a corrected visit in the window. follow_ups come when their visit is in
+     * the window or they are still open and due within the last 180 days, so
+     * an overdue follow-up of an older visit reaches a fresh device too, as an
+     * active care plan does. prescription_templates come whole while active:
+     * a practitioner's saved lists are not tied to a day.
+     * patient_clinical_profiles come with the patients of stage 2. Each
+     * stage was appended after the existing ones, so a cursor minted before it
+     * existed keeps its meaning.
      */
     private const STAGE_DAY_STATE = 0;
 
@@ -91,7 +97,32 @@ class SyncBootstrapPuller
 
     private const STAGE_VISIT_FORM_REVISIONS = 11;
 
-    private const STAGE_DONE = 12;
+    private const STAGE_FOLLOW_UPS = 12;
+
+    /** Open follow-ups due at most this many days ago come with the bootstrap. */
+    private const OPEN_FOLLOW_UP_DAYS = 180;
+
+    private const STAGE_PRESCRIPTION_TEMPLATES = 13;
+
+    private const STAGE_CLINICAL_PROFILES = 14;
+
+    /** The clinic's own specialty forms (P6), archived ones too: a visit written with one keeps showing it. */
+    private const STAGE_CLINIC_TEMPLATES = 15;
+
+    private const STAGE_CLINIC_FORM_DEFINITIONS = 16;
+
+    /** Attachments' metadata (P7), never their bytes: those of the window's patients, as their clinical profiles. */
+    private const STAGE_ATTACHMENTS = 17;
+
+    /** A visit's confirmation links and the answers to them (P9), for the window's visits. */
+    private const STAGE_VISIT_LINKS = 18;
+
+    private const STAGE_VISIT_RESPONSES = 19;
+
+    /** The window's automatic messages (P9): their state, never a body or a phone. */
+    private const STAGE_AUTO_MESSAGES = 20;
+
+    private const STAGE_DONE = 21;
 
     /**
      * @return array{cursor: string, has_more: bool, rows: list<array{entity: string, entity_id: string, rev: int, payload: array<string, mixed>}>}
@@ -229,6 +260,70 @@ class SyncBootstrapPuller
                 ->orderBy('id')
                 ->limit(self::PAGE_SIZE + 1)
                 ->get(),
+            // A visit's follow-up: windowed through its visit's date, and every
+            // open one due from 180 days ago on, so a long-overdue follow-up of an
+            // older visit reaches a fresh device too (its visit and patient arrive
+            // with the backfill).
+            self::STAGE_FOLLOW_UPS => DB::table('follow_ups')
+                ->where(function ($q) use ($from, $to) {
+                    $q->where(fn ($open) => $open->where('status', 'open')
+                        ->where('due_date', '>=', now()->subDays(self::OPEN_FOLLOW_UP_DAYS)->toDateString()))
+                        ->orWhereIn('visit_id', function ($visits) use ($from, $to) {
+                            $visits->select('id')->from('visits')->whereBetween('visit_date', [$from, $to]);
+                        });
+                })
+                ->when($afterId !== null, fn ($q) => $q->where('id', '>', $afterId))
+                ->orderBy('id')
+                ->limit(self::PAGE_SIZE + 1)
+                ->get(),
+            self::STAGE_PRESCRIPTION_TEMPLATES => DB::table('prescription_templates')
+                ->whereNull('archived_at')
+                ->when($afterId !== null, fn ($q) => $q->where('id', '>', $afterId))
+                ->orderBy('id')
+                ->limit(self::PAGE_SIZE + 1)
+                ->get(),
+            // A patient's profile comes with the patient (stage 2's window).
+            self::STAGE_CLINICAL_PROFILES => DB::table('patient_clinical_profiles')
+                ->whereIn('patient_id', function ($q) use ($from, $to) {
+                    $q->select('patient_id')->from('visits')
+                        ->whereBetween('visit_date', [$from, $to])
+                        ->whereNotNull('patient_id');
+                })
+                ->when($afterId !== null, fn ($q) => $q->where('id', '>', $afterId))
+                ->orderBy('id')
+                ->limit(self::PAGE_SIZE + 1)
+                ->get(),
+            // System forms come with the app (contract/reference-data.json); RLS keeps the rest to this clinic's.
+            self::STAGE_CLINIC_TEMPLATES => DB::table('specialty_templates')
+                ->whereNotNull('org_id')
+                ->when($afterId !== null, fn ($q) => $q->where('id', '>', $afterId))
+                ->orderBy('id')
+                ->limit(self::PAGE_SIZE + 1)
+                ->get(),
+            self::STAGE_CLINIC_FORM_DEFINITIONS => DB::table('form_definitions')
+                ->whereIn('template_id', fn ($q) => $q->select('id')->from('specialty_templates')->whereNotNull('org_id'))
+                ->when($afterId !== null, fn ($q) => $q->where('id', '>', $afterId))
+                ->orderBy('id')
+                ->limit(self::PAGE_SIZE + 1)
+                ->get(),
+            self::STAGE_ATTACHMENTS => DB::table('attachments')
+                ->whereNull('removed_at')
+                ->whereIn('patient_id', function ($q) use ($from, $to) {
+                    $q->select('patient_id')->from('visits')
+                        ->whereBetween('visit_date', [$from, $to])
+                        ->whereNotNull('patient_id');
+                })
+                ->when($afterId !== null, fn ($q) => $q->where('id', '>', $afterId))
+                ->orderBy('id')
+                ->limit(self::PAGE_SIZE + 1)
+                ->get(),
+            self::STAGE_VISIT_LINKS, self::STAGE_VISIT_RESPONSES, self::STAGE_AUTO_MESSAGES => DB::table(match ($stage) {
+                self::STAGE_VISIT_LINKS => 'visit_links', self::STAGE_VISIT_RESPONSES => 'visit_responses', default => 'auto_messages' })
+                ->whereIn('visit_id', fn ($q) => $q->select('id')->from('visits')->whereBetween('visit_date', [$from, $to]))
+                ->when($afterId !== null, fn ($q) => $q->where('id', '>', $afterId))
+                ->orderBy('id')
+                ->limit(self::PAGE_SIZE + 1)
+                ->get(),
             default => throw new InvalidArgumentException("unknown bootstrap stage: {$stage}"),
         };
     }
@@ -282,6 +377,15 @@ class SyncBootstrapPuller
             self::STAGE_CARE_PLAN_ITEMS => 'care_plan_items',
             self::STAGE_SCHEDULE_EXCEPTIONS => 'schedule_exceptions',
             self::STAGE_VISIT_FORM_REVISIONS => 'visit_form_revisions',
+            self::STAGE_FOLLOW_UPS => 'follow_ups',
+            self::STAGE_PRESCRIPTION_TEMPLATES => 'prescription_templates',
+            self::STAGE_CLINICAL_PROFILES => 'patient_clinical_profiles',
+            self::STAGE_CLINIC_TEMPLATES => 'specialty_templates',
+            self::STAGE_CLINIC_FORM_DEFINITIONS => 'form_definitions',
+            self::STAGE_ATTACHMENTS => 'attachments',
+            self::STAGE_VISIT_LINKS => 'visit_links',
+            self::STAGE_VISIT_RESPONSES => 'visit_responses',
+            self::STAGE_AUTO_MESSAGES => 'auto_messages',
         };
     }
 
@@ -294,7 +398,7 @@ class SyncBootstrapPuller
             return [self::STAGE_DAY_STATE, null];
         }
 
-        if (! preg_match('/^([0-9]|1[01]):([0-9a-fA-F-]*)$/', $cursor, $matches)) {
+        if (! preg_match('/^([0-9]|1[0-9]|20):([0-9a-fA-F-]*)$/', $cursor, $matches)) {
             throw new InvalidArgumentException("malformed bootstrap cursor: {$cursor}");
         }
 

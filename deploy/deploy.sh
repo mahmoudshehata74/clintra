@@ -38,6 +38,12 @@ fi
 grep -q '^PANEL_TOTP_KEY=' "$SECRETS/admin-cli.env" || {
     echo 'The panel has no PANEL_TOTP_KEY; run "sudo bash deploy/panel-totp-key.sh install" once, then deploy' >&2; exit 1;
 }
+# The phase 2 and 4 roles must exist before any migration that grants to them.
+feature_roles=$(PGPASSWORD=$(cat "$SECRETS/db-owner") psql -XAtq -h 127.0.0.1 -U clintra_owner -d clintra -c \
+    "SELECT count(*) FROM pg_roles WHERE rolname IN ('clintra_jobs', 'clintra_forms', 'clintra_links', 'clintra_admin_features', 'clintra_worker')")
+[[ -s $SECRETS/db-worker && $feature_roles == 5 ]] || {
+    echo 'The phase 2 and 4 database roles are missing; run "sudo bash deploy/feature-roles.sh install" from a checkout of this release once, then deploy' >&2; exit 1;
+}
 ref=$1
 mkdir -p "$BASE/releases"
 if [[ $ref =~ ^[0-9a-f]{40}$ ]]; then
@@ -73,7 +79,7 @@ done
 if node -e 'process.exit(require(process.argv[1]).scripts?.build ? 0 : 1)' "$release/admin/package.json"; then
     (cd "$release/admin" && corepack pnpm install --frozen-lockfile && corepack pnpm build)
 fi
-(cd "$release/web" && corepack pnpm install --frozen-lockfile && VITE_API_BASE_URL="https://$API_HOST/api" corepack pnpm build)
+(cd "$release/web" && corepack pnpm install --frozen-lockfile && VITE_API_BASE_URL="https://$API_HOST/api" VITE_PUBLIC_LINK_BASE="https://$APP_HOST" corepack pnpm build)
 
 for app in api admin; do
     if [[ -e "$release/$app/storage" ]]; then
@@ -109,6 +115,8 @@ api_cli "$release" config:cache
 chmod 600 "$release/api/bootstrap/cache/cli.php"
 api_cli "$release" route:cache
 api_cli "$release" view:cache
+api_worker "$release" config:cache
+chmod 600 "$release/api/bootstrap/cache/worker.php"
 admin_cli "$release" config:cache
 chmod 600 "$release/admin/bootstrap/cache/cli.php"
 admin_cli "$release" route:cache
@@ -136,6 +144,7 @@ mv -Tf "$BASE/.current-next" "$BASE/current"
 switched=1
 if [[ -n $old ]]; then ln -sfn "$old" "$BASE/previous"; fi
 sudo systemctl reload php8.3-fpm
+sudo systemctl restart clintra-worker@reviews.service clintra-worker@messages.service
 api_cli "$release" clintra:preflight
 # After the switch, when the live release sends the key with every call: seeds written before N-8 are in clear.
 admin_cli "$release" panel:encrypt-totp-seeds

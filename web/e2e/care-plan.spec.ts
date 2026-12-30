@@ -356,10 +356,13 @@ test("a second plan for the same patient and doctor is refused, saying why", asy
     },
   ]);
 
+  const plansBefore = (await readStore<{ id: string }>(page, "care_plans")).map((plan) => plan.id).sort();
+  expect(plansBefore).toContain("plan-from-another-device");
   await sheet.getByRole("button", { name: PLAN.startAction, exact: true }).click();
   await expect(sheet.getByRole("alert")).toHaveText(PLAN.errorPlanAlreadyActive);
   await expect(sheet.getByText(PLAN.createHeading, { exact: true })).toBeVisible();
-  expect((await readStore<{ id: string }>(page, "care_plans")).map((plan) => plan.id)).toEqual(["plan-from-another-device"]);
+  // No plan was written: the store holds exactly what it held before.
+  expect((await readStore<{ id: string }>(page, "care_plans")).map((plan) => plan.id).sort()).toEqual(plansBefore);
 });
 
 test("the assistant starts no plan and sees one read-only, but books its next session", async ({ page }) => {
@@ -398,8 +401,10 @@ test("a plan whose next session is more than a week overdue, with nothing booked
 
   // The first session's visit, done 20 days ago: the second was due 13 days ago.
   await syncSettled(page);
-  type StoredItem = { sequence: number; visit_id: string | null };
-  const first = (await readStore<StoredItem>(page, "care_plan_items")).find((item) => item.sequence === 1)!;
+  type StoredItem = { sequence: number; visit_id: string | null; care_plan_id: string };
+  const karimId = (await readStore<{ id: string; full_name: string }>(page, "patients")).find((patient) => patient.full_name === PATIENTS.karim)!.id;
+  const karimPlan = (await readStore<{ id: string; patient_id: string }>(page, "care_plans")).find((plan) => plan.patient_id === karimId)!;
+  const first = (await readStore<StoredItem>(page, "care_plan_items")).find((item) => item.care_plan_id === karimPlan.id && item.sequence === 1)!;
   const visit = (await readStore<{ id: string }>(page, "visits")).find((candidate) => candidate.id === first.visit_id)!;
   await putRows(page, [{ store: "visits", value: { ...visit, status: "completed", visit_date: addDaysToClinicDay(today(), -20) } }]);
   await reloadAs(page, OWNER);

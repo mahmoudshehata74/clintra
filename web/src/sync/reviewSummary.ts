@@ -3,6 +3,7 @@ import { PaymentMethod, type Payment, type SyncReview } from "../db/types";
 import { isRefusedGroupReview, type RefusedGroupPayload } from "./syncGroups";
 import { findMessageTemplate } from "../domain/messageTemplates";
 import { formatPiastresForDisplay, type Piastres } from "../domain/money";
+import { formatSlashDayMonth } from "../domain/slashDate";
 import { clockTimeInCairo } from "../domain/time";
 import { formatReceiptNumber } from "../screens/day/invoiceNumber";
 import { dayScreenStrings } from "../screens/day/strings";
@@ -17,10 +18,14 @@ export const SLOT_TAKEN_REASON = "conflict_slot_taken";
 // device_series_conflict row (sync/engine.ts's recordDeviceSeries), never an
 // op.
 const ENTITY_LABELS: Record<string, string> = {
+  attachments: "مرفق",
   care_plan_items: "جلسة في خطة رعاية",
   care_plans: "خطة رعاية",
   cash_close: "إقفال اليوم",
   day_state: "حالة اليوم",
+  follow_ups: "متابعة",
+  prescription_templates: "روشتة محفوظة",
+  patient_clinical_profiles: "البيانات الطبية للمريض",
   invoice_items: "بند في فاتورة",
   invoices: "فاتورة",
   membership_locations: "فرع موظف",
@@ -40,6 +45,7 @@ const ENTITY_LABELS: Record<string, string> = {
   services: "خدمة",
   visit_form_data: "نموذج الزيارة",
   visit_form_revisions: "تعديل نموذج زيارة",
+  visit_links: "لينك تأكيد",
   visits: "زيارة",
   device: "الجهاز",
 };
@@ -73,6 +79,30 @@ const REASON_LABELS: Record<string, string> = {
   template_invalid: "القالب ده مش صالح: لازم يكون ليه نص، 4000 حرف بالكتير",
   care_plan_immutable: "خطط الرعاية وجلساتها مينفعش تتمسح، والجلسة مينفعش تتنقل لخطة أو خدمة أو ترتيب تاني",
   care_plan_invalid: "بيانات خطة الرعاية دي مش صالحة: الحالة غلط أو الزيارة مش لنفس المريض والطبيب",
+  follow_up_invalid: "المتابعة دي مش صالحة: التاريخ لازم يكون بعد يوم الزيارة، وتتحدّد والمريض في الكشف أو بعد ما يخلص",
+  conflict_visit_has_follow_up: "الزيارة دي اتحدّدلها متابعة من جهاز تاني",
+  follow_up_immutable: "المتابعة مينفعش تتمسح",
+  attachment_immutable: "المرفق مينفعش يتمسح، بيتشال بس",
+  visit_link_immutable: "لينك التأكيد مينفعش يتغيّر",
+  visit_link_invalid: "لينك التأكيد ماتعملش: الزيارة عدّت أو اتلغت",
+  patient_invalid: "النوع أو سنة الميلاد مش صح: النوع ذكر أو أنثى، والسنة من 1900 لحد السنة دي",
+  attachment_invalid: "المرفق ده مش صالح: الاسم لحد 120 حرف، والنوع صورة أو PDF لحد 8 ميجا",
+  // An attachment's bytes the server refused (sync/attachmentUploader.ts): the file stays on this device.
+  quota_exceeded: "مساحة المرفقات بتاعة العيادة خلصت، والملف لسه على الجهاز ده",
+  attachment_size: "حجم الملف مش زي ما اتسجّل، والملف لسه على الجهاز ده",
+  attachment_hash: "الملف اتغيّر قبل ما يترفع، والملف لسه على الجهاز ده",
+  attachment_type: "نوع الملف مش مسموح، والملف لسه على الجهاز ده",
+  attachment_exists: "اترفع ملف تاني بنفس المرفق، والملف ده لسه على الجهاز ده",
+  attachment_removed: "المرفق اتشال قبل ما الملف يترفع، والملف لسه على الجهاز ده",
+  attachment_row_refused: "بيانات المرفق ماتقبلتش، والملف لسه على الجهاز ده",
+  prescription_template_invalid: "الروشتة المحفوظة دي مش صالحة: لازم يكون ليها اسم، ومن دوا لـ20 دوا",
+  prescription_template_immutable: "الروشتة المحفوظة مينفعش تتمسح، بتتشال بس",
+  conflict_template_name_taken: "فيه روشتة محفوظة تانية بنفس الاسم",
+  clinical_profile_invalid: "البيانات الطبية دي مش صالحة: الحساسية والأمراض 20 بالكتير، والأدوية 30",
+  clinical_profile_immutable: "البيانات الطبية للمريض مينفعش تتمسح",
+  conflict_patient_has_profile: "المريض ده اتسجّلت بياناته الطبية من جهاز تاني",
+  invalid_form_value: "قيمة في نموذج الزيارة مش صالحة",
+  prescription_item_invalid: "مدة الدوا دي مش صالحة: من يوم لـ730 يوم، أو مستمر من غير عدد أيام",
   actor_not_in_org: "الموظف المسجّل على التغيير ده مش من موظفين العيادة، فالتغيير ده مش هيوصل",
   conflict: "فيه تعارض في البيانات",
   unknown_entity: "السيرفر مبيستقبلش النوع ده من البيانات، فالتغيير ده مش هيوصل",
@@ -92,6 +122,7 @@ const REASON_LABELS: Record<string, string> = {
   actor_mismatch: identityStrings.actor_mismatch,
   permission_denied: identityStrings.permission_denied,
   invalid_vitals: "راجع أرقام العلامات الحيوية للزيارة",
+  form_not_for_visit: "النموذج ده مش نموذج دكتور الزيارة، أو الزيارة ليها نموذج منه قبل كده",
   permission_escalation: identityStrings.permission_escalation,
   support_read_only: "جهاز الدعم للقراءة بس، مفيش تغيير بيتحفظ منه",
 };
@@ -157,6 +188,29 @@ export const QUEUE_REORDER_REFUSED_LABEL = "ترتيب الدور — اتغيّ
 /** A switch between slots and queue (db/scheduleModeSwitch.ts) another device's change beat to the server: put back whole. */
 export const MODE_SWITCH_REFUSED_LABEL = "نظام الحجز (مواعيد أو دور) — اتغيّر من جهاز تاني قبل ما تغييرك يوصل، فرجع زي ما اتعمل هناك";
 
+/** A care plan session booked from "احجز كل الجلسات" that another device's booking beat to its slot (db/bookAllSessions.ts). */
+export const SESSION_BOOKING_REFUSED_LABEL = "جلسة من خطة رعاية — الميعاد اتحجز من جهاز تاني قبل ما الحجز يوصل، فالجلسة رجعت مقترحة: احجزها تاني من الخطة";
+
+/**
+ * A refused group that booked one care plan session (db/bookAllSessions.ts):
+ * its visit and the session's link, or null for any other review.
+ */
+export function refusedSessionBooking(review: SyncReview): { visit: Record<string, unknown>; sequence: number | null } | null {
+  if (!isRefusedGroupReview(review)) {
+    return null;
+  }
+  const group = (review.payload as RefusedGroupPayload).group;
+  const visitOp = group.find((op) => op.entity === "visits");
+  const linkOp = group.find(
+    (op) => op.entity === "care_plan_items" && (op.payload as Record<string, unknown> | null)?.visit_id === visitOp?.entity_id,
+  );
+  if (!visitOp || !linkOp || visitOp.payload === null) {
+    return null;
+  }
+  const sequence = (linkOp.payload as Record<string, unknown>).sequence;
+  return { visit: visitOp.payload as Record<string, unknown>, sequence: typeof sequence === "number" ? sequence : null };
+}
+
 /**
  * A short human-readable summary of one sync_review row, for the
  * needs-review list. Money is never displaced silently: a displaced row that
@@ -168,6 +222,11 @@ export function describeSyncReview(review: SyncReview): string {
   // a mode switch when it changed a schedule row, else a queue move.
   if (isRefusedGroupReview(review)) {
     const group = (review.payload as RefusedGroupPayload).group;
+    if (refusedSessionBooking(review)) {
+      return review.reason === SLOT_TAKEN_REASON
+        ? SESSION_BOOKING_REFUSED_LABEL
+        : `${ENTITY_LABELS.care_plan_items} — ${REASON_LABELS[review.reason] ?? `فيه مشكلة تقنية — كود المرجع: ${referenceCodeFor(review)}`}`;
+    }
     if (group.some((op) => op.entity === "visit_form_revisions")) {
       const line =
         review.reason === "conflict_stale_rev"
@@ -243,6 +302,19 @@ export function describeDisplacedContent(review: SyncReview, patientNames: Reado
       return describeVisitLine(row, patientNames);
     case "day_state":
       return `تأخير ${row.delay_minutes as number} دقيقة`;
+    case "patient_clinical_profiles": {
+      // What this device had and the server's row replaced, so the doctor can enter it again.
+      const list = (value: unknown) => (Array.isArray(value) ? value : []);
+      const medications = list(row.current_medications).map((medication) => (medication as { name: string }).name);
+      const parts = [
+        list(row.allergies).length > 0 ? `حساسية: ${list(row.allergies).join("، ")}` : null,
+        list(row.chronic_conditions).length > 0 ? `أمراض مزمنة: ${list(row.chronic_conditions).join("، ")}` : null,
+        medications.length > 0 ? `أدوية حالية: ${medications.join("، ")}` : null,
+      ].filter((part) => part !== null);
+      return parts.length > 0 ? parts.join(" · ") : "من غير بيانات";
+    }
+    case "attachments":
+      return typeof row.title === "string" ? `المرفق: ${row.title}` : null;
     case "cash_close":
       return `المحصّل ${formatPiastresForDisplay(row.total_collected as Piastres)}`;
     default:
@@ -306,6 +378,13 @@ function describeVisitLine(row: Record<string, unknown>, patientNames: ReadonlyM
  * the assistant keeps or removes it. Null for any other review.
  */
 export function describeLostBooking(review: SyncReview, patientNames: ReadonlyMap<string, string>): string | null {
+  // A session of "احجز كل الجلسات": its visit is inside the group, and the line names the session too.
+  const session = refusedSessionBooking(review);
+  if (session) {
+    const day = session.visit.visit_date as string;
+    const line = `${describeVisitLine(session.visit, patientNames)} · ${formatSlashDayMonth(day)}`;
+    return session.sequence === null ? line : `${line} · جلسة ${session.sequence}`;
+  }
   if (review.reason !== SLOT_TAKEN_REASON || review.entity !== "visits" || review.payload === null) {
     return null;
   }
@@ -318,14 +397,24 @@ export interface LostCorrection {
   /** The text this device had and the server did not take. */
   complaint: string;
   diagnosis: string;
+  /** Screen 23's fields (v34), present only when the lost text held them. */
+  exam?: string;
+  investigations?: string;
   /** The correction's reason; null for a late autosave, which had none. */
   reason: string | null;
 }
 
-function formText(data: unknown): { complaint: string; diagnosis: string } {
+function formText(data: unknown): Pick<LostCorrection, "complaint" | "diagnosis" | "exam" | "investigations"> {
   const record = (data ?? {}) as Record<string, unknown>;
   const text = (value: unknown) => (typeof value === "string" ? value : "");
-  return { complaint: text(record.complaint), diagnosis: text(record.diagnosis) };
+  const exam = text(record.exam);
+  const investigations = text(record.investigations);
+  return {
+    complaint: text(record.complaint),
+    diagnosis: text(record.diagnosis),
+    ...(exam ? { exam } : {}),
+    ...(investigations ? { investigations } : {}),
+  };
 }
 
 /**

@@ -2101,3 +2101,217 @@ shared by several organizations is split into one row per organization
 (the organization whose audit log created it keeps the id); down() merges
 the rows of one phone back.
 
+
+## Phase 2 and 4 roles
+
+`api/scripts/provision-feature-roles.sql` adds four roles
+(`docs/design-phase-2-4.md`, "Database roles"):
+
+| Role | Attributes | Purpose |
+|---|---|---|
+| `clintra_jobs` | `NOLOGIN BYPASSRLS`, member of `clintra_owner` | owns the job functions (claiming and finishing review and message jobs) |
+| `clintra_links` | `NOLOGIN BYPASSRLS`, member of `clintra_owner` | owns the patient link page's functions (`link_page`, `link_respond`), the only ones reachable from the internet without a token of the clinic |
+| `clintra_forms` | `NOLOGIN BYPASSRLS`, member of `clintra_owner` | owns the form publishing function |
+| `clintra_admin_features` | `NOLOGIN BYPASSRLS`, member of `clintra_owner` | owns the panel functions that set a clinic's assistant and automatic-message switches |
+| `clintra_worker` | `LOGIN NOBYPASSRLS NOINHERIT`, member of nothing, parameter logging off | the background worker's login; holds `EXECUTE` on the job functions and nothing else |
+
+The function roles follow every earlier function role: a migration creates
+a function as its owner (`DROP FUNCTION IF EXISTS` as `clintra_owner` first,
+for `migrate:fresh`), grants the role `CREATE` on the schema for that step
+only and revokes it after, and grants the role exactly the columns its
+bodies read and write. `tests/Feature/Rls/FeatureRolesTest.php` pins each
+role's attributes, the functions it owns, every table and column privilege
+it holds, and every function the worker can execute; a migration that
+changes any of them changes that test with it. `clintra:preflight` checks
+the four roles' attributes, the owner's three memberships, and that the
+worker belongs to nothing and inherits nothing.
+
+## Follow-ups
+
+`follow_ups` (`2026_09_12_000091_create_follow_ups_table.php`,
+`docs/schema.md`'s v32 additions) is built as every synced table now is: a
+client-made uuid; every reference bound to the row's organization by a
+composite key (`location_id`, `patient_id`, `practitioner_id`, `visit_id`,
+`closed_by`, `created_by`); `rev` with `enforce_row_rev()`; ENABLE and FORCE
+RLS with one policy, the visits scope (`org_id = current_org()`, the branch in
+`allowed_locations()`, the practitioner in `allowed_practitioners()`), for
+USING and WITH CHECK. `clintra_app` holds `SELECT`, `INSERT` and `UPDATE` of
+`due_date`, `status`, `closed_reason`, `closed_by` and `closed_at` only; no
+`DELETE`.
+
+`SyncOpApplier`'s follow-up rule reads the visit through visits' own policy
+and refuses, before any write: a delete (`follow_up_immutable`); a row that is
+not well formed, names another patient, practitioner or branch than its
+visit's, or is set (created, moved, reopened) while the visit is not in the
+room or completed (`follow_up_invalid`). `created_by` on a create and
+`closed_by` on a close are actor claims held like `ACTOR_COLUMNS`: a
+membership of the organization when unenforced (`actor_not_in_org`), the
+proven person when enforced (`actor_mismatch`). In an enforced organization
+setting it needs the visit's own practitioner (`permission_denied`, the same
+visit test as a visit form's); closing it does not. A second row for one
+visit is `conflict_visit_has_follow_up` (`PARENT_UNIQUE_CONSTRAINTS`).
+`tests/Feature/Rls/FollowUpsTest.php` covers each rule, another clinic,
+another branch, an enforced front desk and an unenforced clinic.
+
+## Saved prescription lists
+
+`prescription_templates` (`2026_09_12_000092_add_prescription_durations_and_templates.php`,
+`docs/schema.md`'s v33 additions) is built as every synced table now is: a
+client-made uuid; `practitioner_id` and `created_by` bound to the row's
+organization by composite keys; `rev` with `enforce_row_rev()`; ENABLE and
+FORCE RLS with one policy, `org_id = current_org()` and the practitioner in
+`allowed_practitioners()` (a list has no branch), for USING and WITH CHECK.
+`clintra_app` holds `SELECT`, `INSERT` and `UPDATE` of `name`, `items` and
+`archived_at` only; no `DELETE`. A partial unique index keeps one active name
+per practitioner (`lower(btrim(name))`).
+
+`SyncOpApplier`'s saved-list rule refuses, before any write: a delete
+(`prescription_template_immutable`); a row whose name, items or archive time
+is not well formed (`prescription_template_invalid`); a second active name
+(`conflict_template_name_taken`, also mapped from the index through
+`PARENT_UNIQUE_CONSTRAINTS` when two pushes race). In an enforced
+organization only the practitioner the list belongs to writes it
+(`permission_denied`); unenforced, that is the web writer's rule, as for
+prescriptions. `created_by` is an `ACTOR_COLUMNS` claim. The table is in
+`SupportAccess::CLINICAL_ENTITIES`: a support session without clinical
+access never receives it (the web's `CLINICAL_ENTITIES` mirrors the list,
+and shows the front desk none of its content). `prescription_items` gains
+`duration_days` and `is_ongoing`, added to its column UPDATE grant, with
+their bounds checked by the applier (`prescription_item_invalid`) and the
+database. `tests/Feature/Rls/PrescriptionTemplatesTest.php` covers each rule,
+another clinic, a member scoped to other doctors, the enforced and
+unenforced cases, and the bootstrap stage.
+
+## Clinical profiles
+
+`patient_clinical_profiles` (`2026_09_12_000093_add_clinical_profiles_and_visit_fields.php`, `docs/schema.md`'s v34
+additions): a client-made uuid; `patient_id` and `updated_by` bound to the organization by composite keys; `rev` with
+`enforce_row_rev()`; ENABLE and FORCE RLS with `org_id = current_org()` for USING and WITH CHECK (a patient has no
+branch, as `patients` itself). `clintra_app` holds `SELECT`, `INSERT` and `UPDATE` of the lists, `no_known_allergies`,
+`updated_by` and `updated_at`; no `DELETE`. One per patient (`conflict_patient_has_profile`). `SyncOpApplier`'s
+clinical profile rule refuses a delete (`clinical_profile_immutable`), lists out of shape or bounds or "no known
+allergies" with one listed (`clinical_profile_invalid`), and in an enforced organization a member with no practitioner
+(`permission_denied`). `updated_by` is an `ACTOR_COLUMNS` claim. The table is in `SupportAccess::CLINICAL_ENTITIES`.
+The general form's vitals-only rule for the front desk now lists `exam`, `investigations` and `pregnancy` among the
+text keys it may only carry empty. `tests/Feature/Rls/ClinicalProfilesTest.php`.
+## Publishing a form
+
+A clinic's own specialty form (`docs/design-phase-2-4.md`, P6) is written
+only by two SECURITY DEFINER functions owned by `clintra_forms`
+(`2026_09_12_000095_add_form_publishing.php`), behind `POST /api/forms` and
+`POST /api/forms/{template}/archive` (`FormsController`, online only, like
+adding staff). `clintra_forms` is BYPASSRLS, so each function filters on
+`current_org()` itself and starts by checking `current_membership()` is an
+active owner of it (`not_owner`, answered as 404 by the endpoint).
+
+- `publish_form(jsonb)` takes `template_id`, `definition_id`, `name` and
+  `schema`. An existing template must be the clinic's own and not archived
+  (another clinic's or a system one is `not_found`); a new one is inserted
+  with `org_id = current_org()`. It flips the old current version off,
+  inserts the new one as current, writes an audit row (template, version and
+  name, never a form's answers) and one null-device `sync_ledger` row per
+  row written, so every device pulls them. The endpoint checks the
+  definition first (`FormSchema::definitionProblem`, no tooth chart) and
+  that a key keeps its type across versions.
+- `archive_form(jsonb)` sets `archived_at`, refused while a practitioner of
+  the clinic still has the form (`in_use`).
+
+`clintra_app` keeps `SELECT` only on both tables (000071), so a pushed write
+stays refused. `clintra_forms` holds exactly what the functions need:
+column `SELECT` on `memberships` and `practitioners`, `SELECT`/`INSERT` and
+the `name`/`archived_at` and `is_current` UPDATEs on the two tables, and the
+audit and ledger column INSERTs; it is granted CREATE on the schema for the
+migration's own step only. `practitioners.specialty_id` is a pushed profile
+column, owner only in an enforced clinic, and must name a template the
+clinic can see that is not archived (`practitioner_profile_invalid`).
+
+A visit's specialty row is held to its definition by `SyncOpApplier`
+(`invalid_form_value`), and a new one must be the visit's practitioner's
+form and its only row of that template (`form_not_for_visit`); the clinical
+writer, completed-visit and correction rules are the general row's.
+`tests/Feature/Rls/FormPublishingTest.php` and
+`tests/Feature/Rls/SpecialtyFormDataTest.php` cover them.
+
+## Attachments
+
+`attachments` (`2026_09_12_000096_create_attachments_tables.php`) is a synced
+table built as every one now is: a client-made uuid, composite keys to the
+row's organization (branch, patient, visit, creator, remover), `rev`, ENABLE
+and FORCE RLS with one organization-wide policy for USING and WITH CHECK.
+`clintra_app` holds `SELECT`, `INSERT` and the `UPDATE` of `title`, `kind`,
+`taken_on`, `removed_at` and `removed_by`; no `DELETE`.
+`SyncOpApplier`'s attachment rule refuses a delete
+(`attachment_immutable`), a row that is not well formed or a removal undone
+(`attachment_invalid`), a visit of another patient (`attachment_invalid`),
+a creator or remover not of the clinic or not the proven person, and in an
+enforced clinic a change by anyone but the uploader or an owner
+(`permission_denied`). `title` is a clinical column for a support session
+(`SupportAccess::CLINICAL_COLUMNS`).
+
+`attachment_files` holds the bytes, FORCE RLS on `org_id = current_org()`;
+`clintra_app` may `INSERT` and `UPDATE (thumb)` only. The endpoints run on
+the request's RLS-bound connection: a row of another clinic is invisible
+(404). An upload needs the acting member to be the row's creator; the file
+must match the row's size and sha256 and its type read from its first
+bytes; a second upload of the same bytes is accepted, different bytes are
+`attachment_exists`; a clinic over its quota (`attachments.quota_bytes`,
+`ATTACHMENTS_QUOTA_BYTES`, 2 GB by default, counted from the recorded sizes
+of stored files under an advisory lock per clinic) is `quota_exceeded`. A
+download needs clinical reading (owner, practitioner, a member linked to a
+practitioner, or `clinical.view`) or being the uploader, and is sent with
+`nosniff`, `private, no-store` and `Content-Disposition: attachment`; a
+support session is refused (403). `tests/Feature/Rls/AttachmentsTest.php`
+covers each rule.
+
+The panel reads a clinic's usage through
+`platform.admin_org_attachment_usage` (`2026_09_12_000097`), owned by
+`clintra_admin_stats`, which holds `SELECT` of `attachments (id, org_id,
+size_bytes)` and `attachment_files (attachment_id, org_id)` only — never a
+byte of a file.
+
+## Visit reviews
+
+`2026_09_12_000098_add_visit_reviews.php` adds the visit review (AI.md). All
+three tables are FORCE RLS on `org_id = current_org()` and none is synced:
+
+- `clinic_review_settings` (one row per clinic; none reads as off): clintra_app
+  may only SELECT it. It is written by
+  `platform.admin_set_review_settings`, owned by clintra_admin_features, after
+  the panel's step-up; turning a clinic on needs the confirmation flag, and
+  every call writes `org.review_settings` to the admin log with the mode and
+  cap only.
+- `visit_reviews`: clintra_app INSERTs a request (ReviewController builds the
+  scrubbed input from the server's own rows) and may UPDATE only `status`,
+  `input` and `finished_at` — a cancel, or expiring a review older than two
+  minutes. The worker logs in as clintra_worker and can do nothing but
+  EXECUTE `review_claim()` and `review_finish(uuid, jsonb)`, owned by
+  clintra_jobs (BYPASSRLS, so they claim across clinics), which hold the
+  columns those bodies use and SELECT on `patients(id, full_name, phone)` for
+  the answer's scrubber check. `review_claim()` expires stale rows and takes
+  the oldest queued one `FOR UPDATE SKIP LOCKED`; `review_finish()` writes
+  only a row still `running`, so a cancelled or expired review is never
+  written over. A CHECK holds that an ended review keeps no input; its hash
+  stays.
+- `visit_review_marks`: append-only (INSERT and SELECT for clintra_app).
+
+The patient's consent is three columns of `patient_clinical_profiles`
+(`review_consent`, `review_consent_by`, `review_consent_at`), granted to
+clintra_app with that row's other writable columns and held by the applier
+(set together; the claimant is the acting member). The panel's usage figures
+come from `platform.admin_org_review_usage`, owned by clintra_admin_stats,
+which reads counts and tokens, never content.
+`tests/Feature/Reviews/VisitReviewsTest.php` and
+`tests/Feature/Rls/FeatureRolesTest.php` cover each rule.
+
+## Confirmation links and automatic messages
+
+`visit_links`, `visit_responses`, `clinic_message_settings` and `auto_messages` are FORCE RLS on
+`org_id = current_org()` (2026_09_12_000099, 000100). clintra_app inserts links and never changes one; it only reads
+answers, settings and automatic messages. The public link page runs as clintra_app with no clinic: it reaches a link
+only through `link_page()` / `link_respond()`, owned by clintra_links (2026_09_12_000102), and the webhook only through
+`messages_webhook()`, owned by clintra_jobs; both roles are BYPASSRLS and hold exactly the columns their bodies use
+(FeatureRolesTest). The internet-facing page shares no owner with the worker's claim functions. The worker, as
+clintra_worker, can only execute `messages_enqueue()`, `messages_claim()` and `messages_finish()`. Every server write
+of a pulled row has a null-device ledger row. The panel's switch is `platform.admin_set_message_settings`
+(clintra_admin_features, step-up, admin log `org.message_settings`); its figures `platform.admin_org_message_usage`
+(clintra_admin_stats). `tests/Feature/Links` and `tests/Feature/Messages` cover each rule.

@@ -5,15 +5,18 @@ import Field, { TextArea } from "../../components/ui/Field";
 import { db } from "../../db/database";
 import { correctVisitForm } from "../../db/visitCorrections";
 import { parseVital, vitalInputValues, VITAL_FIELDS, type VitalField, type VisitVitals } from "../../domain/vitals";
-import type { VisitFormFieldKey, VisitFormFieldValues } from "../../db/visitForm";
+import { Pregnancy, type VisitFormFieldKey, type VisitFormFieldValues } from "../../db/visitForm";
+import ToggleGroup from "../../components/ui/ToggleGroup";
 import { dayScreenStrings } from "../day/strings";
 import CorrectionHistorySheet from "./CorrectionHistorySheet";
-import { correctionErrorMessage, correctionHistoryLabel } from "./correctionModel";
-import { visitCorrectionStrings as T } from "./strings";
+import { correctionErrorMessage, correctionHistoryLabel, PREGNANCY_LABELS } from "./correctionModel";
+import { visitCorrectionStrings as T, visitWorkspaceStrings as W } from "./strings";
 import { VitalInputs } from "./VisitVitalsFields";
 
-const FIELDS: readonly { key: VisitFormFieldKey; label: string; placeholder: string }[] = [
+const FIELDS: readonly { key: Exclude<VisitFormFieldKey, "pregnancy">; label: string; placeholder: string }[] = [
   { key: "complaint", label: dayScreenStrings.visitFormComplaintLabel, placeholder: dayScreenStrings.visitFormComplaintPlaceholder },
+  { key: "exam", label: W.examLabel, placeholder: W.examPlaceholder },
+  { key: "investigations", label: W.investigationsLabel, placeholder: W.investigationsPlaceholder },
   { key: "diagnosis", label: dayScreenStrings.visitFormDiagnosisLabel, placeholder: dayScreenStrings.visitFormDiagnosisPlaceholder },
 ];
 
@@ -21,6 +24,8 @@ interface CompletedVisitFieldsProps {
   visitId: string;
   /** The stored values, live. */
   stored: VisitFormFieldValues;
+  /** "حمل" is asked of this patient (domain/clinicalProfile.ts): the correction offers its chips. */
+  asksPregnancy: boolean;
   vitals: VisitVitals;
   showVitals: boolean;
   /** How many corrections the form has had. */
@@ -40,22 +45,27 @@ interface CompletedVisitFieldsProps {
  * (correctionErrorMessage). With at least one correction, "تم التعديل" and
  * "سجل التعديلات ({n})" show to whoever reads clinical text.
  */
-export default function CompletedVisitFields({ visitId, stored, vitals, showVitals, revisionCount, canCorrect, showsHistory }: CompletedVisitFieldsProps) {
+export default function CompletedVisitFields({ visitId, stored, asksPregnancy, vitals, showVitals, revisionCount, canCorrect, showsHistory }: CompletedVisitFieldsProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
   return (
     <>
       {isEditing ? (
-        <CorrectionForm visitId={visitId} stored={stored} vitals={vitals} onDone={() => setIsEditing(false)} />
+        <CorrectionForm visitId={visitId} stored={stored} asksPregnancy={asksPregnancy} vitals={vitals} onDone={() => setIsEditing(false)} />
       ) : (
         <>
           {showVitals && <VitalInputs values={vitalInputValues(vitals)} readOnly />}
           {FIELDS.map((field) => (
             <Field key={field.key} id={`visit-form-${field.key}`} label={field.label}>
-              <TextArea value={stored[field.key]} placeholder={field.placeholder} readOnly />
+              <TextArea value={stored[field.key] ?? ""} placeholder={field.placeholder} readOnly />
             </Field>
           ))}
+          {stored.pregnancy && (
+            <p className="text-[12.5px] text-muted">
+              {W.pregnancyLabel}: <b className="text-text">{PREGNANCY_LABELS[stored.pregnancy]}</b>
+            </p>
+          )}
         </>
       )}
 
@@ -85,7 +95,19 @@ export default function CompletedVisitFields({ visitId, stored, vitals, showVita
 }
 
 /** "تعديل نموذج الزيارة": the two fields from the stored text, the reason, save and cancel. */
-function CorrectionForm({ visitId, stored, vitals, onDone }: { visitId: string; stored: VisitFormFieldValues; vitals: VisitVitals; onDone: () => void }) {
+function CorrectionForm({
+  visitId,
+  stored,
+  asksPregnancy,
+  vitals,
+  onDone,
+}: {
+  visitId: string;
+  stored: VisitFormFieldValues;
+  asksPregnancy: boolean;
+  vitals: VisitVitals;
+  onDone: () => void;
+}) {
   const [values, setValues] = useState<VisitFormFieldValues>(stored);
   const [vitalInputs, setVitalInputs] = useState(() => vitalInputValues(vitals));
   const [vitalErrors, setVitalErrors] = useState<Partial<Record<VitalField, string>>>({});
@@ -131,10 +153,26 @@ function CorrectionForm({ visitId, stored, vitals, onDone }: { visitId: string; 
           setVitalInputs((previous) => ({ ...previous, [field]: value }));
           setVitalErrors((previous) => ({ ...previous, [field]: undefined }));
         }} />
+      {(asksPregnancy || stored.pregnancy) && (
+        <div className="flex flex-col gap-[5px]">
+          <span className="text-[11px] font-bold tracking-[0.02em] text-muted">{W.pregnancyLabel}</span>
+          <ToggleGroup
+            variant="chip"
+            label={W.pregnancyLabel}
+            value={values.pregnancy ?? ""}
+            onChange={(answer) => setValues((prev) => ({ ...prev, pregnancy: answer }))}
+            options={[
+              { value: Pregnancy.Yes, label: W.pregnancyYes },
+              { value: Pregnancy.No, label: W.pregnancyNo },
+              { value: Pregnancy.Unknown, label: W.pregnancyUnknown },
+            ]}
+          />
+        </div>
+      )}
       {FIELDS.map((field) => (
         <Field key={field.key} id={`visit-correction-${field.key}`} label={field.label}>
           <TextArea
-            value={values[field.key]}
+            value={values[field.key] ?? ""}
             placeholder={field.placeholder}
             onChange={(event) => {
               const value = event.target.value;

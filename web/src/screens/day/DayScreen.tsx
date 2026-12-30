@@ -18,6 +18,7 @@ import {
   undoMostRecentPatientMutation,
   undoMostRecentPaymentMutation,
 } from "../../db/mutate";
+import { seedPhaseTwoDemo } from "../../db/demoPhaseTwo";
 import { seedDatabase, seededVisitsDate } from "../../db/seed";
 import type {
   ClinicDay,
@@ -60,6 +61,8 @@ import CashCloseSheet from "./CashCloseSheet";
 import DayCloseSummaryPrint from "./DayCloseSummaryPrint";
 import { computeDayCounters } from "./dayCounters";
 import { computeDaySlotsSlab } from "./daySlotsSlab";
+import { latestResponses } from "../../domain/visitResponses";
+import type { VisitResponseKind } from "../../db/types";
 import DaySlab from "./DaySlab";
 import DayTiles from "./DayTiles";
 import DaySheet from "./DaySheet";
@@ -82,7 +85,7 @@ import { dayScreenStrings } from "./strings";
 import { formatMoneyAmount } from "../money";
 import type { UndoAction } from "./undoAction";
 import UndoToast from "./UndoToast";
-import { SEED_DAY_QUERY_PARAM } from "../../domain/appMode";
+import { isDemoModeRequested, SEED_DAY_QUERY_PARAM } from "../../domain/appMode";
 import { isSupportMode } from "../../auth/supportMode";
 
 interface StaticData {
@@ -108,6 +111,8 @@ interface DynamicData {
   formDataVisitIds: Set<string>;
   /** Today's non-void invoices at the selected location — the slab's money tiles, scoped exactly as cash-close's own total is. */
   invoicesAtLocationToday: Invoice[];
+  /** Each visit's latest answer to its confirmation link (P9; domain/visitResponses.ts). */
+  responseByVisitId: Map<string, VisitResponseKind>;
 }
 
 const NO_EXCEPTIONS: ScheduleException[] = [];
@@ -121,6 +126,7 @@ const EMPTY_DYNAMIC_DATA: DynamicData = {
   actorLabelByVisitId: new Map(),
   formDataVisitIds: new Set(),
   invoicesAtLocationToday: [],
+  responseByVisitId: new Map(),
 };
 
 // The undo action stays available for five minutes after any of the writes
@@ -296,7 +302,13 @@ export default function DayScreen({
     let cancelled = false;
 
     async function load() {
-      if (!isSupportMode()) await seedDatabase(db, { includeQueueDemo: true, realPinHash: true });
+      if (!isSupportMode()) {
+        const seeded = await seedDatabase(db, { includeQueueDemo: true, realPinHash: true });
+        // The demo clinic's phase 2 and 4 rows, only on a ?demo=1 demo that was
+        // just seeded: ?seedDay=1 reads its pinned day from a stored visit,
+        // which must stay one of the seed's own.
+        if (seeded && isDemoModeRequested() && !isSeedDayPinned) await seedPhaseTwoDemo(db);
+      }
       // Registration is transparent (Layer 1): right after the seed, this
       // writes the device row (migrating any pre-v8 localStorage id) and primes
       // the synchronous device-id cache the write path reads. It also yields
@@ -434,6 +446,8 @@ export default function DayScreen({
         }
       }
       const formDataVisitIds = new Set(formDataRows.map((row) => row.visit_id));
+      const responseByVisitId = latestResponses(await db.visit_responses.where("visit_id").anyOf(visits.map((visit) => visit.id)).toArray(),
+        new Map(visits.map((visit) => [visit.id, visit.created_at])));
       const invoicesAtLocationToday = invoicesAtLocation.filter(
         (invoice) => todayInCairo(new Date(invoice.issued_at)) === today,
       );
@@ -467,6 +481,7 @@ export default function DayScreen({
         actorLabelByVisitId,
         formDataVisitIds,
         invoicesAtLocationToday,
+        responseByVisitId,
       };
     }, [staticData, practitionersToShow, today, selectedLocationId]) ?? EMPTY_DYNAMIC_DATA;
 
@@ -1113,6 +1128,7 @@ export default function DayScreen({
               avgConsultMinutes={dynamicData.dayStateByPractitionerId.get(practitioner.id)?.avg_consult_minutes ?? null}
               actorLabelByVisitId={dynamicData.actorLabelByVisitId}
               formDataVisitIds={dynamicData.formDataVisitIds}
+              responseByVisitId={dynamicData.responseByVisitId}
               advancingVisitIds={advancingVisitIds}
               today={today}
               onTapEmptySlot={

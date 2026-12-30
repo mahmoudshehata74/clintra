@@ -229,7 +229,7 @@ migration runs — every organization provisioned later would have none.
 - e. `.pt-timeline` grouped by Cairo day, newest first; `.pt-day-h` "النهارده · d {month} yyyy" for today, else "d {month} · {the doctor's day's relative helper}", plus " · بداية خطة الرعاية" on a day a plan started. Events, time "H:mm": visit (`.visit`, "ز") — completed: "زيارة — {diagnosis}" (else "زيارة"), or "جلسة {service} · {n} من {count}" when a plan session links to it; `.d` "د. {doctor}" · `.dx` diagnosis · "شكوى: …" · "وصف N أدوية"; cancelled / no-show muted (field surface) as "زيارة اتلغت" / "ما حضرش"; nothing still to come (or in the room) shows; time = started_at, else scheduled_at. rx (`.rx`, "Rx") "وصفة طبية · N أدوية", bold drug names joined by "، " · "اتطبعت" / "لسه ما اتطبعتش" (a prescription with no drug left is not shown); time = created_at. msg (`.msg`, "✉") "{template} · واتساب/SMS", the body's first line · "اتفتحت" / "اتبعتت"; time = attempted_at. pay (`.pay`, "₤") "دفعة · {amount} ج.م {method}", "فاتورة {INV number} · <b>{staff}</b>"; time = created_at. note ("✎", no prototype class: the plain `.icn`) "ملاحظة الطبيب" with the visit's note, at the visit's time, only under "الكل" and "ملاحظات". The newest 100 events, "اعرض أقدم" for 100 more. Tapping a visit opens VisitFormSheet, a prescription the print sheet, a payment its InvoiceSheet (recording a payment there returns to the invoice); a message nothing.
 - f. Empty tab states: "لسه مفيش حاجة في ملف المريض", "لسه مفيش زيارات", "لسه مفيش وصفات", "لسه مفيش رسائل", "لسه مفيش مدفوعات", "لسه مفيش ملاحظات".
 - The method label is the app's own ("كاش", "فيزا", …), not the prototype's "نقدي".
-- g. The front desk does not read clinical text (`feat/assistant-hides-clinical-text`). `domain/clinicalAccess.ts`'s `readsClinicalText` is the one rule: the owner, a practitioner, and any membership tied to a practitioner read everything; an assistant or a manager does not. For them the profile leaves out the complaint, the diagnosis, the visit form's text, prescription items and the doctor's quick note. A visit reads "زيارة — خلصت" / "زيارة — ملغي" / "زيارة — لم يحضر" with "د. {doctor}" and its time; a prescription reads "وصفة طبية" with its doctor and "اتطبعت" / "لسه ما اتطبعتش"; neither opens a sheet; the note events are gone (so "ملاحظات" counts 0). Messages and payments read as before. The care plan sheet, from the profile or anywhere else, drops "التشخيص" from its hero for them (only the plan's own doctor can edit a plan, so its edit form needs no rule). The audit log already names only the patient on these rows. Presentation only: every row stays on the device and keeps syncing; this decides what a screen shows, not what the device holds or what the server sends, so it is not an access control against someone with the device's storage.
+- g. The front desk does not read clinical text (`feat/assistant-hides-clinical-text`). `domain/clinicalAccess.ts`'s `readsClinicalText` is the one rule: the owner, a practitioner, and any membership tied to a practitioner read everything; an assistant or a manager does not. For them the profile leaves out the complaint, the diagnosis, the visit form's text, prescription items and the doctor's quick note. A visit reads "زيارة — خلصت" / "زيارة — ملغي" / "زيارة — لم يحضر" with "د. {doctor}" and its time; a prescription reads "وصفة طبية" with its doctor and "اتطبعت" / "لسه ما اتطبعتش"; neither opens a sheet; the note events are gone (so "ملاحظات" counts 0). Messages and payments read as before. Since phases 2 and 4 (P8) the timeline also carries attachments, follow-ups and each visit's specialty form line: the front desk sees an attachment's title, kind and date with no thumbnail (its row opens the مرفقات tab, whose cards show no content and open nothing), follow-ups with their due or closing day and reason (no clinical text), and no specialty form line at all. The care plan sheet, from the profile or anywhere else, drops "التشخيص" from its hero for them (only the plan's own doctor can edit a plan, so its edit form needs no rule). The audit log already names only the patient on these rows. Presentation only: every row stays on the device and keeps syncing; this decides what a screen shows, not what the device holds or what the server sends, so it is not an access control against someone with the device's storage.
 
 ## Audit sync (feat/audit-sync)
 
@@ -679,3 +679,23 @@ show the pending PIN line for that owner and pull the membership update after
 the first device sets it. A stopped doctor is removed from new operational
 choices; linked members do not see doctor screens while that link is inactive.
 Past visits and reports retain the doctor's name.
+
+## Phases 2 and 4 (December 2026)
+
+Built package by package on `build/phase-2-4-ai` (local/build/START.md's order): follow-ups (P1, screen 20), the weekly
+report and the morning summary (P2, 21–22), prescriptions repeat, saved lists and durations (P3, 24), booking all of a
+plan's sessions (P4, 25), the clinical profile and visit fields (P5), specialty forms and the form builder (P6, 26–28),
+attachments (P7, 29), the pre-visit summary and timeline rows (P8, 23), the visit review (P10, 23 and 30, AI.md), the
+confirmation link and automatic messages (P9, 31–32). Each package's choices where the spec left room are in
+local/build/DECISIONS.md and its review in local/build/reviews/.
+
+Standing rules that came with them:
+- Server-written rows devices only pull (form definitions, visit answers, automatic messages) are written by SECURITY
+  DEFINER functions owned by a feature role, with a null-device ledger row under the clinic's `sync_seq` lock.
+- Nothing clinical leaves a clinic: the review's input is scrubbed of the patient's name and phone and never logged;
+  the link page shows no patient; automatic messages store no body and no phone.
+- The worker (`clintra:work reviews|messages`) logs in as `clintra_worker`, which may only execute the job functions,
+  and calls out with no transaction open. The review assistant and automatic messages are off everywhere until the
+  panel turns a clinic on; `REVIEW_ENABLED` and `MESSAGES_ENABLED` are the kill switches, applied with `deploy/recache.sh` (each release
+  caches its config, so editing the env files alone changes nothing).
+- The front desk sees attachments' titles, kinds and dates, never their contents, and no review.

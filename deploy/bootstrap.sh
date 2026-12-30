@@ -146,6 +146,7 @@ if [[ $recover == 1 ]]; then
     recover_secret "$SECRETS/db-owner" root clintra 640 'Offline clintra_owner password' '^[a-fA-F0-9]{64}$'
     recover_secret "$SECRETS/db-app" root clintra 640 'Offline clintra_app password' '^[a-fA-F0-9]{64}$'
     recover_secret "$SECRETS/db-admin" root clintra 640 'Offline clintra_admin_app password' '^[a-fA-F0-9]{64}$'
+    recover_secret "$SECRETS/db-worker" root clintra 640 'Offline clintra_worker password' '^[a-fA-F0-9]{64}$'
     recover_secret "$SECRETS/api-key" root clintra 640 'Offline API APP_KEY' '^base64:[A-Za-z0-9+/]{43}=$'
     recover_secret "$SECRETS/admin-key" root clintra 640 'Offline panel APP_KEY' '^base64:[A-Za-z0-9+/]{43}=$'
     # Admin TOTP seeds in the backup are encrypted with it; checked against the restored database below.
@@ -157,6 +158,7 @@ else
     secret_once "$SECRETS/db-owner" root clintra 640 "$(openssl rand -hex 32)"
     secret_once "$SECRETS/db-app" root clintra 640 "$(openssl rand -hex 32)"
     secret_once "$SECRETS/db-admin" root clintra 640 "$(openssl rand -hex 32)"
+    secret_once "$SECRETS/db-worker" root clintra 640 "$(openssl rand -hex 32)"
     secret_once "$SECRETS/api-key" root clintra 640 "base64:$(openssl rand -base64 32)"
     secret_once "$SECRETS/admin-key" root clintra 640 "base64:$(openssl rand -base64 32)"
     if [[ ! -e $SECRETS/panel-totp-key ]]; then
@@ -191,6 +193,7 @@ fi
 OWNER_PASSWORD=$(cat "$SECRETS/db-owner")
 APP_PASSWORD=$(cat "$SECRETS/db-app")
 ADMIN_PASSWORD=$(cat "$SECRETS/db-admin")
+WORKER_PASSWORD=$(cat "$SECRETS/db-worker")
 API_KEY=$(cat "$SECRETS/api-key")
 ADMIN_KEY=$(cat "$SECRETS/admin-key")
 PANEL_TOTP_KEY=$(cat "$SECRETS/panel-totp-key")
@@ -226,13 +229,33 @@ DB_PASSWORD=$APP_PASSWORD
 CORS_ALLOWED_ORIGINS=https://$APP_HOST
 TRUSTED_PROXIES=
 SCHEDULER_CONFIGURED=true
-ISOLATION_PROBE_ENABLED=false"
+ISOLATION_PROBE_ENABLED=false
+REVIEW_ENABLED=false
+REVIEW_PROVIDER=anthropic
+REVIEW_MODEL=
+MESSAGES_ENABLED=false
+MESSAGES_PROVIDER=whatsapp_cloud
+MESSAGES_LINK_BASE=https://$APP_HOST
+WHATSAPP_GRAPH_VERSION=
+WHATSAPP_PHONE_NUMBER_ID=
+WHATSAPP_TEMPLATE_CONFIRMATION=
+WHATSAPP_TEMPLATE_REMINDER="
+# The webhook (P9) reads Meta's app secret and verify token in the API pool; the owner adds them (deploy/README.md).
 write_env_once "$SECRETS/api-http.env" clintra-api "$api_common
-LOG_PATH=$BASE/shared/api/storage/logs/http.log"
+LOG_PATH=$BASE/shared/api/storage/logs/http.log
+WHATSAPP_APP_SECRET=
+WHATSAPP_VERIFY_TOKEN="
 write_env_once "$SECRETS/api-cli.env" clintra "$api_common
 LOG_PATH=$BASE/shared/api/storage/logs/cli.log
 DB_OWNER_USERNAME=clintra_owner
 DB_OWNER_PASSWORD=$OWNER_PASSWORD"
+# The worker's own: its login (not the API pool's), and the review provider's key, which the owner adds here
+# (deploy/README.md).
+write_env_once "$SECRETS/api-worker.env" clintra "$(grep -v '^DB_PASSWORD=' <<<"$api_common")
+LOG_PATH=$BASE/shared/api/storage/logs/worker.log
+DB_WORKER_PASSWORD=$WORKER_PASSWORD
+REVIEW_PROVIDER_KEY=
+WHATSAPP_TOKEN="
 admin_common="APP_ENV=production
 APP_DEBUG=false
 APP_KEY=$ADMIN_KEY
@@ -291,8 +314,12 @@ fi
     printf '\\set owner_password %s\n' "$OWNER_PASSWORD"
     printf '\\set app_password %s\n' "$APP_PASSWORD"
     printf '\\set admin_app_password %s\n' "$ADMIN_PASSWORD"
+    printf '\\set worker_password %s\n' "$WORKER_PASSWORD"
+    # The role scripts send passwords as literals: keep this session out of the server log.
+    printf "SET log_statement = 'none';\nSET log_min_duration_statement = -1;\nSET log_min_error_statement = 'panic';\n"
     printf '\\i %s/api/scripts/provision-roles.sql\n' "$BASE/source"
     printf '\\i %s/api/scripts/provision-admin-roles.sql\n' "$BASE/source"
+    printf '\\i %s/api/scripts/provision-feature-roles.sql\n' "$BASE/source"
 } | sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d clintra >/dev/null
 [[ $(sudo -u postgres psql -XAtqc "SELECT count(*) FROM pg_roles WHERE rolname = 'clintra_fixtures'") == 0 ]] || {
     echo 'clintra_fixtures exists; refusing production setup' >&2; exit 1;
@@ -353,11 +380,12 @@ if [[ $recover == 1 ]]; then
         }
         sudo -u postgres pgbackrest --stanza=clintra check
     fi
-    for role in owner app admin; do
+    for role in owner app admin worker; do
         case $role in
             owner) db_role=clintra_owner; db_password=$OWNER_PASSWORD ;;
             app) db_role=clintra_app; db_password=$APP_PASSWORD ;;
             admin) db_role=clintra_admin_app; db_password=$ADMIN_PASSWORD ;;
+            worker) db_role=clintra_worker; db_password=$WORKER_PASSWORD ;;
         esac
         PGPASSWORD="$db_password" psql -XAt -h 127.0.0.1 -p 5432 -U "$db_role" -d clintra -c 'SELECT 1' >/dev/null || {
             echo "Offline password for $db_role does not match restored cluster" >&2; exit 1;
@@ -464,6 +492,8 @@ if [[ $drill == 0 ]]; then
         systemctl enable --now "$timer.timer"
     done
 fi
+# Started by the first deploy, once a release is there to run.
+systemctl enable clintra-worker@reviews.service clintra-worker@messages.service
 printf '%s\n' "$config_hash" >/etc/clintra/.bootstrapped
 chmod 600 /etc/clintra/.bootstrapped
 if [[ $drill == 1 ]]; then

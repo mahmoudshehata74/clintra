@@ -1,18 +1,20 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useGuardedActingMembership } from "../../auth/useActingMembership";
 import { attemptSave } from "../../components/ui/attemptSave";
 import SaveFailedLine from "../../components/ui/SaveFailedLine";
 import { db, type ClintraDatabase } from "../../db/database";
 import { markVisitCompleted } from "../../db/visitAttendance";
-import { readsClinicalText } from "../../domain/clinicalAccess";
+import { CLINICAL_ENTITIES, readsClinicalText } from "../../domain/clinicalAccess";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { DISPLACED_BY_SERVER_REASON, SERVER_UNIQUE_CONFLICT_REASON, type DisplacedPayload } from "../../sync/pullCollisions";
 import { isRefusedGroupReview } from "../../sync/syncGroups";
 import { acknowledgeReview, discardMine, getReviewComparison, keepMine, type ReviewComparison } from "../../sync/reviewActions";
+import { isUploadReview, UPLOAD_REVIEW_PREFIX } from "../../sync/attachmentUploader";
 import {
   describeDisplacedContent,
   describeLostBooking,
+  refusedSessionBooking,
   describeReviewFieldDiffs,
   describeSupersededReviews,
   describeSyncReview,
@@ -23,7 +25,7 @@ import {
 import { useConnectionStatus } from "../../sync/useOnlineStatus";
 import type { SyncReview } from "../../db/types";
 import { useVisitAdvance } from "../doctor/useVisitAdvance";
-import { visitCorrectionStrings } from "../visit/strings";
+import { visitCorrectionStrings, visitWorkspaceStrings } from "../visit/strings";
 import Sheet from "./Sheet";
 import { dayScreenStrings } from "./strings";
 import VisitFormSheet from "./VisitFormSheet";
@@ -60,6 +62,10 @@ interface ReviewRow {
 
 /** The patient behind a displaced visit or a lost booking, so its summary can name them; null for any other row. */
 function displacedPatientId(review: SyncReview): string | null {
+  const session = refusedSessionBooking(review);
+  if (session) {
+    return (session.visit.patient_id as string | undefined) ?? null;
+  }
   if (review.entity !== "visits" || review.payload === null) {
     return null;
   }
@@ -68,6 +74,9 @@ function displacedPatientId(review: SyncReview): string | null {
   }
   return review.reason === SLOT_TAKEN_REASON ? (((review.payload as Record<string, unknown>).patient_id as string | undefined) ?? null) : null;
 }
+
+/** Asks the chip to open its review list from elsewhere (the morning summary's "راجعها"). */
+export const OPEN_SYNC_REVIEW_EVENT = "clintra:open-sync-review";
 
 /**
  * The day header's sync indicator: "متصل" while the network is up and
@@ -93,9 +102,15 @@ function displacedPatientId(review: SyncReview): string | null {
 export default function SyncStatusChip() {
   const connection = useConnectionStatus();
   const [isListOpen, setIsListOpen] = useState(false);
+  useEffect(() => {
+    const openList = () => setIsListOpen(true);
+    window.addEventListener(OPEN_SYNC_REVIEW_EVENT, openList);
+    return () => window.removeEventListener(OPEN_SYNC_REVIEW_EVENT, openList);
+  }, []);
   const [openVisitId, setOpenVisitId] = useState<string | null>(null);
   const access = useIdentityAccess();
-  const clinical = access.allows("clinical.view", readsClinicalText(useGuardedActingMembership()));
+  const actingMembership = useGuardedActingMembership();
+  const clinical = access.allows("clinical.view", readsClinicalText(actingMembership));
   const { advance, isCoolingDown, advanceError } = useVisitAdvance();
 
   const reviewRows =
@@ -164,7 +179,7 @@ export default function SyncStatusChip() {
                 <p className="text-sm">{describeSyncReview(review)}</p>
                 {lostBooking && <p className="rounded-control bg-field p-2 text-xs">{lostBooking}</p>}
 
-                {access.enforced && !clinical && (lostCorrection || ["visit_form_data", "visit_form_revisions", "prescriptions", "prescription_items"].includes(review.entity)) ? (
+                {access.enforced && !clinical && (lostCorrection || CLINICAL_ENTITIES.includes(review.entity)) ? (
                   <div className="flex shrink-0 gap-2">
                     <button type="button" onClick={() => void resolve(review.id, acknowledgeReview)} className="rounded-control border border-rule px-2 py-1 text-sm">
                       {dayScreenStrings.syncReviewAcknowledgeAction}
@@ -192,6 +207,13 @@ export default function SyncStatusChip() {
                       </button>
                     </div>
                   </>
+                ) : isUploadReview(review) ? (
+                  <RefusedUploadActions
+                    blobId={review.op_id.slice(UPLOAD_REVIEW_PREFIX.length)}
+                    // The content is clinical: who reads clinical text, or who added it, opens it; others close the line only.
+                    canOpen={clinical || (review.payload as { created_by?: string } | null)?.created_by === actingMembership?.id}
+                    onDone={() => void resolve(review.id, acknowledgeReview)}
+                  />
                 ) : isRefusedGroupReview(review) ? (
                   <div className="flex shrink-0 gap-2">
                     <button
@@ -286,6 +308,16 @@ function LostCorrectionText({ lost }: { lost: LostCorrection }) {
       <p>
         {visitCorrectionStrings.fieldComplaint}: {lost.complaint || visitCorrectionStrings.emptyValue}
       </p>
+      {lost.exam && (
+        <p>
+          {visitWorkspaceStrings.examLabel}: {lost.exam}
+        </p>
+      )}
+      {lost.investigations && (
+        <p>
+          {visitWorkspaceStrings.investigationsLabel}: {lost.investigations}
+        </p>
+      )}
       <p>
         {visitCorrectionStrings.fieldDiagnosis}: {lost.diagnosis || visitCorrectionStrings.emptyValue}
       </p>
@@ -337,3 +369,35 @@ function ReviewComparisonTable({ comparison }: { comparison: ReviewComparison })
   );
 }
 import { useIdentityAccess } from "../../auth/permissions";
+
+/**
+ * An attachment the server would not take: its file is still on this device
+ * (sync/attachmentUploader.ts keeps it, refused, never dropped) — "افتح الملف"
+ * saves a copy, "تمام" closes the line and keeps the file.
+ */
+function RefusedUploadActions({ blobId, canOpen, onDone }: { blobId: string; canOpen: boolean; onDone: () => void }) {
+  const blob = useLiveQuery(() => db.attachment_blobs.get(blobId), [blobId]);
+
+  function save() {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob.blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = blobId;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return (
+    <div className="flex shrink-0 gap-2">
+      {blob && canOpen && (
+        <button type="button" onClick={save} className="rounded-control border border-rule px-2 py-1 text-sm">
+          {dayScreenStrings.syncReviewOpenFile}
+        </button>
+      )}
+      <button type="button" onClick={onDone} className="rounded-control border border-rule px-2 py-1 text-sm">
+        {dayScreenStrings.syncReviewAcknowledgeAction}
+      </button>
+    </div>
+  );
+}

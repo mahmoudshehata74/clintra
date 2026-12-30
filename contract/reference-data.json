@@ -13,6 +13,34 @@
       "stall_days": null,
       "unit_label": "زيارة",
       "provider_label": "طبيب"
+    },
+    {
+      "id": "67733c85-fad8-4cde-8a6a-97c5a05464b1",
+      "org_id": null,
+      "key": "dental",
+      "name": "أسنان",
+      "generation": "none",
+      "default_count": null,
+      "gap_days": null,
+      "resource_type": null,
+      "pricing_mode": "per_item",
+      "stall_days": null,
+      "unit_label": "زيارة",
+      "provider_label": "طبيب"
+    },
+    {
+      "id": "99e85dc7-a862-4eda-b886-db9f636bf155",
+      "org_id": null,
+      "key": "physiotherapy",
+      "name": "علاج طبيعي",
+      "generation": "none",
+      "default_count": null,
+      "gap_days": null,
+      "resource_type": null,
+      "pricing_mode": "per_item",
+      "stall_days": null,
+      "unit_label": "جلسة",
+      "provider_label": "أخصائي"
     }
   ],
   "form_definitions": [
@@ -30,7 +58,44 @@
           { "key": "weight", "label": "الوزن" },
           { "key": "height", "label": "الطول" },
           { "key": "complaint", "label": "الشكوى الرئيسية" },
+          { "key": "exam", "label": "الفحص" },
+          { "key": "investigations", "label": "نتايج تحاليل وأشعة" },
+          { "key": "pregnancy", "label": "حمل" },
           { "key": "diagnosis", "label": "التشخيص" }
+        ]
+      }
+    },
+    {
+      "id": "30f2ce46-d2fe-4201-987a-6a2796640bf7",
+      "template_id": "67733c85-fad8-4cde-8a6a-97c5a05464b1",
+      "version": 1,
+      "is_current": true,
+      "schema": {
+        "version": 2,
+        "fields": [
+          { "key": "teeth", "label": "الأسنان", "type": "tooth_chart" },
+          { "key": "procedure", "label": "الإجراء النهارده", "type": "textarea" },
+          { "key": "next_step", "label": "الخطوة الجاية", "type": "text" }
+        ]
+      }
+    },
+    {
+      "id": "14395ac2-5c12-473c-b090-8b88c6092fc2",
+      "template_id": "99e85dc7-a862-4eda-b886-db9f636bf155",
+      "version": 1,
+      "is_current": true,
+      "schema": {
+        "version": 2,
+        "fields": [
+          { "key": "pain", "label": "الألم من 0 لـ 10", "type": "scale", "compare": true, "lowerIsBetter": true },
+          { "key": "range_of_motion", "label": "مدى الحركة (بالدرجة)", "type": "measures", "min": -30, "max": 180, "unit": "°", "compare": true,
+            "rows": [{ "label": "ثني الركبة", "side": true }, { "label": "فرد الركبة", "side": true }],
+            "suggestions": ["ثني الكتف", "فرد الكوع", "لف الرقبة"] },
+          { "key": "muscle_power", "label": "القوة العضلية من 0 لـ 5", "type": "measures", "min": 0, "max": 5, "compare": true,
+            "rows": [{ "label": "العضلة الرباعية", "side": true }], "suggestions": ["عضلات الكتف", "عضلات الضهر"] },
+          { "key": "done", "label": "اتعمل في الجلسة", "type": "multi",
+            "options": ["تمارين تقوية", "موجات فوق صوتية", "تنبيه كهربي", "علاج يدوي", "شد", "كمادات"] },
+          { "key": "home_exercises", "label": "تمارين البيت", "type": "textarea" }
         ]
       }
     }

@@ -479,3 +479,44 @@ sufficient on its own if it took visible hesitation to get there.
 
 Nothing above was fixed in this task, per the brief: these are recorded for
 a separate decision on which to pursue.
+
+## Phases 2 and 4: search, the day and the bundle (P11)
+
+Measured on the same machine and Chromium (161.0.8219.4), nothing else running, with `SEARCH_BENCHMARK=1`
+(e2e/patient-search-benchmark.spec.ts, desktop project, one worker, 15 cold samples each, medians). The baseline is
+`main` at 26a7737: the same spec file copied into a checkout of it, built with `pnpm build:e2e` and run with
+`BENCH_BASELINE=1`, which leaves out the attachments main has no table for.
+
+| | main (26a7737) | phases 2 and 4 |
+|---|---|---|
+| Search, 5,000 patients | 242 ms | 236 ms |
+| Search, 5,000 patients and 200 attachments | — | 238 ms |
+| Search, 5,000 patients, 200 attachments and 20,000 visits (main: no attachments) | 245 ms | 242 ms |
+| Opening the day, 5,000 patients | 173 ms | 199 ms |
+| Opening the day, 5,000 patients and 200 attachments | — | 200 ms |
+
+Search is timed from typing to the first result shown (the 120 ms debounce included). Opening the day is timed
+inside the page: from the reload's navigation start to the first render of the day's row, read from
+`performance.now()`, so neither the test driver nor its polling counts (an earlier run timed it from the driver and
+under load, and read about 1 s for both).
+
+Search holds its budget (under 0.5 s) and does not change. Opening the day is 26 ms (15 %) slower than main; it stays
+far inside its 1 s budget, and the 200 attachments make no difference. The cost is the larger main script to parse
+(below) and what the day screen loads at start (follow-ups, link answers, the morning summary's data on the doctor's
+screen). This is a recorded deviation (local/build/DECISIONS.md, P11), not a fix: the next step, if it matters on the
+clinic's tablet, is moving more of phases 2 and 4 out of the main script.
+
+Bundle (`pnpm build`, minified, gzip in brackets):
+
+| | main (26a7737) | phases 2 and 4 |
+|---|---|---|
+| Main script | 919.5 kB (269.6 kB) | 1,064.2 kB (316.7 kB) |
+| Pages and panels in chunks of their own | Gallery 16.6 kB | Gallery, follow-ups 9.6 kB, weekly report 7.3 kB, form builder 10.6 kB, review panel 22.0 kB, specialty form 6.7 + 15.5 kB, attachments 10.7 kB |
+| Styles | 87.4 kB (14.0 kB) | 94.3 kB (15.2 kB) |
+
+The visit workspace and the patient profile sheet stay in the main script: they are imported statically by the sync
+review and the profile itself, so a lazy import would not split them (Vite reports it ineffective).
+
+A page still running an older release after a deploy can ask for a chunk that is gone: Vite fires
+`vite:preloadError`, and src/domain/chunkReload.ts reloads the page once to pick up the new release (at most once a
+minute, so a chunk that is truly missing cannot loop; without session storage it lets the error through).

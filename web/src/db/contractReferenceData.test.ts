@@ -13,8 +13,10 @@ describe("ensureContractReferenceData", () => {
 
     await ensureContractReferenceData(db);
 
-    expect(await db.specialty_templates.toArray()).toEqual(CONTRACT_SPECIALTY_TEMPLATES);
-    expect(await db.form_definitions.toArray()).toEqual(CONTRACT_FORM_DEFINITIONS);
+    // Every contract row (general, and since P6 dental and physiotherapy), whatever order the store keeps them in.
+    const byId = <T extends { id: string }>(rows: readonly T[]) => [...rows].sort((a, b) => a.id.localeCompare(b.id));
+    expect(byId(await db.specialty_templates.toArray())).toEqual(byId(CONTRACT_SPECIALTY_TEMPLATES));
+    expect(byId(await db.form_definitions.toArray())).toEqual(byId(CONTRACT_FORM_DEFINITIONS));
     expect((await findGeneralFormDefinition(db)).id).toBe(CONTRACT_FORM_DEFINITIONS[0].id);
     expect(await db.sync_ops.count()).toBe(0);
     expect(await db.audit_log.count()).toBe(0);
@@ -27,10 +29,32 @@ describe("ensureContractReferenceData", () => {
     const definitions = await db.form_definitions.toArray();
 
     await ensureContractReferenceData(db);
+    const afterOnce = { templates: await db.specialty_templates.toArray(), definitions: await db.form_definitions.toArray() };
     await ensureContractReferenceData(db);
 
-    expect(await db.specialty_templates.toArray()).toEqual(templates);
-    expect(await db.form_definitions.toArray()).toEqual(definitions);
+    // The seeded rows stay as they were; the contract's other rows are added once.
+    for (const template of templates) {
+      expect(await db.specialty_templates.get(template.id)).toEqual(template);
+    }
+    for (const definition of definitions) {
+      expect(await db.form_definitions.get(definition.id)).toEqual(definition);
+    }
+    expect(await db.specialty_templates.count()).toBe(CONTRACT_SPECIALTY_TEMPLATES.length);
+    expect(await db.form_definitions.count()).toBe(CONTRACT_FORM_DEFINITIONS.length);
+    expect(await db.specialty_templates.toArray()).toEqual(afterOnce.templates);
+    expect(await db.form_definitions.toArray()).toEqual(afterOnce.definitions);
+  });
+
+  it("refreshes a stored form definition whose content differs from the contract's (a device from before exam, investigations and pregnancy)", async () => {
+    const db = fresh();
+    await ensureContractReferenceData(db);
+    const [contract] = CONTRACT_FORM_DEFINITIONS;
+    await db.form_definitions.put({ ...contract, schema: { fields: [{ key: "complaint", label: "الشكوى الرئيسية" }, { key: "diagnosis", label: "التشخيص" }] } });
+
+    await ensureContractReferenceData(db);
+
+    expect(await db.form_definitions.get(contract.id)).toEqual(contract);
+    expect(await db.sync_ops.count()).toBe(0);
   });
 
   it("matches the rows the demo seed writes", async () => {

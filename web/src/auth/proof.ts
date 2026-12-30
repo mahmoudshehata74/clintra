@@ -9,8 +9,9 @@ function base64url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
-async function sha256(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(value));
+/** Hex SHA-256 of text (as UTF-8) or of raw bytes (an attachment's body, P7). */
+async function sha256(value: string | Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", typeof value === "string" ? encoder.encode(value) : (value as Uint8Array<ArrayBuffer>));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -18,7 +19,7 @@ function canonicalWireJson(value: unknown): string {
   return canonicalizeJcs(JSON.parse(JSON.stringify(value)));
 }
 
-export async function requestMessage(method: string, pathWithQuery: string, unixMs: number, nonce: string, body: string): Promise<string> {
+export async function requestMessage(method: string, pathWithQuery: string, unixMs: number, nonce: string, body: string | Uint8Array): Promise<string> {
   return ["clintra-req-v1", method.toUpperCase(), pathWithQuery, unixMs, nonce, await sha256(body)].join("\n");
 }
 
@@ -42,7 +43,7 @@ export async function signProof(privateKey: CryptoKey, message: string): Promise
 }
 
 export async function requestProof(
-  privateKey: CryptoKey, method: string, url: string, body: string, unixMs: number, credentialId?: string,
+  privateKey: CryptoKey, method: string, url: string, body: string | Uint8Array, unixMs: number, credentialId?: string,
 ): Promise<string> {
   // Only the path and query are signed; a relative URL needs some base to parse.
   const { pathname, search } = new URL(url, globalThis.location?.href ?? "http://localhost");

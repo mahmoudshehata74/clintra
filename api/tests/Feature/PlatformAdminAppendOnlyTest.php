@@ -58,4 +58,5 @@ test('the admin log trigger refuses mutation even when the caller is temporarily
     'clintra_owner', 'clintra_fixtures', 'clintra_rls', 'clintra_provision', 'clintra_mint', 'clintra_register', 'clintra_staff', 'clintra_auth',
     'clintra_admin_auth', 'clintra_admin_provision', 'clintra_admin_mint', 'clintra_admin_device', 'clintra_admin_org',
     'clintra_admin_stats', 'clintra_admin_support', 'clintra_support',
+    'clintra_jobs', 'clintra_forms', 'clintra_links', 'clintra_admin_features',
 ])->with(['UPDATE', 'DELETE', 'TRUNCATE']);

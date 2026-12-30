@@ -1446,3 +1446,303 @@ Server only; no local store change. `2026_09_12_000071` to `000073`
   each.
 - `clintra_app` holds only the writes the API makes.
 
+
+## v32 additions
+
+### follow_ups (phases 2 and 4, P1)
+
+`docs/design-phase-2-4.md`, P1; screen 20 and screen 23's "متابعة بعد". The
+follow-up a visit's practitioner asked for, one row per visit and never
+deleted. A table of its own, not a visit column: a visit on a closed day must
+not change later, while its follow-up does.
+
+| Column | Type | Null | Meaning |
+|---|---|---|---|
+| `id` | uuid | no | client-generated |
+| `org_id` | uuid → organizations | no | the visit's organization |
+| `location_id` | uuid → locations | no | the visit's branch |
+| `patient_id` | uuid → patients | no | the visit's patient |
+| `practitioner_id` | uuid → practitioners | no | the visit's practitioner |
+| `visit_id` | uuid → visits, unique | no | the visit that asked for it |
+| `due_date` | date | no | after the visit's day, at most 730 days after it |
+| `status` | text | no | `open` or `closed` |
+| `closed_reason` | text | yes | `not_needed`, `refused` or `unreachable`; null while open |
+| `closed_by` | uuid → memberships | yes | who closed it; null while open |
+| `closed_at` | timestamptz | yes | when; null while open |
+| `created_by` | uuid → memberships | no | the practitioner's login that set it first |
+| `created_at` | timestamptz | no | when, on the device |
+| `rev` | integer, default 1 | no | the shared `enforce_row_rev()` |
+
+Every reference is bound to the organization (`(column, org_id)` keys). A
+CHECK holds open = no reason, closer or time, and closed = all three. Only
+`due_date`, `status`, `closed_reason`, `closed_by` and `closed_at` change; the
+visit, patient, practitioner, branch and creator are fixed
+(`column_not_writable`), and a delete is `follow_up_immutable`.
+
+Derived, never stored (`domain/followUps.ts`): *booked* while the same
+patient has a later visit (a later day) with the same practitioner that
+still holds its slot, *done* once such a visit is completed; a cancelled,
+missed or moved one holds nothing, so the follow-up is waiting again.
+
+Writes (`db/followUps.ts`): `setVisitFollowUp` — the visit's own
+practitioner, while the visit is in the room or completed; a date opens it
+(a closed one is opened again), "من غير متابعة" closes it as `not_needed`
+(made that way, its due date is the visit's day plus a week);
+`closeFollowUp` — anyone who sees it, with a reason. The server holds the
+same rules (`SyncOpApplier`'s follow-up rule): `follow_up_invalid` for a row
+that is not well formed, names another visit's patient, practitioner or
+branch, or is set while the visit is not in the room or completed;
+`conflict_visit_has_follow_up` for a second row of a visit; in an
+identity-enforced organization only the visit's practitioner sets it
+(`permission_denied`), anyone who sees it may close it; `created_by` and
+`closed_by` name the acting person (`actor_not_in_org`, `actor_mismatch`).
+
+The message template key `followup_due` ("متابعة متأخرة", editable) joins
+both template CHECKs. "مقترح النهارده" suggests it from two days before a due
+date to fourteen after, for an open follow-up neither booked nor done, until
+a reminder is opened for the visit on or after the day that window opened.
+
+Server: `2026_09_12_000091_create_follow_ups_table.php`; pull carries the rows,
+and the bootstrap sends those whose visit is in the window and every open one
+(stage 12). Policy: the visits scope (organization, branch, practitioner) for
+USING and WITH CHECK. `api/docs/rls.md`'s "Follow-ups".
+
+Local: database version 32, a new store `follow_ups: "id, &visit_id,
+patient_id, due_date"`; nothing to backfill. Versions 1-31 are unchanged.
+
+## v33 additions
+
+### prescription_items: a duration as a number (phases 2 and 4, P3)
+
+`docs/design-phase-2-4.md`, P3; screen 24. Two columns beside `duration`,
+whose text is still what prints:
+
+| Column | Type | Null | Meaning |
+|---|---|---|---|
+| `duration_days` | smallint | yes | 1 to 730, read from `duration` (`domain/rxDuration.ts`); null when the text says no number, or ongoing |
+| `is_ongoing` | boolean, default false | no | "مستمر": no end, so no days (a CHECK) |
+
+The visit's duration chips (3 أيام، 5 أيام، أسبوع، أسبوعين، شهر، مستمر) fill the
+text; the writer reads the number from whatever text is there, in Arabic or
+English ("7 أيام", "10 days"; a month is 30 days). A row written before them
+reads as no days and not ongoing (Dexie v33 and the server's defaults).
+`SyncOpApplier` refuses a pushed value outside those bounds as
+`prescription_item_invalid`.
+
+*Run out* is derived, never stored (`domain/rxRunOut.ts`, read by P8): a
+drug on a printed prescription whose print day (Cairo) plus its days is
+before today, not ongoing, that no later prescription of the same patient
+names again (trimmed, case-blind, single spaces).
+
+### prescription_templates ("روشتات محفوظة")
+
+A practitioner's saved drug lists, added to a visit's prescription in one
+tap. Never deleted: archived.
+
+| Column | Type | Null | Meaning |
+|---|---|---|---|
+| `id` | uuid | no | client-generated |
+| `org_id` | uuid → organizations | no | |
+| `practitioner_id` | uuid → practitioners | no | whose list it is |
+| `name` | text | no | 1 to 80 characters; one active name per practitioner, trimmed and case-blind |
+| `items` | jsonb | no | 1 to 20 drug lines: `name`, `form`, `instructions`, `duration`, `duration_days`, `is_ongoing`, `note` |
+| `archived_at` | timestamptz | yes | set by "امسحها" |
+| `created_by` | uuid → memberships | no | the practitioner's login that saved it |
+| `created_at` | timestamptz | no | when, on the device |
+| `rev` | integer, default 1 | no | the shared `enforce_row_rev()` |
+
+Only `name`, `items` and `archived_at` change. Writes
+(`db/prescriptionTemplates.ts`): `saveTemplate` ("احفظ دي", the visit's
+current drugs), `updateTemplate` ("عدّل": rename, a drug taken out),
+`archiveTemplate` ("امسحها"); only the practitioner it belongs to. In
+`db/prescriptions.ts`, `addTemplateToVisit` ("ضيفها") and
+`repeatLastPrescription` ("كرّر آخر وصفة": the patient's most recent earlier
+prescription with a drug, any doctor's) add drug lines to the visit's
+prescription in one transaction, creating it numbered when needed, and leave
+out a drug it already names. Nothing is printed or locked by either.
+
+The server (`SyncOpApplier`'s saved-list rule): a delete is
+`prescription_template_immutable`; a row that is not well formed is
+`prescription_template_invalid`; a second active name is
+`conflict_template_name_taken`; in an identity-enforced organization only the
+practitioner it belongs to writes it (`permission_denied`); unenforced, that
+is the web writer's rule only, as for prescriptions. Clinical: a support
+session without clinical access never receives it, and the device shows it
+only to someone who reads clinical text.
+
+Server: `2026_09_12_000092_add_prescription_durations_and_templates.php`;
+pull carries the rows, the bootstrap sends every active one (stage 13).
+Policy: the organization and `allowed_practitioners()` for USING and WITH
+CHECK. `api/docs/rls.md`'s "Saved prescription lists".
+
+## v34 additions
+
+### patient_clinical_profiles (phases 2 and 4, P5)
+
+`docs/design-phase-2-4.md`, P5; screen 23's `.clin`. One per patient, clinical.
+
+| Column | Type | Null | Meaning |
+|---|---|---|---|
+| `id` | uuid | no | client-generated |
+| `org_id` | uuid → organizations | no | |
+| `patient_id` | uuid → patients, unique | no | |
+| `allergies` | jsonb, default `[]` | no | trimmed text, at most 20 |
+| `no_known_allergies` | boolean, default false | no | "مفيش حساسية معروفة"; excludes a listed allergy (a CHECK) |
+| `chronic_conditions` | jsonb, default `[]` | no | trimmed text, at most 20 |
+| `current_medications` | jsonb, default `[]` | no | `{name, dose}`, at most 30 |
+| `updated_by` | uuid → memberships | no | who changed it last (an actor claim) |
+| `updated_at` | timestamptz | no | |
+| `rev` | integer, default 1 | no | the shared `enforce_row_rev()` |
+
+Never deleted (`clinical_profile_immutable`); its patient never changes. Writes (`db/clinicalProfiles.ts`):
+`saveClinicalProfile`, by any practitioner of the clinic who sees the patient; lists cleaned (trimmed, empties left
+out, a repeat kept once). The server: `clinical_profile_invalid` for a list out of shape or bounds, or "no known
+allergies" with one listed; `conflict_patient_has_profile` for a second row; `permission_denied` for a member with no
+practitioner in an identity-enforced organization. Clinical: support never receives it; the device shows it only to
+someone who reads clinical text. "Never recorded" (no row, or no allergy and no "none known") reads "مش متسجّل حساسية",
+not "مفيش حساسية معروفة" (`domain/clinicalProfile.ts`'s `clinicalStrip`).
+
+### The general form's exam, investigations and pregnancy
+
+The current general form definition gains optional keys `exam` and `investigations` (text) and `pregnancy`
+(`yes` | `no` | `unknown`), on the same definition (`contract/reference-data.json`; the server's 000093 updates the
+stored row; `ensureContractReferenceData` now also refreshes a device's stored definition whose content differs). Old
+rows read them as empty. "حمل" is asked only of a patient recorded female, aged 12 to 55 or of unknown age
+(`asksPregnancy`). The keys go through autosave, corrections and their history, the profile's timeline, the audit
+verbs and the lost-correction review text; nothing new prints. The server refuses a pregnancy answer outside the three,
+or a non-text exam or investigations (`invalid_form_value`), and the front desk's vitals-only write may carry them only
+empty.
+
+Server: `2026_09_12_000093_add_clinical_profiles_and_visit_fields.php`; pull carries the profiles, the bootstrap sends
+those of the window's patients (stage 14). Policy: `org_id = current_org()` for USING and WITH CHECK.
+## v35 additions
+
+### Specialty forms (phases 2 and 4, P6)
+
+`docs/design-phase-2-4.md`, P6; screens 26, 27 and 28. A visit keeps its
+general `visit_form_data` row and may have one more, for its practitioner's
+specialty form: `practitioners.specialty_id` names it (`general` means none),
+and the row keeps the `form_definition_id` it was written with. A visit with
+no row yet uses the template's current version.
+
+A version-2 definition is `{version: 2, fields: [{key, label, type, …}]}`:
+`text`, `textarea`, `number` (`min`, `max`, `step`, `unit`), `scale` (0 to
+10), `choice` and `multi` (`options`, 2 to 20), `yesno`, `measures` (rows of
+`{label, side, value}`; `min`, `max`, `unit`, `rows`, `suggestions`),
+`heading`, and `tooth_chart` (a system form's only). `compare: true` on
+number, scale and measures; `lowerIsBetter` for pain. At most 30 fields,
+labels at most 80 characters, keys `^[a-z][a-z0-9_]{0,39}$`. One validator
+in `web/src/domain/formSchema.ts` and `App\Support\Forms\FormSchema`, held
+to the same cases (`contract/form-schema-cases.json`), checks a definition
+and a form's data (at most 64 KB).
+
+The tooth chart's data is `{teeth: {"36": [{finding, surfaces?}]}}`: FDI
+numbers (32 permanent, 20 primary); findings `caries` and `filled` (with
+surfaces `O M D B L`), `root_canal`, `crown`, `implant`, `to_extract`,
+`missing`.
+
+The system forms `dental` and `physiotherapy` come with fixed ids from
+`contract/reference-data.json` (`2026_09_12_000094`). A clinic's own
+(`2026_09_12_000095`):
+
+| Table | Column | Type | Meaning |
+|---|---|---|---|
+| `specialty_templates` | `rev` | integer | `enforce_row_rev()`; pulled like a synced row |
+| `specialty_templates` | `archived_at` | timestamptz, null | the form removed: no doctor picks it again; written visits keep theirs |
+| `form_definitions` | `rev` | integer | `enforce_row_rev()` |
+
+Both tables are pull-only (`SyncableTables::PULL_ONLY`): written by
+`publish_form()` and `archive_form()` (`POST /api/forms`,
+`POST /api/forms/{template}/archive`), never pushed. One current version per
+template (`form_definitions_one_current`), versions unique per template.
+Dexie's schema is unchanged; the stored rows gain the optional columns.
+
+## v36 additions
+
+### Attachments (phases 2 and 4, P7)
+
+`docs/design-phase-2-4.md`, P7; screen 29. Dexie skips v35 (P6's v35 changed
+no store) so the version matches this section.
+
+`attachments` (synced, `2026_09_12_000096`): a patient's file's metadata.
+
+| Column | Type | Null | Meaning |
+|---|---|---|---|
+| `id` | uuid | no | made on the device |
+| `org_id`, `location_id`, `patient_id` | uuid | no | composite keys to the organization |
+| `visit_id` | uuid | yes | the visit it was added from, of the same patient |
+| `kind` | text | no | `photo`, `xray`, `lab`, `report`, `other` |
+| `title` | text | no | trimmed, 1 to 120 characters; a support session receives null |
+| `taken_on` | date | no | not after today on the device |
+| `mime` | text | no | `image/jpeg`, `image/png`, `image/webp`, `application/pdf` |
+| `size_bytes` | integer | no | 1 byte to 8 MB |
+| `sha256` | text | no | lower-case hex of the file |
+| `width`, `height` | integer | yes | both or neither |
+| `has_thumb` | boolean | no | a thumbnail follows the file |
+| `created_by`, `created_at` | uuid, timestamptz | no | who added it, when |
+| `removed_at`, `removed_by` | timestamptz, uuid | yes | both or neither; never undone |
+| `rev` | integer | no | `enforce_row_rev()` |
+
+Only `title`, `kind`, `taken_on` and the removal columns change; a row is
+never deleted. RLS: `org_id = current_org()` (organization-wide, like the
+patient).
+
+`attachment_files` (never synced, never in a bootstrap): `attachment_id`
+(primary key, composite key to `attachments`), `org_id`, `content bytea`
+(1 byte to 8 MB), `thumb bytea` (at most 60 KB), `uploaded_at`. Written and
+read only by `PUT`/`GET /api/attachments/{id}/file|thumb`
+(`AttachmentFileController` behind `AttachmentStore`); `clintra_app` may
+insert a row and add its thumbnail, never change or delete the bytes.
+
+On the device, `attachment_blobs` (local only): `id` (`<attachment
+id>:file|thumb`), `attachment_id`, `part`, `blob`, `size`, `state`
+(`waiting`, `uploaded`, `refused`), `refusal`, `used_at`. A waiting or
+refused copy is never dropped; uploaded copies are a cache of 200 MB, the
+least recently used dropped first.
+
+### Visit reviews (phases 2 and 4, P10)
+
+AI.md; screens 23, 30 and 32. Server-side only (`2026_09_12_000098`), never
+synced, read over HTTP (`ReviewController`); Dexie's schema is unchanged.
+
+- `clinic_review_settings`: `org_id` (primary key), `mode` (`off`, `silent`,
+  `visible`; no row is off), `monthly_cap` (default 500), `updated_at`.
+- `visit_reviews`: `id` (made on the device, so a repeated request is one
+  review), `org_id`, `location_id`, `visit_id`, `patient_id`,
+  `practitioner_id`, `requested_by` (composite keys), `mode` (`silent`,
+  `visible`), `status` (`queued`, `running`, `done`, `failed`, `cancelled`,
+  `expired`), `input jsonb` (null once the review ends), `input_hash`,
+  `result jsonb`, `failure`, `provider`, `model`, `prompt_version`,
+  `input_tokens`, `output_tokens`, `created_at`, `started_at`,
+  `finished_at`.
+- `visit_review_marks` (append-only): `id`, `org_id`, `review_id`, `item`
+  (a suggestion's index, or null), `mark` (`added`, `dismissed`, `useful`,
+  `neutral`, `wrong`), `marked_by`, `marked_at`.
+
+`patient_clinical_profiles` gains `review_consent` (`yes`, `no` or null),
+`review_consent_by` and `review_consent_at`, set together, synced and audited
+with the rest of the row; the device's stored rows gain the optional columns.
+
+## v37 additions
+
+### Confirmation links and automatic messages (phases 2 and 4, P9)
+
+SPEC, P9; screens 31 and 32.
+
+- `visit_links` (synced, `2026_09_12_000099`): `id`, `org_id`, `visit_id`, `token_hash` (lower-case sha256 hex of a
+  128-bit base64url token, unique), `expires_at` (the end of the visit's day in Cairo), `created_by`, `created_at`,
+  `rev`. Made once by the device that opens the message (or by the messages worker); never changed. The token is only
+  in the text handed to WhatsApp.
+- `visit_responses` (pull-only): `id`, `org_id`, `visit_id`, `link_id` (null for a WhatsApp button reply),
+  `response` (`coming` | `postpone`), `created_at`, `source_message_id` (a reply's own WhatsApp id, unique), `rev`. The
+  latest one wins. Written only by `link_respond()` and `messages_webhook()`.
+- `patients.messages_opt_out` (boolean, default false, synced): no automatic messages.
+- `clinic_message_settings` (server only, `2026_09_12_000100`): `org_id`, `enabled`, `confirmation`, `reminder`,
+  `monthly_cap` (default 300), `updated_at`; written from the panel.
+- `auto_messages` (pull-only): `id`, `org_id`, `location_id`, `visit_id`, `patient_id`, `template_key`
+  (`booking_confirmation` | `appointment_reminder`), `visit_at`, `status` (`queued` | `sent` | `delivered` | `read` |
+  `failed` | `skipped`), `reason`, `provider_message_id`, `claimed_at`, `sent_at`, `created_at`, `updated_at`, `rev`;
+  unique (`visit_id`, `template_key`, `visit_at`). No body and no phone.
+
+Dexie v37 adds the stores `visit_links` (`id, visit_id`), `visit_responses` (`id, visit_id`) and `auto_messages`
+(`id, visit_id, patient_id`).

@@ -66,6 +66,16 @@ Backups taken before a rotation hold the seeds under the old key, and
 backups from before N-8 hold them in clear: if such a backup is exposed,
 reset every admin's TOTP (`clintra:admin:reset-totp`).
 
+A host bootstrapped before phases 2 and 4 has none of their database roles
+(`clintra_jobs`, `clintra_forms`, `clintra_links`, `clintra_admin_features`
+and the worker's login `clintra_worker`) and `deploy.sh` refuses to run: once, as root, from
+a checkout of the release that brings them (`$BASE/source` after a
+`git pull`, say), run `bash deploy/feature-roles.sh install`. It creates
+the worker's password (`/etc/clintra/secrets/db-worker`) and the five roles
+through `api/scripts/provision-feature-roles.sql`, changing no existing role
+or password, and prints the new password once: store it offline with the
+other database passwords, then deploy.
+
 Completed bootstrap is safe to repeat; it keeps existing keys and passwords.
 An incomplete run that already made a B2 backup stops for recovery review.
 Review changes to `/etc/clintra/clintra.conf` and generated environment
@@ -147,7 +157,8 @@ of the same release family. On the new server, run
 `bash deploy/bootstrap.sh --recover` as root. Before it stops PostgreSQL and
 restores, type exactly `the old server is powered off` at its prompt. Any
 other response stops recovery. The script also prompts without echo for
-the three original database role passwords, both original `APP_KEY` values,
+the four original database role passwords (`clintra_owner`, `clintra_app`,
+`clintra_admin_app`, `clintra_worker`), both original `APP_KEY` values,
 PANEL_TOTP_KEY (checked against the restored admin seeds),
 the pgBackRest cipher passphrase, and the B2 application key ID and secret.
 Have every value in the offline password manager before starting. For a
@@ -211,6 +222,33 @@ the region/endpoint options, and client-side cipher behavior:
 Inspect `systemctl status` for nginx, php8.3-fpm, postgresql, fail2ban,
 the scheduler and backup timers. Check `journalctl -u` for the failing unit,
 `nginx -t` before any reload, `sudo -u postgres pgbackrest --stanza=clintra
-info`, TLS validity, free disk, and `selftest.sh`. No queue worker is
-configured: the current API and panel have no queued jobs, notifications,
-or queued mail dispatches. Recheck this when adding such features.
+info`, TLS validity, free disk, and `selftest.sh`. The background worker
+runs as `clintra-worker@reviews.service` (`php artisan clintra:work reviews`,
+one instance per queue), restarted by every deploy; `journalctl -u
+clintra-worker@reviews` shows it, and `selftest.sh` checks it is active and
+logs in as `clintra_worker` with the job functions. Laravel's own queue is
+not used.
+
+The visit review (AI.md) stays off everywhere until both are set: in
+`/etc/clintra/secrets/api-http.env`, `api-cli.env` and `api-worker.env`,
+`REVIEW_ENABLED=true` and `REVIEW_MODEL=<model>`; in
+`/etc/clintra/secrets/api-worker.env` alone (root and `clintra` only)
+`REVIEW_PROVIDER_KEY=<key>`. `REVIEW_ENABLED=false` in any of them is the kill
+switch: the API asks nothing and the worker sends nothing it still holds.
+
+Each release caches its config when it is deployed, so an edit to these env files does nothing on its own: restarting
+the services keeps the old cache, and deploying the same commit again exits as "Already active". After any edit (a
+switch turned on or off, a rotated key), run `sudo bash deploy/recache.sh` from the active release's checkout: it
+rebuilds the API's CLI, worker and HTTP config caches, reloads PHP-FPM and restarts both workers.
+
+Automatic messages (P9) stay off until set: a Meta app with WhatsApp Cloud API, a phone number, and two approved
+templates (confirmation and reminder) whose body takes six parameters in this order — clinic, day, time, doctor,
+clinic phone, confirmation link. In `api-cli.env`, `api-http.env` and `api-worker.env`: `MESSAGES_ENABLED=true`,
+`WHATSAPP_GRAPH_VERSION`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_CONFIRMATION`, `WHATSAPP_TEMPLATE_REMINDER`
+(`MESSAGES_LINK_BASE` is the app's address already). In `api-worker.env` alone `WHATSAPP_TOKEN`; in `api-http.env`
+alone `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN` (the webhook, `https://$API_HOST/api/webhooks/whatsapp`).
+The worker runs as `clintra-worker@messages`. Then `recache.sh` (above), and each clinic is turned on from the panel.
+`MESSAGES_ENABLED=false` and `recache.sh` is the kill switch.  Hosts
+bootstrapped before this kit have no `api-worker.env` and no `REVIEW_*`
+lines: create the file as bootstrap.sh does (mode 640, `root:clintra`) and
+add the lines by hand, then deploy.

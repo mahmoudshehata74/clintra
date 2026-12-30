@@ -3,6 +3,7 @@ import Ltr from "../../components/Ltr";
 import { SheetPanelBody } from "../../components/ui/SheetPanel";
 import { db } from "../../db/database";
 import type { VisitFormRevision } from "../../db/types";
+import type { FormSchemaV2 } from "../../domain/formSchema";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { staffName } from "../../domain/staffName";
 import Sheet from "../day/Sheet";
@@ -13,6 +14,8 @@ import { visitCorrectionStrings as T } from "./strings";
 interface HistoryData {
   revisions: VisitFormRevision[];
   names: Map<string, string>;
+  /** revision id → its specialty form's definition (P6); the general form's revisions have none. */
+  specialtySchemas: Map<string, FormSchemaV2>;
 }
 
 /**
@@ -37,10 +40,20 @@ export default function CorrectionHistorySheet({ visitId, onDismiss }: { visitId
         names.set(membership.id, name);
       }
     }
-    return { revisions, names };
+    const rows = await db.visit_form_data.bulkGet([...new Set(revisions.map((revision) => revision.visit_form_data_id))]);
+    const definitions = await db.form_definitions.bulkGet([...new Set(rows.flatMap((row) => (row ? [row.form_definition_id] : [])))]);
+    const schemaOfRow = new Map(rows.flatMap((row) => {
+      const schema = definitions.find((definition) => definition?.id === row?.form_definition_id)?.schema as FormSchemaV2 | undefined;
+      return row && schema?.version === 2 ? [[row.id, schema] as const] : [];
+    }));
+    const specialtySchemas = new Map(revisions.flatMap((revision) => {
+      const schema = schemaOfRow.get(revision.visit_form_data_id);
+      return schema ? [[revision.id, schema] as const] : [];
+    }));
+    return { revisions, names, specialtySchemas };
   }, [visitId]);
 
-  const entries = data ? buildCorrectionHistory(data.revisions, data.names) : [];
+  const entries = data ? buildCorrectionHistory(data.revisions, data.names, data.specialtySchemas) : [];
 
   return createPortal(
     <Sheet onDismiss={onDismiss}>

@@ -25,13 +25,14 @@ const ALL_VALUES: TemplateValues = {
 };
 
 describe("the template definitions", () => {
-  it("are the six keys, in display order, with their names, descriptions and kinds", () => {
+  it("are the seven keys, in display order, with their names, descriptions and kinds", () => {
     expect(MESSAGE_TEMPLATES.map((t) => [t.key, t.name, t.description, t.kind, t.editable])).toEqual([
       ["booking_confirmation", "تأكيد الحجز", "بعد الحجز", "مقترح", true],
       ["appointment_reminder", "تذكير بالموعد", "قبل الموعد بيوم", "مقترح", true],
       ["post_visit_followup", "متابعة بعد الزيارة", "بعد الزيارة بيومين", "اختياري", true],
       ["care_plan_session_reminder", "تذكير جلسة خطة", "للمرضى في خطط رعاية", "مقترح", true],
       ["balance_reminder", "تذكير برصيد متبقي", "بعد الفاتورة بأسبوع", "اختياري", true],
+      ["followup_due", "متابعة متأخرة", "لما ميعاد المتابعة يعدّي", "مقترح", true],
       ["custom", "رسالة مخصصة", "تُكتب يدوياً", "يدوي", false],
     ]);
   });
@@ -40,15 +41,17 @@ describe("the template definitions", () => {
     const bodies = Object.fromEntries(MESSAGE_TEMPLATES.map((t) => [t.key, t.defaultBody]));
     expect(bodies).toEqual({
       booking_confirmation:
-        "مرحباً {{patient_name}}،\nاتأكد حجزك في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nلو محتاج تعدّل أو تلغي، اتصل: {{clinic_phone}}\nشكراً لثقتك.",
+        "مرحباً {{patient_name}}،\nاتأكد حجزك في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nأكّد حضورك أو أجّل من هنا: {{confirm_link}}\nلو محتاج تعدّل أو تلغي، اتصل: {{clinic_phone}}\nشكراً لثقتك.",
       appointment_reminder:
-        "مرحباً {{patient_name}}،\nبنفكّرك بموعدك بكرة في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nلو مش هتقدر تيجي، كلّمنا: {{clinic_phone}}",
+        "مرحباً {{patient_name}}،\nبنفكّرك بموعدك بكرة في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nأكّد حضورك أو أجّل من هنا: {{confirm_link}}\nلو مش هتقدر تيجي، كلّمنا: {{clinic_phone}}",
       post_visit_followup:
         "مرحباً {{patient_name}}،\nشكراً لزيارتك {{clinic_name}}. إزاي حالتك دلوقتي؟\nلو محتاج أي حاجة، كلّمنا: {{clinic_phone}}",
       care_plan_session_reminder:
         "مرحباً {{patient_name}}،\nبنفكّرك بـ{{session_label}} في {{clinic_name}}:\n📅 {{date}} · {{time}}\nلو محتاج تغيّر الميعاد، كلّمنا: {{clinic_phone}}",
       balance_reminder:
         "مرحباً {{patient_name}}،\nفيه مبلغ متبقي {{balance}} على زيارتك في {{clinic_name}}.\nلأي استفسار: {{clinic_phone}}",
+      followup_due:
+        "مرحباً {{patient_name}}،\nميعاد متابعتك يوم {{date}} مع {{doctor_name}} في {{clinic_name}}.\nعشان تحجز ميعاد، كلّمنا: {{clinic_phone}}",
       custom: "",
     });
   });
@@ -56,6 +59,7 @@ describe("the template definitions", () => {
   it.each([
     ["booking_confirmation", true, true],
     ["balance_reminder", true, true],
+    ["followup_due", true, true],
     ["custom", true, false],
     ["promo", false, false],
     ["", false, false],

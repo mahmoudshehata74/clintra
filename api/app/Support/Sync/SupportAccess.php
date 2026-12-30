@@ -8,11 +8,13 @@ use Illuminate\Support\Facades\Schema;
 final class SupportAccess
 {
     public const CLINICAL_ENTITIES = [
-        'visit_form_data', 'visit_form_revisions', 'prescriptions', 'prescription_items',
+        'visit_form_data', 'visit_form_revisions', 'prescriptions', 'prescription_items', 'prescription_templates',
+        'patient_clinical_profiles',
     ];
 
     /** Entity columns whose unrestricted text or JSON can describe clinical care. */
     public const CLINICAL_COLUMNS = [
+        'attachments' => ['title'],
         'care_plans' => ['diagnosis', 'goal'],
         'cash_close' => ['difference_note'],
         'invoice_items' => ['description'],

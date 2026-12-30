@@ -79,6 +79,14 @@ const ICON_PATHS: Record<NavItem["key"], ReactNode> = {
       <path d="M5 21v-1a7 7 0 0 1 14 0v1" />
     </>
   ),
+  // A calendar page with a return arrow: coming back on a date.
+  followups: (
+    <>
+      <rect x="3" y="4" width="18" height="17" rx="2" />
+      <line x1="3" y1="9" x2="21" y2="9" />
+      <path d="M15 15h-6l2-2M9 15l2 2" />
+    </>
+  ),
   // A stethoscope: two ear tubes joining into one, ending in the chest piece.
   doctor: (
     <>

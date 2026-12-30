@@ -7,10 +7,12 @@
  * label, and database.test.ts to a real local store.
  */
 export const SYNCABLE_TABLES = [
+  "attachments",
   "care_plan_items",
   "care_plans",
   "cash_close",
   "day_state",
+  "follow_ups",
   "invoice_items",
   "invoices",
   "membership_locations",
@@ -18,11 +20,13 @@ export const SYNCABLE_TABLES = [
   "memberships",
   "message_templates",
   "messages",
+  "patient_clinical_profiles",
   "patients",
   "payments",
   "practitioner_locations",
   "practitioners",
   "prescription_items",
+  "prescription_templates",
   "prescriptions",
   "schedule_exceptions",
   "schedules",
@@ -30,6 +34,7 @@ export const SYNCABLE_TABLES = [
   "services",
   "visit_form_data",
   "visit_form_revisions",
+  "visit_links",
   "visits",
 ] as const;
 

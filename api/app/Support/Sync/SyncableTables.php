@@ -21,12 +21,23 @@ namespace App\Support\Sync;
 class SyncableTables
 {
     public const NAMES = [
-        'care_plan_items', 'care_plans', 'cash_close', 'day_state', 'invoice_items', 'invoices',
+        'attachments', 'care_plan_items', 'care_plans', 'cash_close', 'day_state', 'follow_ups', 'invoice_items', 'invoices',
         'membership_locations', 'membership_practitioners', 'memberships',
-        'message_templates', 'messages', 'patients', 'payments',
-        'practitioner_locations', 'practitioners', 'prescription_items', 'prescriptions', 'schedule_exceptions', 'schedules',
-        'service_price_overrides', 'services', 'visit_form_data', 'visit_form_revisions', 'visits',
+        'message_templates', 'messages', 'patient_clinical_profiles', 'patients', 'payments',
+        'practitioner_locations', 'practitioners', 'prescription_items', 'prescription_templates', 'prescriptions',
+        'schedule_exceptions', 'schedules',
+        'service_price_overrides', 'services', 'visit_form_data', 'visit_form_revisions', 'visit_links', 'visits',
     ];
+
+    /**
+     * Tables a device pulls but never pushes (docs/design-phase-2-4.md, P6):
+     * a clinic's own specialty forms, written only by publish_form() and
+     * archive_form() (FormsController) with null-device ledger rows; and the
+     * answers to a confirmation link (P9), written only by link_respond() and
+     * the WhatsApp webhook. A push naming one is refused like any table not
+     * in NAMES.
+     */
+    public const PULL_ONLY = ['auto_messages', 'form_definitions', 'specialty_templates', 'visit_responses'];
 
     /**
      * Tables whose payload carries a direct `org_id` column — checked
@@ -39,7 +50,7 @@ class SyncableTables
      * etc.) and surfaces as a generic `failed` — see
      * SyncPushController::isRlsRefusal().
      */
-    public const DIRECT_ORG_ID_TABLES = ['care_plans', 'invoices', 'memberships', 'message_templates', 'messages', 'patients', 'practitioners', 'prescriptions', 'services', 'visit_form_revisions', 'visits'];
+    public const DIRECT_ORG_ID_TABLES = ['attachments', 'care_plans', 'follow_ups', 'invoices', 'memberships', 'message_templates', 'messages', 'patient_clinical_profiles', 'patients', 'practitioners', 'prescription_templates', 'prescriptions', 'services', 'visit_form_revisions', 'visit_links', 'visits'];
 
     /**
      * table => the payload column naming the acting membership: the person
@@ -55,9 +66,12 @@ class SyncableTables
         'cash_close' => 'closed_by',
         'message_templates' => 'updated_by',
         'messages' => 'created_by',
+        'patient_clinical_profiles' => 'updated_by',
         'payments' => 'created_by',
+        'prescription_templates' => 'created_by',
         'prescriptions' => 'created_by',
         'visit_form_revisions' => 'corrected_by',
+        'visit_links' => 'created_by',
         'visits' => 'created_by',
     ];
 
@@ -122,6 +136,11 @@ class SyncableTables
      */
     public const PARENT_UNIQUE_CONSTRAINTS = [
         'prescriptions' => ['prescriptions_visit_id_unique' => 'conflict_visit_has_prescription'],
+        'follow_ups' => ['follow_ups_visit_id_unique' => 'conflict_visit_has_follow_up'],
+        // Not a parent: one active saved list per name for a practitioner. The rule checks it first; this
+        // names the reason when two pushes race past that check.
+        'prescription_templates' => ['prescription_templates_active_name_unique' => 'conflict_template_name_taken'],
+        'patient_clinical_profiles' => ['patient_clinical_profiles_patient_id_unique' => 'conflict_patient_has_profile'],
     ];
 
     /**
@@ -150,7 +169,7 @@ class SyncableTables
      * @var array<string, list<string>>
      */
     public const PROFILE_ONLY_COLUMNS = [
-        'practitioners' => ['full_name', 'title', 'syndicate_number'],
+        'practitioners' => ['full_name', 'title', 'syndicate_number', 'specialty_id'],
     ];
 
     /**
@@ -191,14 +210,60 @@ class SyncableTables
     /** Every template key a message may be written from (web/src/domain/messageTemplates.ts). */
     public const MESSAGE_TEMPLATE_KEYS = [
         'booking_confirmation', 'appointment_reminder', 'post_visit_followup',
-        'care_plan_session_reminder', 'balance_reminder', 'custom',
+        'care_plan_session_reminder', 'balance_reminder', 'followup_due', 'custom',
     ];
 
     /** The template keys an organization may override (message_templates.key): every key but "custom". */
     public const EDITABLE_TEMPLATE_KEYS = [
         'booking_confirmation', 'appointment_reminder', 'post_visit_followup',
-        'care_plan_session_reminder', 'balance_reminder',
+        'care_plan_session_reminder', 'balance_reminder', 'followup_due',
     ];
+
+    /** Why a follow-up was closed (follow_ups.closed_reason, docs/design-phase-2-4.md's P1). */
+    public const FOLLOW_UP_CLOSE_REASONS = ['not_needed', 'refused', 'unreachable'];
+
+    /** The visit states in which its practitioner sets or changes the follow-up. */
+    public const FOLLOW_UP_VISIT_STATUSES = ['in_room', 'completed'];
+
+    /** A saved prescription list's limits (prescription_templates, docs/design-phase-2-4.md's P3). */
+    public const PRESCRIPTION_TEMPLATE_MAX_ITEMS = 20;
+
+    public const PRESCRIPTION_TEMPLATE_NAME_MAX_LENGTH = 80;
+
+    /** The keys a saved list's item may hold: the prescription_items columns a doctor types. */
+    public const PRESCRIPTION_TEMPLATE_ITEM_KEYS = ['name', 'form', 'instructions', 'duration', 'duration_days', 'is_ongoing', 'note'];
+
+    /** The longest number of days a prescribed drug runs (prescription_items.duration_days). */
+    public const PRESCRIPTION_MAX_DURATION_DAYS = 730;
+
+    /** An attachment's kinds, types and limits (attachments, docs/design-phase-2-4.md's P7). */
+    public const ATTACHMENT_KINDS = ['photo', 'xray', 'lab', 'report', 'other'];
+
+    public const ATTACHMENT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+
+    public const ATTACHMENT_TITLE_MAX = 120;
+
+    public const ATTACHMENT_MAX_BYTES = 8 * 1024 * 1024;
+
+    public const ATTACHMENT_THUMB_MAX_BYTES = 60 * 1024;
+
+    /** A clinical profile's limits (patient_clinical_profiles, docs/design-phase-2-4.md's P5). */
+    public const PROFILE_MAX_ALLERGIES = 20;
+
+    public const PROFILE_MAX_CONDITIONS = 20;
+
+    public const PROFILE_MAX_MEDICATIONS = 30;
+
+    public const PROFILE_TEXT_MAX_LENGTH = 200;
+
+    /** A patient's answer to the visit review (patient_clinical_profiles.review_consent, AI.md). */
+    public const REVIEW_CONSENT_VALUES = ['yes', 'no'];
+
+    /** The general form's answers to "حمل" (visit_form_data.data.pregnancy). */
+    public const PREGNANCY_VALUES = ['yes', 'no', 'unknown'];
+
+    /** The general form's text keys besides the vitals: what the front desk may never write. */
+    public const GENERAL_FORM_TEXT_KEYS = ['complaint', 'exam', 'investigations', 'pregnancy', 'diagnosis'];
 
     /** The longest template body the push endpoint accepts, in characters. */
     public const TEMPLATE_BODY_MAX_LENGTH = 4000;

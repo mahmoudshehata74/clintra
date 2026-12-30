@@ -39,6 +39,14 @@ else
         '[[ $(sudo -u postgres psql -XAtqc "SELECT setting FROM pg_settings WHERE name = '\''archive_timeout'\''") == 60 ]]'
 fi
 check 'timer apt-daily-upgrade active' systemctl is-active --quiet apt-daily-upgrade.timer
+check 'service clintra-worker@reviews active' systemctl is-active --quiet clintra-worker@reviews.service
+check 'worker logs in as clintra_worker with the review job functions' api_worker "$BASE/current" clintra:work reviews --selftest
+check 'service clintra-worker@messages active' systemctl is-active --quiet clintra-worker@messages.service
+check 'worker logs in as clintra_worker with the message job functions' api_worker "$BASE/current" clintra:work messages --selftest
+# shellcheck disable=SC2016
+check 'review provider key only in the worker env file' bash -c '! grep -qs "^REVIEW_PROVIDER_KEY=" "$1/api-http.env" "$1/api-cli.env" "$1/admin-http.env" "$1/admin-cli.env"' bash "$SECRETS"
+# shellcheck disable=SC2016
+check 'WhatsApp token only in the worker env file' bash -c '! grep -qs "^WHATSAPP_TOKEN=" "$1/api-http.env" "$1/api-cli.env" "$1/admin-http.env" "$1/admin-cli.env"' bash "$SECRETS"
 # shellcheck disable=SC2016
 check 'PostgreSQL error log omits row data' bash -c '[[ $(sudo -u postgres psql -XAtqc "SHOW log_error_verbosity") == terse ]]'
 # shellcheck disable=SC2016
@@ -61,7 +69,7 @@ check 'SSH disables passwords and root login' bash -c '
     grep -qx "permitrootlogin no" <<<"$settings"
 '
 for user in clintra-api clintra-admin; do
-    for secret in db-owner b2-key-id b2-app-key pgbackrest-pass panel-totp-key api-cli.env admin-cli.env; do
+    for secret in db-owner db-worker b2-key-id b2-app-key pgbackrest-pass panel-totp-key api-cli.env api-worker.env admin-cli.env; do
         # shellcheck disable=SC2016
         check "$user cannot read $secret" bash -c \
             'test -s "$2" && ! sudo -u "$1" head -c 1 "$2" >/dev/null 2>&1' bash "$user" "$SECRETS/$secret"

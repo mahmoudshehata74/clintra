@@ -69,6 +69,10 @@ describe("describeSyncReview", () => {
     expect(describeSyncReview(makeReview({ entity: "prescriptions", reason }))).toBe(`وصفة — ${label}`);
   });
 
+  it("labels a refused sex or birth year in Arabic", () => {
+    expect(describeSyncReview(makeReview({ entity: "patients", reason: "patient_invalid" }))).toContain("النوع أو سنة الميلاد مش صح");
+  });
+
   it("labels the removal of a clinic's last owner in Arabic", () => {
     expect(describeSyncReview(makeReview({ entity: "memberships", reason: "last_owner" })))
       .toMatch(/ — لازم يفضل للعيادة صاحب واحد على الأقل شغّال$/);
@@ -140,8 +144,21 @@ describe("clinical corrections", () => {
     expect(lostCorrectionOf(group("conflict_stale_rev"))).toEqual({ visitId: "visit-1", complaint: "ألم", diagnosis: "التهاب", reason: "خطأ في الكتابة" });
     const late = makeReview({ entity: "visit_form_data", reason: "correction_required", payload: { visit_id: "visit-2", data: { complaint: null, diagnosis: "نص" } } });
     expect(lostCorrectionOf(late)).toEqual({ visitId: "visit-2", complaint: "", diagnosis: "نص", reason: null });
+    const withExam = makeReview({ entity: "visit_form_data", reason: "correction_required",
+      payload: { visit_id: "visit-3", data: { complaint: "تعب", exam: "شحوب", investigations: "Hb 9", diagnosis: "" } } });
+    expect(lostCorrectionOf(withExam)).toEqual({ visitId: "visit-3", complaint: "تعب", diagnosis: "", exam: "شحوب", investigations: "Hb 9", reason: null });
     expect(lostCorrectionOf(makeReview())).toBeNull();
     expect(lostCorrectionOf(makeReview({ payload: { group: [{ entity: "visits", entity_id: "visit-1", payload: {} }] } }))).toBeNull();
+  });
+});
+
+describe("describeDisplacedContent: a clinical profile", () => {
+  it("lists what the replaced profile held, so the doctor can enter it again", () => {
+    const review = makeReview({
+      entity: "patient_clinical_profiles", reason: "displaced_by_server",
+      payload: { row: { allergies: ["سلفا"], chronic_conditions: [], current_medications: [{ name: "Metformin 500mg", dose: null }] }, children: [] },
+    });
+    expect(describeDisplacedContent(review, new Map())).toBe("حساسية: سلفا · أدوية حالية: Metformin 500mg");
   });
 });
 

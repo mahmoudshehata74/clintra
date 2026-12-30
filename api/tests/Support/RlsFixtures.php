@@ -21,9 +21,14 @@ trait RlsFixtures
     private array $fixtureIds = [];
 
     private const CLEANUP_ORDER = [
+        'attachment_files',
+        'attachments',
         'device_audit_log',
         'audit_log',
         'sync_ledger',
+        'follow_ups',
+        'prescription_templates',
+        'patient_clinical_profiles',
         'visits',
         'day_state',
         'membership_locations',
@@ -126,6 +131,9 @@ trait RlsFixtures
             foreach (['login_attempts', 'member_credentials', 'member_passwords'] as $table) {
                 $this->fx()->table($table)->whereIn('org_id', $orgIds)->delete();
             }
+            // A clinic's own forms (publish_form()), their audit and ledger rows.
+            $this->fx()->table('sync_ledger')->whereIn('org_id', $orgIds)->whereIn('entity', ['specialty_templates', 'form_definitions'])->delete();
+            $this->fx()->table('audit_log')->whereIn('org_id', $orgIds)->whereIn('entity', ['specialty_templates', 'form_definitions'])->delete();
         }
 
         foreach (self::CLEANUP_ORDER as $table) {
@@ -140,6 +148,11 @@ trait RlsFixtures
                 }
                 $column = self::CLEANUP_KEY_COLUMN[$table] ?? 'id';
                 $this->fx()->table($table)->whereIn($column, $ids)->delete();
+            }
+            if ($table === 'form_definitions' && $orgIds !== []) {
+                $clinicTemplates = $this->fx()->table('specialty_templates')->whereIn('org_id', $orgIds)->pluck('id')->all();
+                $this->fx()->table('form_definitions')->whereIn('template_id', $clinicTemplates)->delete();
+                $this->fx()->table('specialty_templates')->whereIn('id', $clinicTemplates)->delete();
             }
             // Users the code under test created for a fixture organization belong to it (users.org_id).
             if ($table === 'users' && $orgIds !== []) {

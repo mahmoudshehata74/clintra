@@ -21,6 +21,7 @@ import { doctorDayStrings } from "../src/screens/doctor/strings";
 import { messagesStrings } from "../src/screens/messages/strings";
 import { patientProfileStrings } from "../src/screens/patient/strings";
 import { prescriptionPrintStrings } from "../src/screens/prescription/strings";
+import { weeklyStrings as weeklyReportStrings } from "../src/screens/reports/strings";
 import { visitCorrectionStrings, visitWorkspaceStrings } from "../src/screens/visit/strings";
 
 export const S = dayScreenStrings;
@@ -145,6 +146,16 @@ export async function gotoRealDay(
   await login(page, loginOptions);
   await sidebar(page).getByRole("button", { name: SIDEBAR.navDay, exact: true }).click();
   await expect(page.getByRole("button", { name: SLOTS_DR })).toBeVisible();
+}
+
+/**
+ * Opens the reports page on its range reports: since P2 the page opens on
+ * the weekly report (screen 21), and the range reports are its second tab.
+ */
+export async function openRangeReports(page: Page): Promise<void> {
+  await sidebar(page).getByRole("button", { name: SIDEBAR.navReports, exact: true }).click();
+  await page.getByRole("group", { name: weeklyReportStrings.pageTabsLabel, exact: true })
+    .getByRole("button", { name: weeklyReportStrings.tabReports, exact: true }).click();
 }
 
 /** The app-wide rail (AppShell.tsx), by its accessible name. */
@@ -619,7 +630,9 @@ export async function karimProfileFixture(page: Page): Promise<void> {
   )!;
   const form = (await readStore<Stored>(page, "visit_form_data")).find((row) => row.visit_id === today.id)!;
   const storedPlan = (await readStore<Stored>(page, "care_plans")).find((row) => row.patient_id === karim.id)!;
-  const items = (await readStore<Stored & { sequence: number }>(page, "care_plan_items")).sort((a, b) => a.sequence - b.sequence);
+  const items = (await readStore<Stored & { sequence: number; care_plan_id: string }>(page, "care_plan_items"))
+    .filter((item) => item.care_plan_id === storedPlan.id)
+    .sort((a, b) => a.sequence - b.sequence);
   const assistantUser = (await readStore<Stored>(page, "users")).find((user) => user.full_name === ASSISTANT_NAME)!;
   const assistant = (await readStore<Stored>(page, "memberships")).find((membership) => membership.user_id === assistantUser.id)!;
   // Invoices and receipts are minted in this device's own number series.
