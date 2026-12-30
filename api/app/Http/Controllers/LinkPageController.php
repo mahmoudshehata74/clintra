@@ -54,7 +54,7 @@ class LinkPageController extends Controller
         .'.line i{width:13px;height:13px;border-radius:50%;background:var(--rule)}.line i:first-child:not(.me){background:var(--green)}'
         .'.line i.me{width:22px;height:22px;background:var(--card);border:5px solid var(--copper)}'
         .'.eta{font-size:16px;font-weight:700;margin:0}.fresh{margin:14px 0 0;padding-top:10px;border-top:1px dashed var(--rule);font-size:11.5px;color:var(--muted)}'
-        .'.fresh a{color:var(--green);font-weight:700;margin-inline-start:6px}.num{font-variant-numeric:tabular-nums}';
+        .'.fresh a{color:var(--green);font-weight:700;margin-inline-start:6px}.num{font-variant-numeric:tabular-nums}bdi{white-space:nowrap}';
 
     /** Per token, for every link: one link cannot be hammered from many addresses. */
     public const TOKEN_LIMIT = 20;

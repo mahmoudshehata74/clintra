@@ -53,6 +53,8 @@ return new class extends Migration
             GRANT SELECT (practitioner_id, location_id, weekday, start_time) ON schedules TO clintra_jobs;
             GRANT SELECT (practitioner_id, date, type, start_time) ON schedule_exceptions TO clintra_jobs;
             GRANT SELECT (visit_id, template_key, attempted_at) ON messages TO clintra_jobs;
+            -- turn_enqueue() queues again a message skipped only because the queue had not moved.
+            GRANT SELECT (reason) ON auto_messages TO clintra_jobs;
             -- SELECT too: a null p_turn keeps the stored value (ON CONFLICT ... coalesce(p_turn, clinic_message_settings.turn)).
             GRANT SELECT (turn), UPDATE (turn), INSERT (turn) ON clinic_message_settings TO clintra_admin_features;
             GRANT SELECT (turn) ON clinic_message_settings TO clintra_admin_stats;
@@ -126,7 +128,8 @@ return new class extends Migration
             $$;
 
             -- A near or late message for one visit, once: only for a visit still booked, at a branch with the turn on, in a
-            -- clinic with the turn's messages on. Whether it is near or late is the worker's computation.
+            -- clinic with the turn's messages on. Whether it is near or late is the worker's computation. One skipped
+            -- because the queue had not moved was never sent: it is queued again once the worker finds it near again.
             CREATE FUNCTION turn_enqueue(p_now timestamptz, p_visit uuid, p_kind text) RETURNS boolean
             LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
             DECLARE v_visit record; v_id uuid := gen_random_uuid();
@@ -140,7 +143,10 @@ return new class extends Migration
                 INSERT INTO auto_messages (id, org_id, location_id, visit_id, patient_id, template_key, visit_at, booked_at, status, created_at, updated_at)
                 VALUES (v_id, v_visit.org_id, v_visit.location_id, v_visit.id, v_visit.patient_id, p_kind,
                     coalesce(v_visit.scheduled_at, (v_visit.visit_date::timestamp AT TIME ZONE 'Africa/Cairo')), v_visit.created_at, 'queued', p_now, p_now)
-                ON CONFLICT (visit_id, template_key, visit_at, booked_at) DO NOTHING;
+                ON CONFLICT (visit_id, template_key, visit_at, booked_at) DO UPDATE
+                    SET status = 'queued', reason = NULL, claimed_at = NULL, updated_at = p_now
+                    WHERE auto_messages.status = 'skipped' AND auto_messages.reason = 'no_movement'
+                RETURNING id INTO v_id;
                 IF NOT FOUND THEN RETURN false; END IF;
                 PERFORM auto_message_ledger('auto_messages', v_id);
                 RETURN true;
@@ -183,6 +189,7 @@ return new class extends Migration
             REVOKE SELECT (turn) ON clinic_message_settings FROM clintra_admin_stats;
             REVOKE SELECT (turn), UPDATE (turn), INSERT (turn) ON clinic_message_settings FROM clintra_admin_features;
             REVOKE SELECT (visit_id, template_key, attempted_at) ON messages FROM clintra_jobs;
+            REVOKE SELECT (reason) ON auto_messages FROM clintra_jobs;
             REVOKE SELECT (practitioner_id, date, type, start_time) ON schedule_exceptions FROM clintra_jobs;
             REVOKE SELECT (practitioner_id, location_id, weekday, start_time) ON schedules FROM clintra_jobs;
             REVOKE SELECT (practitioner_id, location_id, date, delay_minutes) ON day_state FROM clintra_jobs;
@@ -238,7 +245,10 @@ return new class extends Migration
                     INSERT INTO auto_messages (id, org_id, location_id, visit_id, patient_id, template_key, visit_at, booked_at, status, created_at, updated_at)
                     VALUES (v_id, v_row.org_id, v_row.location_id, v_row.id, v_row.patient_id, v_row.template_key, v_row.visit_at, v_row.booked_at,
                         'queued', p_now, p_now)
-                    ON CONFLICT (visit_id, template_key, visit_at, booked_at) DO NOTHING;
+                    ON CONFLICT (visit_id, template_key, visit_at, booked_at) DO UPDATE
+                    SET status = 'queued', reason = NULL, claimed_at = NULL, updated_at = p_now
+                    WHERE auto_messages.status = 'skipped' AND auto_messages.reason = 'no_movement'
+                RETURNING id INTO v_id;
                     IF FOUND THEN
                         PERFORM auto_message_ledger('auto_messages', v_id);
                         v_count := v_count + 1;

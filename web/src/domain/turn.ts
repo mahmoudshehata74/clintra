@@ -146,7 +146,7 @@ export function turnMedian(input: Pick<TurnInput, "visits" | "history_median" | 
 function sittingAt(visit: TurnVisit, time: number): boolean {
   return (
     CAME.has(visit.status) &&
-    (visit.arrived_at === null || ms(visit.arrived_at) <= time) &&
+    ((visit.arrived_at ?? null) === null || ms(visit.arrived_at!) <= time) &&
     (visit.started_at === null || ms(visit.started_at) > time)
   );
 }
@@ -191,7 +191,7 @@ function quietMinutes(input: TurnInput, now: number, started: boolean, startsAt:
   }
   let last = startsAt ?? Number.NEGATIVE_INFINITY;
   for (const visit of input.visits) {
-    for (const instant of [visit.arrived_at, visit.started_at, visit.ended_at]) {
+    for (const instant of [visit.arrived_at ?? null, visit.started_at, visit.ended_at]) {
       if (instant !== null) {
         last = Math.max(last, ms(instant));
       }

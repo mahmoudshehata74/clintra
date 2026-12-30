@@ -58,9 +58,11 @@ final class TurnPage
             'eta' => null, 'line' => null, 'phone_line' => null, 'buttons' => [], 'note' => $onWay ? 'قلتلنا إنك في الطريق.' : null,
             'fresh' => self::fresh($age), 'fresh_phone' => false, 'refresh' => 60];
         // The queue has not moved for a while: the count stands, without a time, and the freshness line says so.
-        if ($result['quiet_minutes'] !== null) {
-            $view['fresh'] = "آخر حركة في الدور من {$result['quiet_minutes']} دقيقة.".($phone === null ? '' : ' لو قلقان اتصل: ');
-            $view['fresh_phone'] = $phone !== null;
+        $quiet = $result['quiet_minutes'] !== null;
+        if ($quiet) {
+            $call = $phone !== null && $phone !== '';
+            $view['fresh'] = "آخر حركة في الدور من {$result['quiet_minutes']} دقيقة.".($call ? ' لو قلقان اتصل: ' : '');
+            $view['fresh_phone'] = $call;
         }
 
         switch ($result['state']) {
@@ -74,6 +76,14 @@ final class TurnPage
                         'big' => $result['number'] !== null ? "نمرتك {$result['number']}" : ($mineAt !== null ? 'ميعادك '.CairoText::time($mineAt) : null),
                         'eta' => "الدكتور بيبدأ حوالي {$starts}", 'line' => $lateNote ?? 'متنزلش دلوقتي.', 'buttons' => [$postpone],
                         'fresh' => null, 'refresh' => 300]);
+                }
+                // Past the start with nothing moving, the clinic may be running on a device that is offline: the count,
+                // and neither a start time already gone nor "don't come yet".
+                if ($quiet) {
+                    return array_merge($view, ['ahead' => $result['ahead'], 'dots' => $result['ahead'],
+                        'line' => $lateNote ?? ($result['number'] !== null ? "نمرتك {$result['number']}."
+                            : ($mineAt !== null ? 'ميعادك '.CairoText::time($mineAt).'.' : null)),
+                        'buttons' => [...$moving, $postpone]]);
                 }
 
                 return array_merge($view, ['ahead' => $result['ahead'], 'dots' => $result['ahead'],

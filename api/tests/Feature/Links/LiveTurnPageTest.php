@@ -202,7 +202,9 @@ test('a queue that has not moved for 40 minutes: the count without a time, and w
 
     expect(ltPage(ltLink($clinic, $ids[6])))->toContain('<span>قدامك</span><b class="num">4</b>')
         ->toMatch('/آخر حركة في الدور من 4[01] دقيقة. لو قلقان اتصل: /u')->toContain('02 2123 4567')
-        ->not->toContain('دورك ')->not->toContain('اتحدّثت دلوقتي');
+        ->not->toContain('دورك ')->not->toContain('اتحدّثت دلوقتي')
+        // The phone at the end of a wrapping line stays in one piece.
+        ->toContain('bdi{white-space:nowrap}');
 });
 
 test('a late doctor is said, with the delay', function () {

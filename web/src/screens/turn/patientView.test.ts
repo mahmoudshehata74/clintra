@@ -37,6 +37,11 @@ describe("patientView", () => {
     });
   });
 
+  it("nobody called long after the start: the count, no start time and no \"don't come yet\"", () => {
+    expect(patientView(turn({ state: "not_started", ahead: 1, number: 2, from: null, to: null, quiet_minutes: 40, starts_at: "2026-12-29T16:00:00Z" }), mine, "عيادة"))
+      .toMatchObject({ ahead: 1, eta: null, line: "نمرتك 2.", buttons: [{ label: "أنا في الطريق", outline: false }, { label: "عايز أأجّل", outline: true }] });
+  });
+
   it("every device off before the start: the number and the start, no count, no freshness line", () => {
     expect(patientView(turn({ state: "not_started", from: null, to: null, offline: true, starts_at: "2026-12-29T16:00:00Z" }), mine, "عيادة"))
       .toMatchObject({ ahead: null, big: "نمرتك 7", eta: "الدكتور بيبدأ حوالي 6:00 م", line: "متنزلش دلوقتي.", fresh: null });

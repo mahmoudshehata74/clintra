@@ -155,6 +155,14 @@ test('a queue that has not moved for 40 minutes queues no "دورك قرّب", a
     tmRun($clinic);
     expect(collect(tmRows($clinic))->firstWhere('template_key', 'turn_near'))->toMatchArray(['status' => 'skipped', 'reason' => 'no_movement']);
     expect(FakeMessageProvider::$sent)->toBe([]);
+
+    // The queue moves again (the room's patient is done): it is queued again and goes.
+    $this->fx()->table('visits')->where('org_id', $clinic['orgId'])->where('status', 'in_room')
+        ->update(['status' => 'completed', 'ended_at' => $clinic['now']->toIso8601String()]);
+    tmRun($clinic);
+    tmRun($clinic);
+    expect(collect(tmRows($clinic))->where('template_key', 'turn_near')->pluck('status')->all())->toBe(['sent']);
+    expect(collect(FakeMessageProvider::$sent)->pluck('kind')->all())->toContain('turn_near');
 });
 
 test('"الدكتور اتأخر" from a 15-minute delay, skipped when the delay is taken back before it goes', function () {

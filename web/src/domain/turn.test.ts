@@ -84,12 +84,14 @@ describe.each(["queue", "slots"] as const)("computeTurn on random days (%s)", (m
   const days = Array.from({ length: 1000 }, (_, seed) => ({ seed, ...playDay(seeded(seed + 1), mode) }));
 
   it("marking a passed patient as missed never changes anybody else's count", () => {
+    let passes = 0;
     for (const { seed, visits, minute } of days) {
       const counts = visits.map((_, index) => computeTurn(turnInput(mode, visits, minute, index)).ahead);
       visits.forEach((_, passed) => {
         if (computeTurn(turnInput(mode, visits, minute, passed)).state !== "passed") {
           return;
         }
+        passes++;
         const marked = visits.map((other, index) => (index === passed ? { ...other, status: "no_show" } : other));
         marked.forEach((_, index) => {
           if (index !== passed) {
@@ -98,6 +100,7 @@ describe.each(["queue", "slots"] as const)("computeTurn on random days (%s)", (m
         });
       });
     }
+    expect(passes).toBeGreaterThan(100);
   });
 
   it("one call never raises the count of somebody at home by more than one", () => {

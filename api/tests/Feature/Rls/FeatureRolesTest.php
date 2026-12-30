@@ -125,7 +125,9 @@ function featureRoleExpectations(string $role): array
         return ['functions' => ['public.auto_message_ledger', 'public.messages_claim', 'public.messages_enqueue',
             'public.messages_finish', 'public.messages_link', 'public.messages_webhook', 'public.review_claim', 'public.review_finish',
             'public.turn_candidates', 'public.turn_day_facts', 'public.turn_enqueue'], 'executes' => [], 'privileges' => $sorted([
-            // The live turn's automatic messages (000105): the day's facts, the front desk's messages, the switch.
+            // The live turn's automatic messages (000105): the day's facts, the front desk's messages, the switch, and
+            // a skip's reason (one skipped for no movement is queued again).
+            'public.auto_messages.reason:SELECT',
             'public.clinic_message_settings.turn:SELECT',
             ...$columns('day_state', 'SELECT', ['date', 'delay_minutes', 'location_id', 'practitioner_id']),
             ...$columns('device_syncs', 'SELECT', ['org_id', 'synced_at']),

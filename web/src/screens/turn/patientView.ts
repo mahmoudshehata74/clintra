@@ -60,6 +60,14 @@ export function patientView(turn: TurnResult, mine: { arrived: boolean; schedule
           line: lateNote ?? "متنزلش دلوقتي.", buttons: [postpone], fresh: null, freshCall: null,
         };
       }
+      if (turn.quiet_minutes !== null) {
+        // Past the start with nothing moving: the count, and neither a start time already gone nor "don't come yet".
+        return {
+          ...base, ahead: turn.ahead, dots: turn.ahead,
+          line: lateNote ?? (turn.number !== null ? `نمرتك ${turn.number}.` : mine.scheduledAt !== null ? `ميعادك ${twelveHourTime(clockTimeInCairo(mine.scheduledAt))}.` : null),
+          buttons: [...moving, postpone],
+        };
+      }
       return {
         ...base, ahead: turn.ahead, dots: turn.ahead,
         eta: turn.starts_at === null ? null : `الدكتور بيبدأ حوالي ${twelveHourTime(clockTimeInCairo(turn.starts_at))}`,
