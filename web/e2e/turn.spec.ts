@@ -5,7 +5,8 @@ import { gotoRealDay, MSG, OWNER_NAME, OWNER_PIN, QUEUE_DR, readStore, S, select
 /**
  * The live turn at the front desk (TURN.md part 3; screens 34 and 35), on the
  * demo's own queue for today (db/demoTurn.ts): three done, one in the room
- * (مجدي), هالة arrived, تامر and سوسن (no phone) still at home, then more.
+ * (مجدي), هالة arrived, تامر and سوسن (no phone) still at home, then more;
+ * the doctor came 40 minutes late.
  */
 const IN_ROOM = "مجدي سالم";
 const ARRIVED = "هالة نبيل";
@@ -35,6 +36,18 @@ test("who is close and not here yet: nearest first, each with its turn and one b
   await rows.nth(0).getByRole("button", { name: T.sendWhatsApp, exact: true }).click();
   const sheet = page.getByRole("dialog").last();
   await expect(sheet.getByLabel(MSG.sendBodyLabel, { exact: true })).toHaveValue(/دورك قرّب عند .*: قدامك 2/);
+});
+
+test("the demo's doctor is 40 minutes late: the late card lists who has not arrived, each with one button", async ({ page }) => {
+  await openQueue(page);
+  const late = page.getByRole("region", { name: T.lateListLabel, exact: true });
+  await expect(page.getByText(`${T.lateTitle} 40 ${T.minutes}`)).toBeVisible();
+  await expect(late.locator("[data-turn-row]")).toHaveCount(3);
+  await expect(late).toContainText(NEAR);
+  await expect(late).not.toContainText(ARRIVED);
+  await late.locator("[data-turn-row]").filter({ hasText: NEAR }).getByRole("button", { name: T.sendWhatsApp, exact: true }).click();
+  const sheet = page.getByRole("dialog").last();
+  await expect(sheet.getByLabel(MSG.sendBodyLabel, { exact: true })).toHaveValue(/هيتأخر النهارده حوالي 40 دقيقة/);
 });
 
 test("the patient's view follows the room at once: a call moves the number in the open preview", async ({ page }) => {

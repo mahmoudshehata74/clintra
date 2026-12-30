@@ -27,4 +27,14 @@ describe("seedTurnDemo", () => {
     expect(visits[3].started_at).toBe("2026-12-29T16:54:00.000Z");
     expect((await db.sync_ops.toArray()).filter((op) => op.entity === "visits")).toEqual([]);
   });
+
+  it("makes the doctor 40 minutes late today, so the late doctor's card shows", async () => {
+    await seedTurnDemo(db, NOW);
+    await seedTurnDemo(db, NOW);
+    const schedule = (await db.schedules.toArray()).find((entry) => entry.mode === ScheduleMode.Queue)!;
+    const today = await db.day_state.where("[practitioner_id+location_id+date]")
+      .equals([schedule.practitioner_id, schedule.location_id, todayInCairo(NOW)]).toArray();
+    expect(today).toMatchObject([{ delay_minutes: 40, is_closed: false }]);
+    expect((await db.sync_ops.toArray()).filter((op) => op.entity === "day_state")).toEqual([]);
+  });
 });

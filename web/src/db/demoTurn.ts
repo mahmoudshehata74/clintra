@@ -7,13 +7,16 @@ import type { ClintraDatabase } from "./database";
 import type { Patient, Visit } from "./types";
 
 const MINUTE = 60_000;
+/** The demo's doctor came this late: the late doctor's card shows from 15. */
+export const DEMO_DELAY_MINUTES = 40;
 
 /**
  * The demo's live turn (`?demo=1`; TURN.md part 3): today's queue for the
  * seed's queue doctor, relative to the moment the demo opens — two done, one
  * in the room for six minutes, then a few arrived and a few still at home —
  * so "قرّب دورهم ولسه ماوصلوش" and "شوف اللي المريض بيشوفه" show something
- * on a sales visit, and calling the next patient moves every number. Its own
+ * on a sales visit, and calling the next patient moves every number. The
+ * doctor came 40 minutes late, so the late doctor's card shows too. Its own
  * invented patients (the seed's names stay one row each on the day); written
  * once, straight into the local store like the seed: nothing here is pushed.
  */
@@ -32,7 +35,7 @@ export const TURN_DEMO_PATIENTS: readonly [string, "male" | "female", string | n
 ];
 export async function seedTurnDemo(db: ClintraDatabase, now: Date = new Date()): Promise<void> {
   const today = todayInCairo(now);
-  await db.transaction("rw", [db.schedules, db.visits, db.patients, db.services, db.memberships, db.locations], async () => {
+  await db.transaction("rw", [db.schedules, db.visits, db.patients, db.services, db.memberships, db.locations, db.day_state], async () => {
     const queueSchedule = (await db.schedules.toArray()).find((schedule) => schedule.mode === ScheduleMode.Queue);
     if (!queueSchedule) {
       return;
@@ -53,6 +56,10 @@ export async function seedTurnDemo(db: ClintraDatabase, now: Date = new Date()):
       created_at: new Date(now.getTime() - 30 * 24 * 60 * MINUTE).toISOString(), archived_at: null, rev: 1,
     }));
     await db.patients.bulkAdd(patients);
+    await db.day_state.add({
+      id: id(), practitioner_id: doctorId, location_id: queueSchedule.location_id, date: today, delay_minutes: DEMO_DELAY_MINUTES,
+      is_closed: false, avg_consult_minutes: null, rev: 1,
+    });
     const at = (minutesAgo: number) => new Date(now.getTime() - minutesAgo * MINUTE).toISOString();
     const plan: { status: Visit["status"]; started?: number; lasted?: number }[] = [
       { status: VisitStatus.Completed, started: 50, lasted: 12 },

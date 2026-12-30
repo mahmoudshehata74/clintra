@@ -94,7 +94,7 @@ export default function PatientPreview(props: PatientPreviewProps) {
               {view.buttons.map((button) => (
                 <span
                   key={button.label}
-                  className={`mt-2.5 block w-full rounded-xl border-[1.5px] border-green p-[13px] text-[15px] font-bold ${button.outline ? "bg-card text-green" : "bg-green text-white"}`}
+                  className={`mt-2.5 block w-full rounded-xl border-[1.5px] border-green p-[13px] text-[15px] font-bold ${button.outline ? "bg-card text-green" : "bg-green text-on-fill"}`}
                 >
                   {button.label}
                 </span>

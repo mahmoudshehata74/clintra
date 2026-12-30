@@ -9,6 +9,7 @@ import { demoPicture } from "../src/domain/pngImage";
 import { bookAllStrings as BOOK_ALL } from "../src/screens/carePlan/strings";
 import { reportsStrings as R, weeklyStrings as W } from "../src/screens/reports/strings";
 import { morningStrings as MORNING } from "../src/screens/doctor/strings";
+import { turnStrings as TURN } from "../src/screens/turn/strings";
 import { prepareAudit } from "./auditSupport";
 import { layoutFindings } from "./layoutGuard";
 import {
@@ -441,6 +442,27 @@ test("lock screen: picker and PIN pad", async ({ page }) => {
   await page.getByRole("button", { name: AUTH.lockButtonLabel, exact: true }).click();
   await expect(overlay.getByRole("button", { name: "1", exact: true })).toBeVisible();
   await guard(page, "re-lock pad", overlay);
+});
+
+test("the live turn: its cards, the patient's preview and the owner's settings tab", async ({ page }) => {
+  // The demo's queue for today (db/demoTurn.ts): someone near, someone without a phone, and a doctor 40 minutes late.
+  await gotoRealDay(page, OWNER);
+  await lengthenNames(page);
+  await selectPractitioner(page, QUEUE_DR);
+  await expect(page.getByRole("region", { name: TURN.nearCardTitle, exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: TURN.lateListLabel, exact: true })).toBeVisible();
+  await guard(page, "day queue, the turn's cards");
+
+  await page.getByRole("button", { name: TURN.preview, exact: true }).click();
+  const preview = page.getByRole("region", { name: TURN.previewTitle, exact: true });
+  await expect(preview.getByTestId("patient-preview")).toBeVisible();
+  await guard(page, "the patient's preview", preview);
+
+  await page.getByRole("button", { name: S.settingsButtonLabel, exact: true }).click();
+  const settings = topLayer(page);
+  await settings.getByRole("button", { name: TURN.settingsTab, exact: true }).click();
+  await expect(settings.getByRole("group", { name: TURN.nearTitle, exact: true })).toBeVisible();
+  await guard(page, "settings, the turn", settings);
 });
 
 test("owner setup", async ({ page }) => {
