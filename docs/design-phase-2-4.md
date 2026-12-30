@@ -396,11 +396,14 @@ false. One pure rule in two places, `web/src/domain/turn.ts` and
   called and, at the moment of that call, nobody before it sat in the
   clinic waiting (arrived by then and not called by then, whatever their
   status is now: a patient who waited and left, marked cancelled or missed
-  since, was still sitting at that call). If somebody did, the call was a jump (an urgent case) and says
-  nothing about the rest. In slots mode only a call at or after the visit's
-  own time counts. It is decided at the time of the call, so a late patient
-  walking in afterwards changes nothing. An arrival with no time counts as
-  there since the start.
+  since, was still sitting at that call). If somebody did, the call was a
+  jump (an urgent case) and says nothing about the rest. In slots mode only a
+  call at or after the visit's own time counts. It is decided at the time of
+  the call, so a late patient walking in afterwards changes nothing. An
+  arrival with no time counts as there since the start, while its status says
+  it came. A visit moved to another time (rescheduled) never sat. Nothing
+  records when a patient left, so one who waited and left sits at every later
+  call of the day: nobody after them is marked passed again that day.
 - **Ahead** = whoever is in the room, plus everyone before them who still
   holds a place (booked, confirmed or arrived) and is not passed. Someone
   passed is not ahead of anybody until they arrive. In slots mode someone

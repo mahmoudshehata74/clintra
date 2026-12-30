@@ -1115,7 +1115,7 @@ export interface AttachmentBlob {
 /**
  * A branch's live turn settings (TURN.md, screen 35), set by the owner: whether
  * the patient's link follows the turn on the visit's day, and at how many
- * ahead the patient is told. No row reads as on, at 3 (domain/turnInput.ts).
+ * ahead the patient is told. No row reads as on, at 4 (domain/turnInput.ts).
  */
 export interface TurnSettings {
   id: string;

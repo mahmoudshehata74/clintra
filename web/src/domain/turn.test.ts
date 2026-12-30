@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import cases from "../../../contract/turn-cases.json";
 import { computeTurn, type TurnInput, type TurnMode, type TurnVisit } from "./turn";
+import { DEFAULT_NEAR_AT } from "./turnInput";
 
 // contract/turn-cases.json: the same table the API's TurnCalculatorTest runs.
 describe("computeTurn", () => {
@@ -140,4 +141,31 @@ describe.each(["queue", "slots"] as const)("computeTurn on random days (%s)", (m
     expect(raised).toEqual([]);
     expect(calls).toBeGreaterThan(100);
   });
+
+  it("someone who waited and left, marked cancelled or missed, passes nobody and un-passes nobody", () => {
+    let left = 0;
+    const flipped: string[] = [];
+    for (const { seed, visits, minute } of days) {
+      const passed = visits.map((_, index) => computeTurn(turnInput(mode, visits, minute, index)).state === "passed");
+      visits.forEach((visit, leaving) => {
+        if (visit.status !== "arrived" || visit.arrived_at === null) {
+          return;
+        }
+        left++;
+        const status = (seed + leaving) % 2 === 0 ? "cancelled" : "no_show";
+        const after = visits.map((other, index) => (index === leaving ? { ...other, status } : other));
+        after.forEach((_, index) => {
+          if (index !== leaving && (computeTurn(turnInput(mode, after, minute, index)).state === "passed") !== passed[index]) {
+            flipped.push(`seed ${seed}, ${leaving} ${status}, ${index} was ${passed[index] ? "" : "not "}passed`);
+          }
+        });
+      });
+    }
+    expect(flipped).toEqual([]);
+    expect(left).toBeGreaterThan(100);
+  });
+});
+
+it("the default near setting is the contract's, as the API's is", () => {
+  expect(DEFAULT_NEAR_AT).toBe(cases.default_near_at);
 });

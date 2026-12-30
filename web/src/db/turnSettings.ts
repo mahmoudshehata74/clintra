@@ -5,7 +5,7 @@ import type { ClintraDatabase } from "./database";
 import { runAtomicMutations } from "./mutate";
 import { AuditAction, type TurnSettings } from "./types";
 
-/** A branch's turn settings as read: its row, or the defaults (on, at 3) without one. */
+/** A branch's turn settings as read: its row, or the defaults (on, at 4) without one. */
 export interface TurnSettingsValue {
   enabled: boolean;
   nearAt: number;

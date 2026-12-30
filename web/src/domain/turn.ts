@@ -157,11 +157,12 @@ export function turnMedian(input: Pick<TurnInput, "visits" | "history_median" | 
 /**
  * When a visit sat in the clinic waiting: from its arrival (inclusive) until it was called, whatever the status is now.
  * A patient who waited and left, marked cancelled or missed since, was still sitting at a call made while they waited.
- * An arrived visit with no time sits since the start. Null for one that never came.
+ * An arrived visit with no time sits since the start. Null for one that never came, and for one moved to another time
+ * (rescheduled): that patient no longer waits for this turn.
  */
 function waitingSpan(visit: TurnVisit): { from: number; until: number } | null {
   const arrivedAt = visit.arrived_at ?? null;
-  if (arrivedAt === null && !CAME.has(visit.status)) {
+  if (visit.status === "rescheduled" || (arrivedAt === null && !CAME.has(visit.status))) {
     return null;
   }
   return {

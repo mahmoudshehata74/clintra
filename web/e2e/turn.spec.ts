@@ -47,7 +47,7 @@ test("the demo's doctor is 40 minutes late: the late card lists who has not arri
   await expect(late).not.toContainText(ARRIVED);
   await late.locator("[data-turn-row]").filter({ hasText: NEAR }).getByRole("button", { name: T.sendWhatsApp, exact: true }).click();
   const sheet = page.getByRole("dialog").last();
-  await expect(sheet.getByLabel(MSG.sendBodyLabel, { exact: true })).toHaveValue(new RegExp(`فيه تأخير النهارده حوالي 40 دقيقة عند د. ${QUEUE_DR}\\.`));
+  await expect(sheet.getByLabel(MSG.sendBodyLabel, { exact: true })).toHaveValue(new RegExp(`فيه تأخير النهارده حوالي 40 دقيقة عند د\\. ${QUEUE_DR}\\.`));
 });
 
 test("the patient's view follows the room at once: a call moves the number in the open preview", async ({ page }) => {
