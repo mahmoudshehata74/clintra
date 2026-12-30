@@ -25,11 +25,12 @@ export interface TurnContext {
 /** "نبّهه لما يفضل قدامه": the default, until the owner sets the branch's own (turn_settings). */
 export const DEFAULT_NEAR_AT = 3;
 
-export function toTurnVisit(visit: Pick<Visit, "status" | "position" | "scheduled_at" | "started_at" | "ended_at">): TurnVisit {
+export function toTurnVisit(visit: Pick<Visit, "status" | "position" | "scheduled_at" | "arrived_at" | "started_at" | "ended_at">): TurnVisit {
   return {
     status: visit.status,
     position: visit.position,
     scheduled_at: visit.scheduled_at,
+    arrived_at: visit.arrived_at,
     started_at: visit.started_at,
     ended_at: visit.ended_at,
   };

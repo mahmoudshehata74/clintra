@@ -21,6 +21,10 @@ final class TurnCalculator
 
     public const STALE_AFTER_MINUTES = 10;
 
+    public const QUIET_AFTER_MINUTES = 30;
+
+    public const QUIET_AFTER_MEDIANS = 3;
+
     private const MINUTE = 60_000;
 
     private const FIVE = 5 * self::MINUTE;
@@ -33,13 +37,16 @@ final class TurnCalculator
 
     private const CALLED = ['in_room', 'completed'];
 
+    private const CAME = ['arrived', 'in_room', 'completed'];
+
     private const GONE = ['cancelled', 'no_show', 'rescheduled'];
 
     /**
      * @param  array{mode: string, now: string, delay_minutes: int, session_start: ?string, history_median: ?int, history_count: int,
-     *     visits: list<array{status: string, position: int, scheduled_at: ?string, started_at: ?string, ended_at: ?string}>,
+     *     visits: list<array{status: string, position: int, scheduled_at: ?string, arrived_at: ?string, started_at: ?string, ended_at: ?string}>,
      *     mine: int, near_at: int, synced_at: ?string}  $input
-     * @return array{state: string, number: ?int, ahead: int, from: ?string, to: ?string, late_minutes: int, starts_at: ?string}
+     * @return array{state: string, number: ?int, ahead: int, from: ?string, to: ?string, late_minutes: int, starts_at: ?string,
+     *     offline: bool, quiet_minutes: ?int}
      */
     public static function compute(array $input): array
     {
@@ -50,7 +57,8 @@ final class TurnCalculator
         $number = $mode === 'queue' && $mine !== null ? (int) $mine['position'] : null;
         $late = max(0, (int) $input['delay_minutes']);
         $result = fn (string $state, array $extra = []) => array_merge(
-            ['state' => $state, 'number' => $number, 'ahead' => 0, 'from' => null, 'to' => null, 'late_minutes' => $late, 'starts_at' => null],
+            ['state' => $state, 'number' => $number, 'ahead' => 0, 'from' => null, 'to' => null, 'late_minutes' => $late, 'starts_at' => null,
+                'offline' => false, 'quiet_minutes' => null],
             $extra,
         );
 
@@ -64,35 +72,37 @@ final class TurnCalculator
             return $result('your_turn');
         }
         $syncAge = $input['synced_at'] === null ? 0 : ($now - self::ms($input['synced_at'])) / self::MINUTE;
-        if ($syncAge > self::STALE_AFTER_MINUTES) {
+        // The doctor has started once any visit of the day was called, even one cancelled in the room since.
+        $started = array_filter($visits, fn (array $visit) => $visit['started_at'] !== null) !== [];
+        $startsAt = $input['session_start'] === null ? null : self::ms($input['session_start']) + $late * self::MINUTE;
+        // Before the start with nobody called the clinic's devices are often off: staleness does not matter yet.
+        $offline = $syncAge > self::STALE_AFTER_MINUTES;
+        if ($offline && ($started || ($startsAt !== null && $now >= $startsAt))) {
             return $result('stale');
         }
 
         $order = self::callOrder($mode, $visits);
         $myRank = array_search($input['mine'], $order, true);
+        $passed = self::passedRanks($mode, array_map(fn (int $i) => $visits[$i], $order), $now);
         $before = array_map(fn (int $i) => $visits[$i], array_slice($order, 0, $myRank));
-        $after = array_map(fn (int $i) => $visits[$i], array_slice($order, $myRank + 1));
         $inRoom = array_values(array_filter($visits, fn (array $visit, int $i) => $i !== $input['mine'] && $visit['status'] === 'in_room', ARRAY_FILTER_USE_BOTH));
         $lapsed = fn (array $visit) => $mode === 'slots' && in_array($visit['status'], self::NOT_ARRIVED, true)
             && $visit['scheduled_at'] !== null && $now > self::ms($visit['scheduled_at']) + self::SLOT_GRACE_MINUTES * self::MINUTE;
-        $waitingBefore = array_values(array_filter($before, fn (array $visit) => in_array($visit['status'], self::HOLDS_PLACE, true) && ! $lapsed($visit)));
+        // Someone whose turn passed is not ahead of anybody, until they arrive.
+        $waitingBefore = array_values(array_filter($before, fn (array $visit, int $rank) => in_array($visit['status'], self::HOLDS_PLACE, true)
+            && ! $lapsed($visit) && ! isset($passed[$rank]), ARRAY_FILTER_USE_BOTH));
         $ahead = count($inRoom) + count($waitingBefore);
 
-        $passed = in_array($mine['status'], self::NOT_ARRIVED, true) && array_filter($after, fn (array $visit) => in_array($visit['status'], self::CALLED, true)
-            && ($mode === 'queue' || $mine['scheduled_at'] === null
-                || ($visit['started_at'] !== null && self::ms($visit['started_at']) >= self::ms($mine['scheduled_at'])))) !== [];
-        if ($passed) {
+        if (isset($passed[$myRank])) {
             return $result('passed', ['ahead' => $ahead]);
         }
 
-        // The doctor has started once any visit of the day was called, even one cancelled in the room since.
-        $started = array_filter($visits, fn (array $visit) => $visit['started_at'] !== null) !== [];
-        $startsAt = $input['session_start'] === null ? null : self::ms($input['session_start']) + $late * self::MINUTE;
         $base = $started || $startsAt === null ? $now : max($now, $startsAt);
 
         $from = $to = null;
         $median = self::median($input);
-        if ($median !== null && $syncAge <= self::NO_TIME_AFTER_MINUTES) {
+        $quiet = $offline ? null : self::quietMinutes($visits, $now, $started, $startsAt, $median);
+        if ($median !== null && $syncAge <= self::NO_TIME_AFTER_MINUTES && $quiet === null) {
             $each = $median * self::MINUTE;
             $room = 0;
             foreach ($inRoom as $visit) {
@@ -112,7 +122,8 @@ final class TurnCalculator
                 $from = $to = (int) (self::roundHalfUp(($from + $to) / 2 / self::FIVE) * self::FIVE);
             }
         }
-        $times = ['ahead' => $ahead, 'from' => $from === null ? null : self::iso($from), 'to' => $to === null ? null : self::iso($to)];
+        $times = ['ahead' => $ahead, 'from' => $from === null ? null : self::iso($from), 'to' => $to === null ? null : self::iso($to),
+            'offline' => $offline, 'quiet_minutes' => $quiet];
 
         if (! $started) {
             return $result('not_started', $times + ['starts_at' => $startsAt === null ? null : self::iso((int) (self::roundHalfUp($startsAt / self::FIVE) * self::FIVE))]);
@@ -122,6 +133,86 @@ final class TurnCalculator
         }
 
         return $result($ahead <= $input['near_at'] ? 'near' : 'waiting', $times);
+    }
+
+    /** Sitting in the clinic waiting at $time: arrived by then, not called by then, and not cancelled or missed since. */
+    private static function sittingAt(array $visit, int $time): bool
+    {
+        return in_array($visit['status'], self::CAME, true)
+            && (($visit['arrived_at'] ?? null) === null || self::ms($visit['arrived_at']) <= $time)
+            && ($visit['started_at'] === null || self::ms($visit['started_at']) > $time);
+    }
+
+    /**
+     * The ranks, in call order, of the visits whose turn has passed: not arrived, and someone after them was called
+     * while nobody before them sat in the clinic waiting. With somebody waiting, the call was a jump (an urgent case)
+     * and says nothing about the rest. In slots mode, only a call at or after their own time counts. Decided at the
+     * time of each call, so a late patient walking in afterwards changes nothing.
+     *
+     * @param  list<array<string, mixed>>  $visits  in call order
+     * @return array<int, true>
+     */
+    private static function passedRanks(string $mode, array $visits, int $now): array
+    {
+        $calls = [];
+        foreach ($visits as $rank => $visit) {
+            if (! in_array($visit['status'], self::CALLED, true) || ($mode === 'slots' && $visit['started_at'] === null)) {
+                continue;
+            }
+            $time = $visit['started_at'] === null ? $now : self::ms($visit['started_at']);
+            $sitting = PHP_INT_MAX;
+            foreach ($visits as $other => $candidate) {
+                if (self::sittingAt($candidate, $time)) {
+                    $sitting = $other;
+                    break;
+                }
+            }
+            $calls[] = ['rank' => $rank, 'time' => $time, 'first_sitting' => $sitting];
+        }
+        $passed = [];
+        foreach ($visits as $rank => $visit) {
+            if (! in_array($visit['status'], self::NOT_ARRIVED, true)) {
+                continue;
+            }
+            $own = $mode === 'slots' && $visit['scheduled_at'] !== null ? self::ms($visit['scheduled_at']) : null;
+            foreach ($calls as $call) {
+                if ($call['rank'] > $rank && $call['first_sitting'] >= $rank && ($own === null || $call['time'] >= $own)) {
+                    $passed[$rank] = true;
+                    break;
+                }
+            }
+        }
+
+        return $passed;
+    }
+
+    /**
+     * Minutes since the queue last moved (the day's newest arrival, call or end; the session's start counts as one),
+     * once the session has started, when that is over 30 minutes and over 3 medians; else null. The device that runs
+     * the queue may be the one offline while another keeps the clinic fresh.
+     *
+     * @param  list<array<string, mixed>>  $visits
+     */
+    private static function quietMinutes(array $visits, int $now, bool $started, ?int $startsAt, ?int $median): ?int
+    {
+        if (! $started && ($startsAt === null || $now < $startsAt)) {
+            return null;
+        }
+        $last = $startsAt;
+        foreach ($visits as $visit) {
+            foreach ([$visit['arrived_at'] ?? null, $visit['started_at'], $visit['ended_at']] as $instant) {
+                if ($instant !== null) {
+                    $last = max($last ?? PHP_INT_MIN, self::ms($instant));
+                }
+            }
+        }
+        if ($last === null) {
+            return null;
+        }
+        $minutes = ($now - $last) / self::MINUTE;
+        $threshold = max(self::QUIET_AFTER_MINUTES, $median === null ? 0 : self::QUIET_AFTER_MEDIANS * $median);
+
+        return $minutes > $threshold ? (int) floor($minutes) : null;
     }
 
     /** Today's median once 2 consultations are done, else the doctor's recent one if it holds 10, else none. */

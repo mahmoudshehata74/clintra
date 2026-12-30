@@ -83,7 +83,7 @@ return new class extends Migration
         DB::unprepared(<<<'SQL'
             GRANT SELECT (location_id, enabled, near_at) ON turn_settings TO clintra_links;
             GRANT SELECT (org_id, synced_at) ON device_syncs TO clintra_links;
-            GRANT SELECT (practitioner_id, position, started_at, ended_at) ON visits TO clintra_links;
+            GRANT SELECT (practitioner_id, position, arrived_at, started_at, ended_at) ON visits TO clintra_links;
             GRANT SELECT (practitioner_id, location_id, date, delay_minutes) ON day_state TO clintra_links;
             GRANT SELECT (practitioner_id, location_id, weekday, start_time) ON schedules TO clintra_links;
             GRANT SELECT (practitioner_id, date, type, start_time) ON schedule_exceptions TO clintra_links;
@@ -111,7 +111,7 @@ return new class extends Migration
             REVOKE SELECT (practitioner_id, date, type, start_time) ON schedule_exceptions FROM clintra_links;
             REVOKE SELECT (practitioner_id, location_id, weekday, start_time) ON schedules FROM clintra_links;
             REVOKE SELECT (practitioner_id, location_id, date, delay_minutes) ON day_state FROM clintra_links;
-            REVOKE SELECT (practitioner_id, position, started_at, ended_at) ON visits FROM clintra_links;
+            REVOKE SELECT (practitioner_id, position, arrived_at, started_at, ended_at) ON visits FROM clintra_links;
             -- Answers already given stay; only new ones are held to the shorter list (an owner's DELETE sees no row under FORCE).
             ALTER TABLE visit_responses DROP CONSTRAINT visit_responses_response_check;
             ALTER TABLE visit_responses ADD CONSTRAINT visit_responses_response_check CHECK (response IN ('coming', 'postpone')) NOT VALID;
@@ -189,11 +189,11 @@ return new class extends Migration
                     ORDER BY created_at DESC, id DESC LIMIT 1;
                 IF v_turn_on AND v_on_day THEN
                     -- The day's visits of that doctor at that branch, anonymous, in a fixed order; which one is the patient's.
-                    SELECT jsonb_agg(jsonb_build_object('status', status, 'position', position, 'scheduled_at', scheduled_at,
+                    SELECT jsonb_agg(jsonb_build_object('status', status, 'position', position, 'scheduled_at', scheduled_at, 'arrived_at', arrived_at,
                             'started_at', started_at, 'ended_at', ended_at) ORDER BY id),
                         (array_agg(n ORDER BY id) FILTER (WHERE id = v_visit.id))[1]
                         INTO v_rows, v_mine
-                        FROM (SELECT id, status, position, scheduled_at, started_at, ended_at, (row_number() OVER (ORDER BY id) - 1)::integer AS n
+                        FROM (SELECT id, status, position, scheduled_at, arrived_at, started_at, ended_at, (row_number() OVER (ORDER BY id) - 1)::integer AS n
                             FROM visits WHERE practitioner_id = v_visit.practitioner_id AND location_id = v_visit.location_id
                                 AND visit_date = v_visit.visit_date) day;
                     -- The session's start: the weekday's hours at that branch, a closure leaving none, shifted hours their own.

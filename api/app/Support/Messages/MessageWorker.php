@@ -25,7 +25,9 @@ use Throwable;
  * each turn with the page's own rule and queues "دورك قرّب" for those near
  * and not arrived, "الدكتور اتأخر" from a 15-minute delay (turn_enqueue()).
  * Before one goes it computes the turn again from the claim's fresh facts: a
- * patient no longer near is skipped (`not_near`), a delay brought back under
+ * patient no longer near is skipped (`not_near`), and so is one whose queue
+ * has not moved for a while (`no_movement`: the device that runs it may be
+ * the one offline); a delay brought back under
  * 15 minutes too (`not_late`), and a kind with no approved template is never
  * sent (`no_template`).
  */
@@ -94,7 +96,8 @@ class MessageWorker
                     continue;
                 }
                 $turn = $this->turnOf($facts, $index, $now);
-                if (in_array($turn['state'], ['near', 'next'], true) && $turn['ahead'] <= (int) $facts['near_at']) {
+                // A queue that has not moved says nothing reliable about who is near: nothing is queued until it moves.
+                if (in_array($turn['state'], ['near', 'next'], true) && $turn['ahead'] <= (int) $facts['near_at'] && $turn['quiet_minutes'] === null) {
                     $db->selectOne('SELECT turn_enqueue(?::timestamptz, ?::uuid, ?) AS queued', [$now, $visit['id'], 'turn_near']);
                 }
                 if ($turn['late_minutes'] >= TurnPage::LATE_FROM_MINUTES && ! in_array($turn['state'], ['passed', 'stale', 'gone'], true)) {
@@ -118,7 +121,7 @@ class MessageWorker
             'history_median' => $median === null ? null : (int) floor((float) $median + 0.5),
             'history_count' => (int) ($facts['history_count'] ?? 0),
             'visits' => array_map(fn (array $visit) => ['status' => (string) $visit['status'], 'position' => (int) $visit['position'],
-                'scheduled_at' => $visit['scheduled_at'] ?? null, 'started_at' => $visit['started_at'] ?? null,
+                'scheduled_at' => $visit['scheduled_at'] ?? null, 'arrived_at' => $visit['arrived_at'] ?? null, 'started_at' => $visit['started_at'] ?? null,
                 'ended_at' => $visit['ended_at'] ?? null], $visits),
             'mine' => $mine,
             'near_at' => (int) ($facts['near_at'] ?? 3),
@@ -142,6 +145,10 @@ class MessageWorker
         }
         $turn = $this->turnOf($claimed['turn'], (int) $mine, $now);
         if ($kind === 'turn_near') {
+            if ($turn['quiet_minutes'] !== null) {
+                return 'no_movement';
+            }
+
             return in_array($turn['state'], ['near', 'next'], true) && $turn['ahead'] <= (int) $claimed['turn']['near_at'] ? null : 'not_near';
         }
 

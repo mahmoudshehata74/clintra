@@ -48,14 +48,16 @@ function ltSynced(array $credential, Carbon $at): void
 }
 
 /**
- * The day's queue: one visit per entry [status, minutes since it started, minutes it lasted], positions in order; the
- * patient's own is $mine. Returns the visit ids.
+ * The day's queue: one visit per entry [status, minutes since it started, minutes it lasted, minutes since it arrived],
+ * positions in order (arrived 2 hours ago unless said). Returns the visit ids.
  */
 function ltQueue(array $clinic, array $rows, array $extra = []): array
 {
     $test = test();
     $ids = [];
-    foreach ($rows as $i => [$status, $startedAgo, $lasted]) {
+    foreach ($rows as $i => $row) {
+        [$status, $startedAgo, $lasted] = $row;
+        $arrivedAgo = $row[3] ?? 120;
         $patient = $test->makePatient($clinic['orgId'], 'مريضة تجريبية رقم '.($i + 1));
         $started = $startedAgo === null ? null : now()->subMinutes($startedAgo);
         $ids[] = $test->makeVisit($clinic['orgId'], $extra['location'] ?? $clinic['locationId'], $extra['doctor'] ?? $clinic['doctor'], $patient,
@@ -63,7 +65,7 @@ function ltQueue(array $clinic, array $rows, array $extra = []): array
                 'visit_date' => $extra['date'] ?? $clinic['today'], 'position' => ($extra['from'] ?? 1) + $i, 'status' => $status, 'scheduled_at' => null,
                 'created_at' => now()->subHours(3)->toIso8601String(),
                 'started_at' => $started?->toIso8601String(), 'ended_at' => $lasted === null ? null : $started->copy()->addMinutes($lasted)->toIso8601String(),
-                'arrived_at' => in_array($status, ['arrived', 'in_room', 'completed'], true) ? now()->subHours(2)->toIso8601String() : null,
+                'arrived_at' => in_array($status, ['arrived', 'in_room', 'completed'], true) ? now()->subMinutes($arrivedAgo)->toIso8601String() : null,
             ]);
     }
 
@@ -130,7 +132,37 @@ test('passed: someone after them was called while they had not arrived', functio
     $clinic = ltClinic();
     $ids = ltQueue($clinic, [['completed', 60, 10], ['booked', null, null], ['in_room', 4, null]]);
 
-    expect(ltPage(ltLink($clinic, $ids[1])))->toContain('دورك عدّى')->toContain('كلّم الاستقبال أول ما توصل، أو اتصل: ')->toContain('02 2123 4567');
+    expect(ltPage(ltLink($clinic, $ids[1])))->toContain('دورك عدّى')->toContain('تعالى دلوقتي وبلّغ الاستقبال أول ما توصل، أو اتصل: ')
+        ->toContain('02 2123 4567');
+});
+
+test('someone who never came is not ahead: 2, 4 and 6 passed, 8 in the room, 9 here, 10 has 2 ahead', function () {
+    $clinic = ltClinic();
+    $ids = ltQueue($clinic, [['completed', 120, 10], ['booked', null, null], ['completed', 100, 10], ['booked', null, null],
+        ['completed', 80, 10], ['booked', null, null], ['completed', 30, 10], ['in_room', 5, null, 40], ['arrived', null, null, 25],
+        ['booked', null, null]]);
+
+    expect(ltPage(ltLink($clinic, $ids[9])))->toContain('<span>قدامك</span><b class="num">2</b>')->toContain('دورك قرّب، اتحرك دلوقتي.');
+    expect(ltPage(ltLink($clinic, $ids[3])))->toContain('دورك عدّى');
+});
+
+test('an urgent case taken early while 3 sits in the clinic: nobody at home is told their turn passed', function () {
+    $clinic = ltClinic();
+    $ids = ltQueue($clinic, [['completed', 60, 10], ['completed', 40, 10], ['arrived', null, null, 35], ['booked', null, null],
+        ['booked', null, null], ['booked', null, null], ['booked', null, null], ['in_room', 5, null, 20]]);
+
+    foreach ([3, 4, 5, 6] as $home) {
+        expect(ltPage(ltLink($clinic, $ids[$home])))->not->toContain('دورك عدّى');
+    }
+    expect(ltPage(ltLink($clinic, $ids[4])))->toContain('<span>قدامك</span><b class="num">3</b>');
+});
+
+test('a patient whose turn passed and who then arrives is ahead again', function () {
+    $clinic = ltClinic();
+    $ids = ltQueue($clinic, [['completed', 30, 10], ['arrived', null, null, 2], ['in_room', 20, null, 25], ['booked', null, null]]);
+
+    expect(ltPage(ltLink($clinic, $ids[1])))->toContain('إنت اللي بعده');
+    expect(ltPage(ltLink($clinic, $ids[3])))->toContain('<span>قدامك</span><b class="num">2</b>');
 });
 
 test('before the doctor starts: the start, the number, and a refresh every 5 minutes', function () {
@@ -141,6 +173,36 @@ test('before the doctor starts: the start, the number, and a refresh every 5 min
 
     expect(ltPage(ltLink($clinic, $ids[2])))->toContain('<b class="num">2</b>')->toContain('الدكتور بيبدأ حوالي')
         ->toContain('نمرتك 3. متنزلش دلوقتي.')->toContain('content="300;url=')->not->toContain('أنا في الطريق');
+});
+
+test('before the start with every device of the clinic off: the number and the start, no count and no freshness line', function () {
+    $clinic = ltClinic();
+    $ids = ltQueue($clinic, [['booked', null, null], ['booked', null, null], ['booked', null, null]]);
+    $this->fx()->table('schedules')->insert(['id' => (string) Str::uuid(), 'practitioner_id' => $clinic['doctor'], 'location_id' => $clinic['locationId'],
+        'weekday' => now('Africa/Cairo')->dayOfWeek, 'start_time' => '23:59', 'end_time' => '23:59', 'mode' => 'queue', 'slot_minutes' => 15]);
+    ltSynced($clinic['credential'], now()->subHours(9));
+
+    expect(ltPage(ltLink($clinic, $ids[2])))->toContain('نمرتك 3')->toContain('الدكتور بيبدأ حوالي')->toContain('عايز أأجّل')
+        ->not->toContain('قدامك')->not->toContain('مفيش تحديث')->not->toContain('آخر تحديث')->not->toContain('اتحدّثت');
+});
+
+test('every device off and no known start: the page of the days before', function () {
+    $clinic = ltClinic();
+    $ids = ltQueue($clinic, [['booked', null, null], ['booked', null, null]]);
+    ltSynced($clinic['credential'], now()->subHours(9));
+
+    expect(ltPage(ltLink($clinic, $ids[1])))->toContain('هاجي')->toContain('عايز أأجّل')
+        ->not->toContain('قدامك')->not->toContain('مفيش تحديث');
+});
+
+test('a queue that has not moved for 40 minutes: the count without a time, and when it last moved, with the phone', function () {
+    $clinic = ltClinic();
+    $ids = ltQueue($clinic, [['completed', 80, 10], ['completed', 60, 10], ['in_room', 40, null, 50], ['arrived', null, null, 50],
+        ['booked', null, null], ['booked', null, null], ['booked', null, null]]);
+
+    expect(ltPage(ltLink($clinic, $ids[6])))->toContain('<span>قدامك</span><b class="num">4</b>')
+        ->toMatch('/آخر حركة في الدور من 4[01] دقيقة. لو قلقان اتصل: /u')->toContain('02 2123 4567')
+        ->not->toContain('دورك ')->not->toContain('اتحدّثت دلوقتي');
 });
 
 test('a late doctor is said, with the delay', function () {

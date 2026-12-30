@@ -29,6 +29,8 @@ export interface TurnVisit {
   status: string;
   position: number;
   scheduled_at: string | null;
+  /** When they arrived: a time only. Null when not arrived, or arrived with no time (then there since the start). */
+  arrived_at: string | null;
   started_at: string | null;
   ended_at: string | null;
 }
@@ -66,6 +68,13 @@ export interface TurnResult {
   late_minutes: number;
   /** Before the doctor starts: the session's start plus the delay, rounded to 5 minutes. */
   starts_at: string | null;
+  /**
+   * Before the session's start (plus the delay) with nobody called, the clinic's data is stale: that does not matter
+   * yet, so the state stays `not_started`, and the page shows no count and no freshness line.
+   */
+  offline: boolean;
+  /** Minutes since the queue last moved, once that is long enough to say so (no time is given then); else null. */
+  quiet_minutes: number | null;
 }
 
 const MINUTE = 60_000;
@@ -73,6 +82,8 @@ const FIVE = 5 * MINUTE;
 const HOLDS_PLACE = new Set(["booked", "confirmed", "arrived"]);
 const NOT_ARRIVED = new Set(["booked", "confirmed"]);
 const CALLED = new Set(["in_room", "completed"]);
+/** Arrived at some point: the statuses of someone who may have sat in the clinic waiting. */
+const CAME = new Set(["arrived", "in_room", "completed"]);
 const GONE = new Set(["cancelled", "no_show", "rescheduled"]);
 /** In slots mode, someone not arrived this long after their time no longer holds a place ahead. */
 export const SLOT_GRACE_MINUTES = 15;
@@ -83,6 +94,9 @@ export const HISTORY_MEDIAN_AFTER = 10;
 /** Freshness: from 5 minutes without a sync no time is given; from 10 the page says the clinic is not updating. */
 export const NO_TIME_AFTER_MINUTES = 5;
 export const STALE_AFTER_MINUTES = 10;
+/** Once the session has started, a queue that has not moved for this long, and for 3 medians, gives no time. */
+export const QUIET_AFTER_MINUTES = 30;
+export const QUIET_AFTER_MEDIANS = 3;
 /** A range this short or shorter is one time ("حوالي"). */
 const ONE_TIME_WITHIN = 10 * MINUTE;
 
@@ -128,6 +142,66 @@ export function turnMedian(input: Pick<TurnInput, "visits" | "history_median" | 
   return input.history_median !== null && input.history_count >= HISTORY_MEDIAN_AFTER ? input.history_median : null;
 }
 
+/** Sitting in the clinic waiting at `time`: arrived by then, not called by then, and not cancelled or missed since. */
+function sittingAt(visit: TurnVisit, time: number): boolean {
+  return (
+    CAME.has(visit.status) &&
+    (visit.arrived_at === null || ms(visit.arrived_at) <= time) &&
+    (visit.started_at === null || ms(visit.started_at) > time)
+  );
+}
+
+/**
+ * The ranks, in call order, of the visits whose turn has passed: not arrived, and someone after them was called while
+ * nobody before them sat in the clinic waiting. With somebody waiting, the call was a jump (an urgent case) and says
+ * nothing about the rest. In slots mode, only a call at or after their own time counts. Decided at the time of each
+ * call, so a late patient walking in afterwards changes nothing.
+ */
+function passedRanks(input: TurnInput, order: readonly number[], now: number): Set<number> {
+  const visits = order.map((index) => input.visits[index]);
+  const calls = visits.flatMap((visit, rank) => {
+    if (!CALLED.has(visit.status) || (input.mode === "slots" && visit.started_at === null)) {
+      return [];
+    }
+    const time = visit.started_at === null ? now : ms(visit.started_at);
+    const sitting = visits.findIndex((other) => sittingAt(other, time));
+    return [{ rank, time, firstSitting: sitting < 0 ? Number.POSITIVE_INFINITY : sitting }];
+  });
+  const passed = new Set<number>();
+  visits.forEach((visit, rank) => {
+    const own = input.mode === "slots" && visit.scheduled_at !== null ? ms(visit.scheduled_at) : null;
+    if (
+      NOT_ARRIVED.has(visit.status) &&
+      calls.some((call) => call.rank > rank && call.firstSitting >= rank && (own === null || call.time >= own))
+    ) {
+      passed.add(rank);
+    }
+  });
+  return passed;
+}
+
+/**
+ * Minutes since the queue last moved (the day's newest arrival, call or end; the session's start counts as one), once
+ * the session has started, when that is over 30 minutes and over 3 medians; else null. The device that runs the queue
+ * may be the one offline while another keeps the clinic fresh.
+ */
+function quietMinutes(input: TurnInput, now: number, started: boolean, startsAt: number | null, medianMinutes: number | null): number | null {
+  if (!started && (startsAt === null || now < startsAt)) {
+    return null;
+  }
+  let last = startsAt ?? Number.NEGATIVE_INFINITY;
+  for (const visit of input.visits) {
+    for (const instant of [visit.arrived_at, visit.started_at, visit.ended_at]) {
+      if (instant !== null) {
+        last = Math.max(last, ms(instant));
+      }
+    }
+  }
+  const minutes = (now - last) / MINUTE;
+  const threshold = Math.max(QUIET_AFTER_MINUTES, medianMinutes === null ? 0 : QUIET_AFTER_MEDIANS * medianMinutes);
+  return Number.isFinite(minutes) && minutes > threshold ? Math.floor(minutes) : null;
+}
+
 export function computeTurn(input: TurnInput): TurnResult {
   const now = ms(input.now);
   const visits = input.visits;
@@ -135,7 +209,7 @@ export function computeTurn(input: TurnInput): TurnResult {
   const number = input.mode === "queue" && mine ? mine.position : null;
   const late = Math.max(0, input.delay_minutes);
   const result = (state: TurnState, extra: Partial<TurnResult> = {}): TurnResult => ({
-    state, number, ahead: 0, from: null, to: null, late_minutes: late, starts_at: null, ...extra,
+    state, number, ahead: 0, from: null, to: null, late_minutes: late, starts_at: null, offline: false, quiet_minutes: null, ...extra,
   });
 
   if (!mine || GONE.has(mine.status)) {
@@ -148,47 +222,40 @@ export function computeTurn(input: TurnInput): TurnResult {
     return result("your_turn");
   }
   const syncAge = input.synced_at === null ? 0 : (now - ms(input.synced_at)) / MINUTE;
-  if (syncAge > STALE_AFTER_MINUTES) {
+  // The doctor has started once any visit of the day was called, even one cancelled in the room since.
+  const started = visits.some((visit) => visit.started_at !== null);
+  const startsAt = input.session_start === null ? null : ms(input.session_start) + late * MINUTE;
+  // Before the start with nobody called the clinic's devices are often off: staleness does not matter yet.
+  const offline = syncAge > STALE_AFTER_MINUTES;
+  if (offline && (started || (startsAt !== null && now >= startsAt))) {
     return result("stale");
   }
 
   const order = callOrder(input.mode, visits);
   const myRank = order.indexOf(input.mine);
+  const passed = passedRanks(input, order, now);
   const before = order.slice(0, myRank).map((index) => visits[index]);
-  const after = order.slice(myRank + 1).map((index) => visits[index]);
   const inRoom = visits.filter((visit, index) => index !== input.mine && visit.status === "in_room");
   const lapsed = (visit: TurnVisit): boolean =>
     input.mode === "slots" &&
     NOT_ARRIVED.has(visit.status) &&
     visit.scheduled_at !== null &&
     now > ms(visit.scheduled_at) + SLOT_GRACE_MINUTES * MINUTE;
-  const waitingBefore = before.filter((visit) => HOLDS_PLACE.has(visit.status) && !lapsed(visit));
+  // Someone whose turn passed is not ahead of anybody, until they arrive.
+  const waitingBefore = before.filter((visit, rank) => HOLDS_PLACE.has(visit.status) && !lapsed(visit) && !passed.has(rank));
   const ahead = inRoom.length + waitingBefore.length;
 
-  // Someone after them was called while they had not arrived (in slots mode, called at or after their own time:
-  // a later patient taken early is not a turn passed).
-  const passed =
-    NOT_ARRIVED.has(mine.status) &&
-    after.some(
-      (visit) =>
-        CALLED.has(visit.status) &&
-        (input.mode === "queue" ||
-          mine.scheduled_at === null ||
-          (visit.started_at !== null && ms(visit.started_at) >= ms(mine.scheduled_at))),
-    );
-  if (passed) {
+  if (passed.has(myRank)) {
     return result("passed", { ahead });
   }
 
-  // The doctor has started once any visit of the day was called, even one cancelled in the room since.
-  const started = visits.some((visit) => visit.started_at !== null);
-  const startsAt = input.session_start === null ? null : ms(input.session_start) + late * MINUTE;
   const base = started || startsAt === null ? now : Math.max(now, startsAt);
 
   let from: number | null = null;
   let to: number | null = null;
   const medianMinutes = turnMedian(input);
-  if (medianMinutes !== null && syncAge <= NO_TIME_AFTER_MINUTES) {
+  const quiet = offline ? null : quietMinutes(input, now, started, startsAt, medianMinutes);
+  if (medianMinutes !== null && syncAge <= NO_TIME_AFTER_MINUTES && quiet === null) {
     const each = medianMinutes * MINUTE;
     const room = inRoom.reduce((sum, visit) => {
       const elapsed = visit.started_at === null ? 0 : now - ms(visit.started_at);
@@ -207,7 +274,7 @@ export function computeTurn(input: TurnInput): TurnResult {
       from = to = Math.round((from + to) / 2 / FIVE) * FIVE;
     }
   }
-  const times = { ahead, from: from === null ? null : iso(from), to: to === null ? null : iso(to) };
+  const times = { ahead, from: from === null ? null : iso(from), to: to === null ? null : iso(to), offline, quiet_minutes: quiet };
 
   if (!started) {
     return result("not_started", { ...times, starts_at: startsAt === null ? null : iso(Math.round(startsAt / FIVE) * FIVE) });

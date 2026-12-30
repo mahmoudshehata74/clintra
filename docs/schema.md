@@ -1760,8 +1760,8 @@ Dexie v37 adds the stores `visit_links` (`id, visit_id`), `visit_responses` (`id
 - `visit_links.expires_at` is now 06:00 Cairo the morning after the visit's day (evening clinics run late).
 
 `link_page()` (owned by `clintra_links`) returns, on the visit's day with the branch's turn on, a `turn` object of
-anonymous rows: the day's visits of that doctor at that branch as `{status, position, scheduled_at, started_at,
-ended_at}` and which one is the patient's, the delay, the session's start, the doctor's median there over the last 30
+anonymous rows: the day's visits of that doctor at that branch as `{status, position, scheduled_at, arrived_at,
+started_at, ended_at}` (times only: no id, no name) and which one is the patient's, the delay, the session's start, the doctor's median there over the last 30
 days and the branch's last sync. The API computes the page from it (`App\Support\Turn\TurnCalculator`, the same rule
 as the web's `src/domain/turn.ts`, held together by `contract/turn-cases.json`).
 

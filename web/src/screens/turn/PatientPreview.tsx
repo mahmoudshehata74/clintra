@@ -99,7 +99,17 @@ export default function PatientPreview(props: PatientPreviewProps) {
                   {button.label}
                 </span>
               ))}
-              {view.fresh && <p className="mb-0 mt-3.5 border-t border-dashed border-hair pt-2.5 text-[11.5px] text-muted">{view.fresh}</p>}
+              {view.fresh && (
+                <p className="mb-0 mt-3.5 border-t border-dashed border-hair pt-2.5 text-[11.5px] text-muted">
+                  {view.fresh}
+                  {view.freshCall && phone && (
+                    <>
+                      {` ${view.freshCall}`}
+                      <Ltr className="tabular-nums">{phone}</Ltr>
+                    </>
+                  )}
+                </p>
+              )}
             </div>
           </div>
         )}

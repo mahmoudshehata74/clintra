@@ -48,7 +48,7 @@ return new class extends Migration
             GRANT SELECT (turn) ON clinic_message_settings TO clintra_jobs;
             GRANT SELECT (location_id, enabled, near_at) ON turn_settings TO clintra_jobs;
             GRANT SELECT (org_id, synced_at) ON device_syncs TO clintra_jobs;
-            GRANT SELECT (position, started_at, ended_at) ON visits TO clintra_jobs;
+            GRANT SELECT (position, arrived_at, started_at, ended_at) ON visits TO clintra_jobs;
             GRANT SELECT (practitioner_id, location_id, date, delay_minutes) ON day_state TO clintra_jobs;
             GRANT SELECT (practitioner_id, location_id, weekday, start_time) ON schedules TO clintra_jobs;
             GRANT SELECT (practitioner_id, date, type, start_time) ON schedule_exceptions TO clintra_jobs;
@@ -66,7 +66,7 @@ return new class extends Migration
             DECLARE v_rows jsonb; v_start time; v_exception record; v_delay integer; v_median numeric; v_count integer; v_synced timestamptz;
                 v_near integer;
             BEGIN
-                SELECT jsonb_agg(jsonb_build_object('id', v.id, 'status', v.status, 'position', v.position, 'scheduled_at', v.scheduled_at,
+                SELECT jsonb_agg(jsonb_build_object('id', v.id, 'status', v.status, 'position', v.position, 'scheduled_at', v.scheduled_at, 'arrived_at', v.arrived_at,
                         'started_at', v.started_at, 'ended_at', v.ended_at) ORDER BY v.id) INTO v_rows
                     FROM visits v WHERE v.practitioner_id = p_practitioner AND v.location_id = p_location AND v.visit_date = p_day;
                 SELECT type, start_time INTO v_exception FROM schedule_exceptions WHERE practitioner_id = p_practitioner AND date = p_day LIMIT 1;
@@ -186,7 +186,7 @@ return new class extends Migration
             REVOKE SELECT (practitioner_id, date, type, start_time) ON schedule_exceptions FROM clintra_jobs;
             REVOKE SELECT (practitioner_id, location_id, weekday, start_time) ON schedules FROM clintra_jobs;
             REVOKE SELECT (practitioner_id, location_id, date, delay_minutes) ON day_state FROM clintra_jobs;
-            REVOKE SELECT (position, started_at, ended_at) ON visits FROM clintra_jobs;
+            REVOKE SELECT (position, arrived_at, started_at, ended_at) ON visits FROM clintra_jobs;
             REVOKE SELECT (org_id, synced_at) ON device_syncs FROM clintra_jobs;
             REVOKE SELECT (location_id, enabled, near_at) ON turn_settings FROM clintra_jobs;
             REVOKE SELECT (turn) ON clinic_message_settings FROM clintra_jobs;

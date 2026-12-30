@@ -133,7 +133,7 @@ function featureRoleExpectations(string $role): array
             ...$columns('schedule_exceptions', 'SELECT', ['date', 'practitioner_id', 'start_time', 'type']),
             ...$columns('schedules', 'SELECT', ['location_id', 'practitioner_id', 'start_time', 'weekday']),
             ...$columns('turn_settings', 'SELECT', ['enabled', 'location_id', 'near_at']),
-            ...$columns('visits', 'SELECT', ['ended_at', 'position', 'started_at']),
+            ...$columns('visits', 'SELECT', ['arrived_at', 'ended_at', 'position', 'started_at']),
             // The automatic messages' (000100): the queue, the claim's checks, the link it makes, the webhook's answers.
             ...$columns('auto_messages', 'INSERT', ['booked_at', 'created_at', 'id', 'location_id', 'org_id', 'patient_id', 'status', 'template_key', 'updated_at', 'visit_at', 'visit_id']),
             ...$columns('auto_messages', 'SELECT', ['booked_at', 'claimed_at', 'created_at', 'id', 'org_id', 'patient_id', 'provider_message_id', 'rev', 'sent_at', 'status', 'template_key', 'visit_at', 'visit_id']),
@@ -175,7 +175,7 @@ function featureRoleExpectations(string $role): array
             ...$columns('schedule_exceptions', 'SELECT', ['date', 'practitioner_id', 'start_time', 'type']),
             ...$columns('schedules', 'SELECT', ['location_id', 'practitioner_id', 'start_time', 'weekday']),
             ...$columns('turn_settings', 'SELECT', ['enabled', 'location_id', 'near_at']),
-            ...$columns('visits', 'SELECT', ['ended_at', 'position', 'practitioner_id', 'started_at']),
+            ...$columns('visits', 'SELECT', ['arrived_at', 'ended_at', 'position', 'practitioner_id', 'started_at']),
         ])];
     }
     if ($role === 'clintra_admin_features') {

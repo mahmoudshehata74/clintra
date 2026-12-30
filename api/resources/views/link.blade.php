@@ -38,7 +38,7 @@
                 <form method="post"><input type="hidden" name="response" value="{{ $value }}"><button class="{{ $class }}" type="submit">{{ $label }}</button></form>
             @endforeach
             @if ($turn['fresh'] !== null)
-                <p class="fresh">{{ $turn['fresh'] }}@if ($turn['state'] !== 'done')<a href="{{ $self }}">حدّث</a>@endif</p>
+                <p class="fresh">{{ $turn['fresh'] }}@if ($turn['fresh_phone'] && $phone)<bdi dir="ltr" class="num">{{ $phone }}</bdi>@endif @if ($turn['state'] !== 'done')<a href="{{ $self }}">حدّث</a>@endif</p>
             @endif
         @elseif ($page['response'] === 'coming')
             <h1 class="when">تمام، مستنيينك</h1>

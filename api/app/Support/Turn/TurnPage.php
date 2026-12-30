@@ -21,9 +21,10 @@ final class TurnPage
      * @param  string|null  $phone  the branch's phone, as read aloud
      * @return array{state: string, ahead: ?int, dots: int, ahead_class: string, big: ?string, big_class: string, eta: ?string,
      *     line: ?string, phone_line: ?string, buttons: list<array{0: string, 1: string, 2: string}>, note: ?string,
-     *     fresh: ?string, refresh: ?int}
+     *     fresh: ?string, fresh_phone: bool, refresh: ?int}|null  null: the page of the days before (every device off
+     *     before a session whose start is not known)
      */
-    public static function view(array $turn, ?string $response, ?string $phone, string $clinic, string $now): array
+    public static function view(array $turn, ?string $response, ?string $phone, string $clinic, string $now): ?array
     {
         $visits = array_values($turn['visits'] ?? []);
         $mine = (int) ($turn['mine'] ?? -1);
@@ -39,7 +40,7 @@ final class TurnPage
             'history_count' => (int) ($turn['history_count'] ?? 0),
             'visits' => array_map(fn (array $visit) => [
                 'status' => (string) $visit['status'], 'position' => (int) $visit['position'], 'scheduled_at' => $visit['scheduled_at'] ?? null,
-                'started_at' => $visit['started_at'] ?? null, 'ended_at' => $visit['ended_at'] ?? null,
+                'arrived_at' => $visit['arrived_at'] ?? null, 'started_at' => $visit['started_at'] ?? null, 'ended_at' => $visit['ended_at'] ?? null,
             ], $visits),
             'mine' => $mine,
             'near_at' => (int) ($turn['near_at'] ?? 3),
@@ -55,12 +56,25 @@ final class TurnPage
         $postpone = ['postpone', 'عايز أأجّل', 'big o'];
         $view = ['state' => $result['state'], 'ahead' => null, 'dots' => 0, 'ahead_class' => '', 'big' => null, 'big_class' => '',
             'eta' => null, 'line' => null, 'phone_line' => null, 'buttons' => [], 'note' => $onWay ? 'قلتلنا إنك في الطريق.' : null,
-            'fresh' => self::fresh($age), 'refresh' => 60];
+            'fresh' => self::fresh($age), 'fresh_phone' => false, 'refresh' => 60];
+        // The queue has not moved for a while: the count stands, without a time, and the freshness line says so.
+        if ($result['quiet_minutes'] !== null) {
+            $view['fresh'] = "آخر حركة في الدور من {$result['quiet_minutes']} دقيقة.".($phone === null ? '' : ' لو قلقان اتصل: ');
+            $view['fresh_phone'] = $phone !== null;
+        }
 
         switch ($result['state']) {
             case 'not_started':
                 $starts = $result['starts_at'] === null ? null : CairoText::time($result['starts_at']);
                 $mineAt = $visits[$mine]['scheduled_at'] ?? null;
+                // Every device off before the session: no count (it may be old), no freshness line; with no known start,
+                // the page of the days before.
+                if ($result['offline']) {
+                    return $starts === null ? null : array_merge($view, [
+                        'big' => $result['number'] !== null ? "نمرتك {$result['number']}" : ($mineAt !== null ? 'ميعادك '.CairoText::time($mineAt) : null),
+                        'eta' => "الدكتور بيبدأ حوالي {$starts}", 'line' => $lateNote ?? 'متنزلش دلوقتي.', 'buttons' => [$postpone],
+                        'fresh' => null, 'refresh' => 300]);
+                }
 
                 return array_merge($view, ['ahead' => $result['ahead'], 'dots' => $result['ahead'],
                     'eta' => $starts === null ? null : "الدكتور بيبدأ حوالي {$starts}",
@@ -82,7 +96,7 @@ final class TurnPage
             case 'your_turn':
                 return array_merge($view, ['big' => 'دورك دلوقتي', 'big_class' => 'go', 'line' => 'اتفضل ادخل للدكتور.', 'note' => null]);
             case 'passed':
-                return array_merge($view, ['big' => 'دورك عدّى', 'phone_line' => 'كلّم الاستقبال أول ما توصل، أو اتصل: ',
+                return array_merge($view, ['big' => 'دورك عدّى', 'phone_line' => 'تعالى دلوقتي وبلّغ الاستقبال أول ما توصل، أو اتصل: ',
                     'buttons' => [$postpone], 'note' => null]);
             case 'done':
                 return array_merge($view, ['big' => 'زيارتك خلصت', 'big_class' => 'go', 'line' => 'ألف سلامة عليك.', 'note' => null,

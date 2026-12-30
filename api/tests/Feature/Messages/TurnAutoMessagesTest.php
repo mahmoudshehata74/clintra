@@ -142,6 +142,21 @@ test('read again before it goes: arrived a second ago, stale data, opted out, or
     }, 'not_near'],
 ]);
 
+test('a queue that has not moved for 40 minutes queues no "دورك قرّب", and one queued before is skipped', function () {
+    // The room's visit started at 18:56 and today's median is 10: by 19:40 nothing has moved for 44 minutes.
+    $clinic = tmClinic(1);
+    $clinic['now'] = $clinic['now']->copy()->addMinutes(40);
+    $this->fx()->table('device_syncs')->where('org_id', $clinic['orgId'])->update(['synced_at' => $clinic['now']->copy()->subMinute()->toIso8601String()]);
+    tmRun($clinic);
+    expect(collect(tmRows($clinic))->where('template_key', 'turn_near')->all())->toBe([]);
+
+    Illuminate\Support\Facades\DB::connection('pgsql_worker')->selectOne('SELECT turn_enqueue(?::timestamptz, ?::uuid, ?) AS ok',
+        [$clinic['now']->toIso8601String(), $clinic['ids'][0], 'turn_near']);
+    tmRun($clinic);
+    expect(collect(tmRows($clinic))->firstWhere('template_key', 'turn_near'))->toMatchArray(['status' => 'skipped', 'reason' => 'no_movement']);
+    expect(FakeMessageProvider::$sent)->toBe([]);
+});
+
 test('"الدكتور اتأخر" from a 15-minute delay, skipped when the delay is taken back before it goes', function () {
     $clinic = tmClinic(1);
     $this->makeDayState($clinic['doctor'], $clinic['credential']['locationId'], '2026-12-29', ['delay_minutes' => 40]);
