@@ -429,7 +429,7 @@ false. One pure rule in two places, `web/src/domain/turn.ts` and
   queue may be the one offline while another keeps the clinic fresh. The
   worker sends no "دورك قرّب" then (`skipped`, `no_movement`).
 - **States:** not started, waiting, near (ahead at most the branch's setting,
-  1 to 4, default 3), next, your turn, passed ("تعالى دلوقتي وبلّغ الاستقبال
+  1 to 4, default 4), next, your turn, passed ("تعالى دلوقتي وبلّغ الاستقبال
   أول ما توصل، أو اتصل"), done, stale, gone.
 - **The page** is `GET /r/{token}`, the same link, alive through arrived, in
   the room and completed until 06:00 the next morning. `link_page()` (owned

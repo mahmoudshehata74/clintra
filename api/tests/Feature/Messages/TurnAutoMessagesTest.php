@@ -86,15 +86,16 @@ test('off for every clinic until the panel turns it on', function () {
 });
 
 test('"دورك قرّب" goes once to those near and not arrived, with the clinic, the doctor, how many ahead, about when, the link and the phone; never a name', function () {
-    $clinic = tmClinic(4);
+    $clinic = tmClinic(5);
+    expect(tmRun($clinic))->toBeTrue();
     expect(tmRun($clinic))->toBeTrue();
     expect(tmRun($clinic))->toBeTrue();
     expect(tmRun($clinic))->toBeTrue();
     expect(tmRun($clinic))->toBeFalse();
 
-    // Positions 4, 5 and 6 are 1, 2 and 3 ahead (the room counts); 7 is 4 ahead, farther than the setting of 3.
+    // Positions 4 to 7 are 1 to 4 ahead (the room counts); 8 is 5 ahead, farther than the default of 4 with no setting saved.
     $rows = collect(tmRows($clinic))->where('template_key', 'turn_near');
-    expect($rows->pluck('visit_id')->sort()->values()->all())->toBe(collect(array_slice($clinic['ids'], 0, 3))->sort()->values()->all())
+    expect($rows->pluck('visit_id')->sort()->values()->all())->toBe(collect(array_slice($clinic['ids'], 0, 4))->sort()->values()->all())
         ->and($rows->pluck('status')->unique()->all())->toBe(['sent']);
     $first = collect(FakeMessageProvider::$sent)->firstWhere('to', '+201005550104');
     expect($first['kind'])->toBe('turn_near')

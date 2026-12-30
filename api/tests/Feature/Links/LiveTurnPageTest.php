@@ -120,6 +120,15 @@ test('near, next and the room: the design\'s words and a refresh every 30 second
     expect(ltPage(ltLink($clinic, $ids[0])))->toContain('زيارتك خلصت')->toContain('ألف سلامة عليك.')->not->toContain('http-equiv="refresh"');
 });
 
+test('the branch\'s setting says when the page turns near; with none saved it is at 4 ahead', function () {
+    $clinic = ltClinic();
+    $token = ltLink($clinic, ltQueue($clinic, ltBusyDay())[6]);
+
+    expect(ltPage($token))->toContain('<b class="num">4</b>')->not->toContain('class="ahead near"');
+    test()->fx()->table('turn_settings')->where('org_id', $clinic['orgId'])->delete();
+    expect(ltPage($token))->toContain('class="ahead near"')->toContain('<b class="num">4</b>')->toContain('دورك قرّب، اتحرك دلوقتي.');
+});
+
 test('next, not arrived: call the clinic, with its phone', function () {
     $clinic = ltClinic();
     $ids = ltQueue($clinic, [['completed', 60, 10], ['completed', 40, 10], ['in_room', 4, null], ['booked', null, null]]);

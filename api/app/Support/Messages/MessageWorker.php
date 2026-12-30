@@ -124,7 +124,7 @@ class MessageWorker
                 'scheduled_at' => $visit['scheduled_at'] ?? null, 'arrived_at' => $visit['arrived_at'] ?? null, 'started_at' => $visit['started_at'] ?? null,
                 'ended_at' => $visit['ended_at'] ?? null], $visits),
             'mine' => $mine,
-            'near_at' => (int) ($facts['near_at'] ?? 3),
+            'near_at' => (int) ($facts['near_at'] ?? TurnCalculator::DEFAULT_NEAR_AT),
             'synced_at' => $facts['synced_at'] ?? '1970-01-01T00:00:00Z',
         ]);
     }

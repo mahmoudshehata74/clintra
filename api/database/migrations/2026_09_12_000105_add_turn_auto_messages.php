@@ -84,7 +84,7 @@ return new class extends Migration
                 SELECT max(d.synced_at) INTO v_synced FROM device_syncs d WHERE d.org_id = (SELECT org_id FROM visits
                     WHERE practitioner_id = p_practitioner AND location_id = p_location AND visit_date = p_day LIMIT 1);
                 SELECT near_at INTO v_near FROM turn_settings WHERE location_id = p_location;
-                RETURN jsonb_build_object('near_at', coalesce(v_near, 3), 'delay_minutes', coalesce(v_delay, 0),
+                RETURN jsonb_build_object('near_at', coalesce(v_near, 4), 'delay_minutes', coalesce(v_delay, 0),
                     'session_start', CASE WHEN v_start IS NULL THEN NULL ELSE (p_day + v_start) AT TIME ZONE 'Africa/Cairo' END,
                     'history_median', v_median, 'history_count', v_count, 'synced_at', v_synced, 'visits', coalesce(v_rows, '[]'));
             END;

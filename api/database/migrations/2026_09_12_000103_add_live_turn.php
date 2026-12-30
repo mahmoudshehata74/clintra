@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
  *
  * - `turn_settings` (synced, owner only): per branch, whether the patient's
  *   link follows the turn on the visit's day (default on) and at how many
- *   ahead the patient is told (1 to 4, default 3). No row reads as the
+ *   ahead the patient is told (1 to 4, default 4). No row reads as the
  *   defaults. Org-wide RLS; clintra_app never deletes one.
  * - `device_syncs` (server only): when each clinic device last pulled, at
  *   most once a minute (SyncPullController); support sessions are left out.
@@ -42,7 +42,7 @@ return new class extends Migration
                 org_id uuid NOT NULL REFERENCES organizations (id) ON DELETE RESTRICT,
                 location_id uuid NOT NULL,
                 enabled boolean NOT NULL DEFAULT true,
-                near_at smallint NOT NULL DEFAULT 3,
+                near_at smallint NOT NULL DEFAULT 4,
                 updated_by uuid NOT NULL,
                 updated_at timestamptz NOT NULL,
                 rev integer NOT NULL DEFAULT 1,
@@ -159,7 +159,7 @@ return new class extends Migration
             LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
             DECLARE
                 v_link record; v_visit record; v_clinic text; v_branch text; v_phone text; v_latest text;
-                v_turn_on boolean := true; v_near_at integer := 3; v_today date := (now() AT TIME ZONE 'Africa/Cairo')::date;
+                v_turn_on boolean := true; v_near_at integer := 4; v_today date := (now() AT TIME ZONE 'Africa/Cairo')::date;
                 v_on_day boolean; v_ends timestamptz; v_turn jsonb := NULL; v_rows jsonb; v_mine integer;
                 v_start time; v_exception record; v_delay integer; v_median numeric; v_count integer; v_synced timestamptz;
             BEGIN
@@ -174,7 +174,7 @@ return new class extends Migration
                 SELECT name, phone INTO v_branch, v_phone FROM locations WHERE id = v_visit.location_id;
                 SELECT enabled, near_at INTO v_turn_on, v_near_at FROM turn_settings WHERE location_id = v_visit.location_id;
                 v_turn_on := coalesce(v_turn_on, true);
-                v_near_at := coalesce(v_near_at, 3);
+                v_near_at := coalesce(v_near_at, 4);
                 -- The visit's day runs from its midnight to 06:00 the next morning, Cairo time.
                 v_ends := ((v_visit.visit_date + 1)::timestamp + interval '6 hours') AT TIME ZONE 'Africa/Cairo';
                 v_on_day := now() >= (v_visit.visit_date::timestamp AT TIME ZONE 'Africa/Cairo') AND now() < v_ends;

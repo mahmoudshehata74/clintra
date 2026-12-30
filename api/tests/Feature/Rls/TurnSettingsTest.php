@@ -45,6 +45,16 @@ test('the owner sets a branch\'s turn: one row per branch, changed and pulled, n
     expect($rows)->toHaveCount(2);
 });
 
+test('a branch\'s row says 4 ahead unless set otherwise', function () {
+    $credential = makeAuthenticatedDevice(['role' => 'owner']);
+    turnSettingsCleanup($credential['orgId']);
+    $id = (string) Str::uuid();
+
+    $this->fx()->table('turn_settings')->insert(['id' => $id, 'org_id' => $credential['orgId'], 'location_id' => $credential['locationId'],
+        'enabled' => true, 'updated_by' => $credential['membershipId'], 'updated_at' => now()->toIso8601String()]);
+    expect($this->fx()->table('turn_settings')->where('id', $id)->value('near_at'))->toBe(4);
+});
+
 test('only an owner sets it, a near setting is 1 to 4, and the branch is the clinic\'s own', function (Closure $change, string $reason) {
     $credential = makeAuthenticatedDevice(['role' => 'owner']);
     turnSettingsCleanup($credential['orgId']);

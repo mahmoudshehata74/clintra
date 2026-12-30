@@ -43,7 +43,7 @@ final class TurnPage
                 'arrived_at' => $visit['arrived_at'] ?? null, 'started_at' => $visit['started_at'] ?? null, 'ended_at' => $visit['ended_at'] ?? null,
             ], $visits),
             'mine' => $mine,
-            'near_at' => (int) ($turn['near_at'] ?? 3),
+            'near_at' => (int) ($turn['near_at'] ?? TurnCalculator::DEFAULT_NEAR_AT),
             'synced_at' => $syncedAt,
         ]);
         $arrived = ($visits[$mine]['status'] ?? null) === 'arrived';

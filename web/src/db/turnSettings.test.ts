@@ -18,9 +18,9 @@ beforeEach(async () => {
 });
 
 describe("saveTurnSettings", () => {
-  it("reads as on, at 3, until the owner saves; then one row per branch, one op per change", async () => {
+  it("reads as on, at 4, until the owner saves; then one row per branch, one op per change", async () => {
     const [location] = await db.locations.toArray();
-    expect(turnSettingsValue(await db.turn_settings.where("location_id").equals(location.id).first())).toEqual({ enabled: true, nearAt: 3 });
+    expect(turnSettingsValue(await db.turn_settings.where("location_id").equals(location.id).first())).toEqual({ enabled: true, nearAt: 4 });
     setActiveMembershipId(owner.id);
     const ops = await db.sync_ops.count();
 

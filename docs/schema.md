@@ -1752,7 +1752,7 @@ Dexie v37 adds the stores `visit_links` (`id, visit_id`), `visit_responses` (`id
 ### The live turn (TURN.md; screens 33 to 35)
 
 - `turn_settings` (synced, `2026_09_12_000103`): `id`, `org_id`, `location_id` (unique: one row per branch),
-  `enabled` (default true), `near_at` (1 to 4, default 3), `updated_by`, `updated_at`, `rev`. Set by the clinic's owner
+  `enabled` (default true), `near_at` (1 to 4, default 4), `updated_by`, `updated_at`, `rev`. Set by the clinic's owner
   only (the applier's turn settings rule); never deleted. No row reads as on, at 3.
 - `device_syncs` (server only): `device_id`, `org_id`, `location_id`, `synced_at`. Each clinic device's last pull,
   written at most once a minute; support sessions are left out. The patient's page says how fresh the numbers are.

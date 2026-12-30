@@ -25,6 +25,9 @@ final class TurnCalculator
 
     public const QUIET_AFTER_MEDIANS = 3;
 
+    /** "نبّهه لما يفضل قدامه" until the owner sets the branch's own (turn_settings); the web's DEFAULT_NEAR_AT. */
+    public const DEFAULT_NEAR_AT = 4;
+
     private const MINUTE = 60_000;
 
     private const FIVE = 5 * self::MINUTE;

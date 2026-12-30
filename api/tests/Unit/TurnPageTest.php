@@ -25,6 +25,15 @@ test('nobody called 40 minutes after the start: the count, no start time, no "do
         ->and(array_column($view['buttons'], 0))->toBe(['on_way', 'postpone']);
 });
 
+test('facts with no near setting are near at 4 ahead', function () {
+    $room = ['status' => 'in_room', 'position' => 1, 'scheduled_at' => null, 'arrived_at' => '2026-12-29T16:00:00Z',
+        'started_at' => '2026-12-29T16:35:00Z', 'ended_at' => null];
+    $turn = tpTurn([$room, tpVisit('booked', 2), tpVisit('booked', 3), tpVisit('booked', 4), tpVisit('booked', 5)], 4);
+    unset($turn['near_at']);
+
+    expect(TurnPage::view($turn, null, '02 2123 4567', 'عيادة', '2026-12-29T16:40:00Z'))->toMatchArray(['state' => 'near', 'ahead' => 4]);
+});
+
 test('the queue says when it last moved only with a phone to call', function () {
     $view = TurnPage::view(tpTurn([tpVisit('booked', 1), tpVisit('booked', 2)], 1), null, '', 'عيادة', '2026-12-29T16:40:00Z');
 
