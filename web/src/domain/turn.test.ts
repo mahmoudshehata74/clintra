@@ -85,26 +85,34 @@ describe.each(["queue", "slots"] as const)("computeTurn on random days (%s)", (m
 
   it("marking a passed patient as missed never changes anybody else's count", () => {
     let passes = 0;
+    const changed: string[] = [];
     for (const { seed, visits, minute } of days) {
-      const counts = visits.map((_, index) => computeTurn(turnInput(mode, visits, minute, index)).ahead);
+      const turns = visits.map((_, index) => computeTurn(turnInput(mode, visits, minute, index)));
+      const counts = turns.map((turn) => turn.ahead);
       visits.forEach((_, passed) => {
-        if (computeTurn(turnInput(mode, visits, minute, passed)).state !== "passed") {
+        if (turns[passed].state !== "passed") {
           return;
         }
         passes++;
         const marked = visits.map((other, index) => (index === passed ? { ...other, status: "no_show" } : other));
         marked.forEach((_, index) => {
-          if (index !== passed) {
-            expect(computeTurn(turnInput(mode, marked, minute, index)).ahead, `seed ${seed}, ${passed} missed, ${index}`).toBe(counts[index]);
+          if (index === passed) {
+            return;
+          }
+          const ahead = computeTurn(turnInput(mode, marked, minute, index)).ahead;
+          if (ahead !== counts[index]) {
+            changed.push(`seed ${seed}, ${passed} missed, ${index}: ${counts[index]} -> ${ahead}`);
           }
         });
       });
     }
+    expect(changed).toEqual([]);
     expect(passes).toBeGreaterThan(100);
   });
 
   it("one call never raises the count of somebody at home by more than one", () => {
     let calls = 0;
+    const raised: string[] = [];
     for (const { seed, visits, minute } of days) {
       const now = minute + 1;
       const candidates = visits.flatMap((visit, index) => (visit.status === "arrived" ? [index] : []));
@@ -123,10 +131,13 @@ describe.each(["queue", "slots"] as const)("computeTurn on random days (%s)", (m
           }
           const before = computeTurn(turnInput(mode, visits, now, index)).ahead;
           const later = computeTurn(turnInput(mode, after, now, index)).ahead;
-          expect(later - before, `seed ${seed}, ${called} called, ${index}`).toBeLessThanOrEqual(1);
+          if (later - before > 1) {
+            raised.push(`seed ${seed}, ${called} called, ${index}: ${before} -> ${later}`);
+          }
         });
       }
     }
+    expect(raised).toEqual([]);
     expect(calls).toBeGreaterThan(100);
   });
 });

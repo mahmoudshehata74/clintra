@@ -100,7 +100,19 @@ export const QUIET_AFTER_MEDIANS = 3;
 /** A range this short or shorter is one time ("حوالي"). */
 const ONE_TIME_WITHIN = 10 * MINUTE;
 
-const ms = (instant: string): number => new Date(instant).getTime();
+/** Parsed instants: the same few are read many times per turn and per day screen render. Cleared when it grows. */
+const parsed = new Map<string, number>();
+const ms = (instant: string): number => {
+  let time = parsed.get(instant);
+  if (time === undefined) {
+    if (parsed.size >= 10_000) {
+      parsed.clear();
+    }
+    time = new Date(instant).getTime();
+    parsed.set(instant, time);
+  }
+  return time;
+};
 const iso = (time: number): string => new Date(time).toISOString().replace(".000Z", "Z");
 
 /** The median of whole or fractional minutes, rounded to a minute; null for none. */
@@ -143,16 +155,19 @@ export function turnMedian(input: Pick<TurnInput, "visits" | "history_median" | 
 }
 
 /**
- * Sitting in the clinic waiting at `time`: arrived by then and not called by then, whatever the status is now. A patient
- * who waited and left, marked cancelled or missed since, was still sitting at a call made while they waited. An arrived
- * visit with no time sits since the start.
+ * When a visit sat in the clinic waiting: from its arrival (inclusive) until it was called, whatever the status is now.
+ * A patient who waited and left, marked cancelled or missed since, was still sitting at a call made while they waited.
+ * An arrived visit with no time sits since the start. Null for one that never came.
  */
-function sittingAt(visit: TurnVisit, time: number): boolean {
+function waitingSpan(visit: TurnVisit): { from: number; until: number } | null {
   const arrivedAt = visit.arrived_at ?? null;
-  return (
-    (arrivedAt === null ? CAME.has(visit.status) : ms(arrivedAt) <= time) &&
-    (visit.started_at === null || ms(visit.started_at) > time)
-  );
+  if (arrivedAt === null && !CAME.has(visit.status)) {
+    return null;
+  }
+  return {
+    from: arrivedAt === null ? Number.NEGATIVE_INFINITY : ms(arrivedAt),
+    until: visit.started_at === null ? Number.POSITIVE_INFINITY : ms(visit.started_at),
+  };
 }
 
 /**
@@ -163,12 +178,14 @@ function sittingAt(visit: TurnVisit, time: number): boolean {
  */
 function passedRanks(input: TurnInput, order: readonly number[], now: number): Set<number> {
   const visits = order.map((index) => input.visits[index]);
+  // Each visit's waiting time, read once: every call below looks through all of them.
+  const waits = visits.map(waitingSpan);
   const calls = visits.flatMap((visit, rank) => {
     if (!CALLED.has(visit.status) || (input.mode === "slots" && visit.started_at === null)) {
       return [];
     }
     const time = visit.started_at === null ? now : ms(visit.started_at);
-    const sitting = visits.findIndex((other) => sittingAt(other, time));
+    const sitting = waits.findIndex((wait) => wait !== null && wait.from <= time && wait.until > time);
     return [{ rank, time, firstSitting: sitting < 0 ? Number.POSITIVE_INFINITY : sitting }];
   });
   const passed = new Set<number>();
