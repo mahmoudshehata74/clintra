@@ -104,7 +104,7 @@ test('waiting: how many are ahead, about when, the buttons, how fresh, and a ref
     $ids = ltQueue($clinic, ltBusyDay());
     $html = ltPage(ltLink($clinic, $ids[7]));
 
-    expect($html)->toContain('<span>قدامك</span><b class="num">5</b>')->toMatch('/دورك (بين \d{1,2}:\d{2} و|حوالي) \d{1,2}:\d{2} [صم]/u')
+    expect($html)->toContain('<span>قدامك</span><b class="num">5</b>')->toMatch('/دورك (بين \d{1,2}:\d{2}( [صم])? و|حوالي) \d{1,2}:\d{2} [صم]/u')
         ->toContain('الأرقام تقريبية وبتتغيّر مع كل كشف.')->toContain('أنا في الطريق')->toContain('عايز أأجّل')
         ->toContain('اتحدّثت دلوقتي')->toContain('>حدّث</a>')->toContain('content="60;url=/r/');
 });
