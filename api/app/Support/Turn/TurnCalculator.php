@@ -135,11 +135,16 @@ final class TurnCalculator
         return $result($ahead <= $input['near_at'] ? 'near' : 'waiting', $times);
     }
 
-    /** Sitting in the clinic waiting at $time: arrived by then, not called by then, and not cancelled or missed since. */
+    /**
+     * Sitting in the clinic waiting at $time: arrived by then and not called by then, whatever the status is now. A
+     * patient who waited and left, marked cancelled or missed since, was still sitting at a call made while they
+     * waited. An arrived visit with no time sits since the start.
+     */
     private static function sittingAt(array $visit, int $time): bool
     {
-        return in_array($visit['status'], self::CAME, true)
-            && (($visit['arrived_at'] ?? null) === null || self::ms($visit['arrived_at']) <= $time)
+        $arrivedAt = $visit['arrived_at'] ?? null;
+
+        return ($arrivedAt === null ? in_array($visit['status'], self::CAME, true) : self::ms($arrivedAt) <= $time)
             && ($visit['started_at'] === null || self::ms($visit['started_at']) > $time);
     }
 

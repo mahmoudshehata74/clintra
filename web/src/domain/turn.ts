@@ -82,7 +82,7 @@ const FIVE = 5 * MINUTE;
 const HOLDS_PLACE = new Set(["booked", "confirmed", "arrived"]);
 const NOT_ARRIVED = new Set(["booked", "confirmed"]);
 const CALLED = new Set(["in_room", "completed"]);
-/** Arrived at some point: the statuses of someone who may have sat in the clinic waiting. */
+/** Arrived at some point: the statuses of someone who sat in the clinic waiting even with no arrival time. */
 const CAME = new Set(["arrived", "in_room", "completed"]);
 const GONE = new Set(["cancelled", "no_show", "rescheduled"]);
 /** In slots mode, someone not arrived this long after their time no longer holds a place ahead. */
@@ -142,11 +142,15 @@ export function turnMedian(input: Pick<TurnInput, "visits" | "history_median" | 
   return input.history_median !== null && input.history_count >= HISTORY_MEDIAN_AFTER ? input.history_median : null;
 }
 
-/** Sitting in the clinic waiting at `time`: arrived by then, not called by then, and not cancelled or missed since. */
+/**
+ * Sitting in the clinic waiting at `time`: arrived by then and not called by then, whatever the status is now. A patient
+ * who waited and left, marked cancelled or missed since, was still sitting at a call made while they waited. An arrived
+ * visit with no time sits since the start.
+ */
 function sittingAt(visit: TurnVisit, time: number): boolean {
+  const arrivedAt = visit.arrived_at ?? null;
   return (
-    CAME.has(visit.status) &&
-    ((visit.arrived_at ?? null) === null || ms(visit.arrived_at!) <= time) &&
+    (arrivedAt === null ? CAME.has(visit.status) : ms(arrivedAt) <= time) &&
     (visit.started_at === null || ms(visit.started_at) > time)
   );
 }

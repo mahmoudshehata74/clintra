@@ -394,8 +394,9 @@ false. One pure rule in two places, `web/src/domain/turn.ts` and
   clinic's own screens call.
 - **Passed:** a visit not yet arrived is passed when someone after it was
   called and, at the moment of that call, nobody before it sat in the
-  clinic waiting (arrived by then, not called by then, not cancelled or
-  missed). If somebody did, the call was a jump (an urgent case) and says
+  clinic waiting (arrived by then and not called by then, whatever their
+  status is now: a patient who waited and left, marked cancelled or missed
+  since, was still sitting at that call). If somebody did, the call was a jump (an urgent case) and says
   nothing about the rest. In slots mode only a call at or after the visit's
   own time counts. It is decided at the time of the call, so a late patient
   walking in afterwards changes nothing. An arrival with no time counts as
