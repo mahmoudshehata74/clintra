@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { shotDirectory } from "../e2e/browserArtifacts";
 import { readStore, rowFor } from "../e2e/support";
-import { todayInCairo } from "../src/domain/time";
+import { clinicDay } from "../src/domain/time";
 import { bookQueue, eventually, openDevice, queueToday, setUpClinic, walkIn } from "./liveSupport";
 import { API_PORT, provisionOrg, removeLiveOrgs, startApi, stopApi } from "./liveServer";
 
@@ -54,7 +54,7 @@ test("the doctor calls the next patient on one device, and the patient's page dr
     }
     await advance(a.page, "مريض تجريبي أول", "in_room");
     const visits = await readStore<{ id: string; patient_id: string; visit_date: string; position: number }>(a.page, "visits");
-    const third = visits.filter((visit) => visit.visit_date === todayInCairo()).sort((x, y) => y.position - x.position)[0];
+    const third = visits.filter((visit) => visit.visit_date === clinicDay()).sort((x, y) => y.position - x.position)[0];
     // B has the whole queue, the room included, by pull.
     await eventually([a, b], async () => rowFor(b.page, "مريض تجريبي أول").getAttribute("data-visit-status"), "in_room");
 
@@ -107,7 +107,7 @@ test("an urgent case taken early passes nobody waiting at home, and a patient wh
     await walkIn(a, urgent);
     await advance(a.page, first, "in_room");
     const visits = await readStore<{ id: string; visit_date: string; position: number }>(a.page, "visits");
-    const mine = visits.filter((visit) => visit.visit_date === todayInCairo()).sort((x, y) => x.position - y.position)[3];
+    const mine = visits.filter((visit) => visit.visit_date === clinicDay()).sort((x, y) => x.position - y.position)[3];
     await eventually([a, b], async () => rowFor(b.page, urgent).getAttribute("data-visit-status"), "arrived");
     await eventually([a, b], async () => rowFor(b.page, first).getAttribute("data-visit-status"), "in_room");
 

@@ -15,7 +15,8 @@ import { resolveServicePrice } from "../../domain/pricing";
 import { generateTimeChoices } from "../../domain/schedule";
 import { effectiveScheduleMode, ScheduleMode } from "../../domain/scheduleMode";
 import type { ClinicDay, ClockTime } from "../../domain/time";
-import { addDaysToClinicDay, clockTimeInCairo, formatCairoDisplayDateParts, todayInCairo } from "../../domain/time";
+import { afterMidnightText } from "../../domain/displayDate";
+import { addDaysToClinicDay, clinicDay, clinicInstant, clockTimeInCairo, formatCairoDisplayDateParts } from "../../domain/time";
 import { VisitSource } from "../../domain/visitSource";
 import { VisitStatus } from "../../domain/visitStatus";
 import {
@@ -432,7 +433,7 @@ export default function BookingSheet({
                     <span className="text-[13.5px] font-semibold text-text">{patient.full_name}</span>
                     <span className="mt-px text-[11px] text-muted">
                       {lastVisitDate
-                        ? `${dayScreenStrings.bookingLastVisitPrefix} ${formatRelativeVisitTime(lastVisitDate, todayInCairo())}`
+                        ? `${dayScreenStrings.bookingLastVisitPrefix} ${formatRelativeVisitTime(lastVisitDate, clinicDay())}`
                         : dayScreenStrings.bookingFirstVisit}
                       {patient.phone && (
                         <>
@@ -619,7 +620,8 @@ export default function BookingSheet({
             <div className="flex flex-col gap-1">
               <span className="text-[15px] font-semibold text-text">{step.patient.full_name}</span>
               <span className="text-[12px] text-muted">
-                <Ltr>{step.time}</Ltr>
+                {/* After midnight, the day and which night (START-5): "الجمعة 12:30 بعد نص الليل (ليلة الجمعة)". */}
+                {afterMidnightText(clinicInstant(visitDate, step.time)) ?? <Ltr>{step.time}</Ltr>}
                 {prefill?.serviceId && ` · ${service.name}`}
               </span>
             </div>

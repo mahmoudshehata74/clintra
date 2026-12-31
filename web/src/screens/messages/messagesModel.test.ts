@@ -125,6 +125,17 @@ describe("templateValuesForVisit", () => {
     expect(templateValuesForVisit({ ...base, visit: { visit_date: "2026-10-12", scheduled_at: null } }).time).toBeNull();
   });
 
+  it("after midnight, writes the real date and which night, so the patient does not come a day late", () => {
+    // Thursday evening's session (clinic day 31 December), its 00:30 slot on Friday 1 January.
+    const late = templateValuesForVisit({ ...base, visit: { visit_date: "2026-12-31", scheduled_at: "2026-12-31T22:30:00.000Z" } });
+    expect([late.date, late.time]).toEqual(["2027-01-01", "12:30 بعد نص الليل (ليلة الجمعة)"]);
+    const text = initialMessageText("booking_confirmation", findMessageTemplate("booking_confirmation")!.defaultBody, late);
+    expect(text).toContain("📅 الجمعة، 1 يناير · 12:30 بعد نص الليل (ليلة الجمعة)");
+    // 23:30 that evening is written as before.
+    const evening = templateValuesForVisit({ ...base, visit: { visit_date: "2026-12-31", scheduled_at: "2026-12-31T21:30:00.000Z" } });
+    expect([evening.date, evening.time]).toEqual(["2026-12-31", "23:30"]);
+  });
+
   it("reads a queue visit's time as its number", () => {
     expect(templateValuesForVisit({ ...base, visit: { visit_date: "2026-10-12", scheduled_at: null, position: 7 } }).time).toBe("نمرتك 7");
   });

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addDaysToClinicDay, cairoInstant, todayInCairo, weekdayOf, type ClockTime } from "../src/domain/time";
+import { addDaysToClinicDay, cairoInstant, clinicDay, weekdayOf, type ClockTime } from "../src/domain/time";
 import {
   bookFirstOpenSlot,
   emptySlotTiles,
@@ -22,7 +22,7 @@ import {
 // grid stays as it is.
 
 const OWNER = { name: OWNER_NAME, pin: OWNER_PIN };
-const tomorrow = () => addDaysToClinicDay(todayInCairo(), 1);
+const tomorrow = () => addDaysToClinicDay(clinicDay(), 1);
 const tomorrowAt = (time: ClockTime) => new Date(cairoInstant(tomorrow(), time));
 
 async function openHoursSettings(page: Page) {
@@ -58,7 +58,7 @@ test("a doctor's switch to queue leaves today's grid as it is and opens tomorrow
   // Today's weekday keeps its slots; tomorrow's opens as a queue.
   const rows = dialog.getByRole("listitem");
   await expect(rows).toHaveCount(7);
-  const todayRow = rows.filter({ hasText: S.weekdayNames[weekdayOf(todayInCairo())] });
+  const todayRow = rows.filter({ hasText: S.weekdayNames[weekdayOf(clinicDay())] });
   const tomorrowRow = rows.filter({ hasText: S.weekdayNames[weekdayOf(tomorrow())] });
   await expect(todayRow).toContainText(new RegExp(`${S.hoursModeSlots} [0-9]+${S.minutesShortUnit}`));
   await expect(tomorrowRow).toContainText(S.hoursModeQueue);

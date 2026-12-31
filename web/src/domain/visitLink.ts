@@ -1,4 +1,4 @@
-import { addDaysToClinicDay, cairoInstant, type ClinicDay } from "./time";
+import { clinicDayEnd, type ClinicDay } from "./time";
 
 /**
  * A message's confirmation link (SPEC, P9 A): a 128-bit random token,
@@ -19,7 +19,7 @@ export async function linkTokenHash(token: string): Promise<string> {
 
 /** 06:00 Cairo the morning after the visit's day (evening clinics run late): when its link stops answering. */
 export function linkExpiry(day: ClinicDay): string {
-  return new Date(Date.parse(cairoInstant(addDaysToClinicDay(day, 1), "06:00"))).toISOString();
+  return clinicDayEnd(day);
 }
 
 /**

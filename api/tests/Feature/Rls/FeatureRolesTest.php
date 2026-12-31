@@ -124,7 +124,12 @@ function featureRoleExpectations(string $role): array
     if ($role === 'clintra_jobs') {
         return ['functions' => ['public.auto_message_ledger', 'public.messages_claim', 'public.messages_enqueue',
             'public.messages_finish', 'public.messages_link', 'public.messages_webhook', 'public.review_claim', 'public.review_finish',
-            'public.turn_candidates', 'public.turn_day_facts', 'public.turn_enqueue'], 'executes' => [], 'privileges' => $sorted([
+            'public.turn_candidates', 'public.turn_day_facts', 'public.turn_enqueue', 'public.turn_session_running'],
+            // The clinic day (000106): its functions call clinic_day() and clinic_time().
+            'executes' => ['public.clinic_day', 'public.clinic_time'], 'privileges' => $sorted([
+            // Whether a visit's session still runs after 01:00 (000106): the hours' ends.
+            'public.schedule_exceptions.end_time:SELECT',
+            'public.schedules.end_time:SELECT',
             // The live turn's automatic messages (000105): the day's facts, the front desk's messages, the switch, and
             // a skip's reason (one skipped for no movement is queued again).
             'public.auto_messages.reason:SELECT',
@@ -163,7 +168,7 @@ function featureRoleExpectations(string $role): array
     }
     if ($role === 'clintra_links') {
         // The link page's own (000102): what it shows and the answer it writes.
-        return ['functions' => ['public.link_page', 'public.link_respond'], 'executes' => [], 'privileges' => $sorted([
+        return ['functions' => ['public.link_page', 'public.link_respond'], 'executes' => ['public.clinic_day', 'public.clinic_time'], 'privileges' => $sorted([
             ...$columns('locations', 'SELECT', ['id', 'name', 'phone']),
             ...$columns('organizations', 'SELECT', ['id', 'name']),
             ...$columns('sync_ledger', 'INSERT', ['actor_membership_id', 'applied_at', 'client_created_at', 'device_id', 'entity', 'entity_id', 'op_id', 'org_id', 'rev']),

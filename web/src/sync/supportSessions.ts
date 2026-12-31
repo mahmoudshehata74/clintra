@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { PullSinceResult } from "./transport";
 import { formatSlashDate } from "../domain/slashDate";
-import { clockTimeInCairo, todayInCairo } from "../domain/time";
+import { calendarDayInCairo, clockTimeInCairo } from "../domain/time";
 
 export type SupportSession = NonNullable<PullSinceResult["supportSessions"]>[number];
 const listeners = new Set<() => void>();
@@ -27,7 +27,7 @@ export function useSupportSessions(): SupportSession[] {
 }
 
 export function formatSupportTime(instant: string): string {
-  return `${formatSlashDate(todayInCairo(new Date(instant)))} · ${clockTimeInCairo(instant)}`;
+  return `${formatSlashDate(calendarDayInCairo(instant))} · ${clockTimeInCairo(instant)}`;
 }
 
 export function clinicSupportText(expiresAt: string): string {

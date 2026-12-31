@@ -201,7 +201,7 @@ export const dayScreenStrings = {
   delayCustomLabel: "عدد الدقايق",
   delayCustomApply: "سجّل",
   delayCustomError: "اكتب عدد دقايق صحيح من 1 لحد 240",
-  delayLinePrefix: "الطبيب متأخر",
+  delayLinePrefix: "فيه تأخير",
   delayLineActualStart: "البدء الفعلي",
   delayChangedToastMessage: "اتسجل تأخير الطبيب",
 
@@ -584,7 +584,8 @@ export const dayScreenStrings = {
   hoursModeQueue: "طابور",
   hoursModePatientsUnit: "مريض",
   hoursModeDayOff: "إجازة",
-  hoursEndBeforeStartError: "وقت النهاية لازم يكون بعد البداية",
+  hoursEndBeforeStartError: "آخر المواعيد 6 الصبح، والنهاية مينفعش تبقى هي البداية",
+  hoursOverlapError: "المواعيد دي داخلة في مواعيد تانية للدكتور",
   hoursInvalidSlotError: "مدة الكشف لازم تكون أكبر من صفر",
   hoursInvalidCapacityError: "السعة لازم تكون أكبر من صفر",
   hoursVisitsOnOldGridError: "فيه مواعيد محجوزة على المدة القديمة، امسحها أو انقلها الأول",

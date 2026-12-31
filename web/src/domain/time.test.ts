@@ -1,24 +1,15 @@
 import { describe, expect, it } from "vitest";
-import {
-  addDaysToClinicDay,
-  cairoInstant,
-  cairoYear,
-  clockTimeInCairo,
-  formatCairoDisplayDate,
-  mostRecentWeekdayOnOrBefore,
-  todayInCairo,
-  weekdayOf,
-} from "./time";
+import { addDaysToClinicDay, cairoInstant, cairoYear, calendarDayInCairo, clockTimeInCairo, formatCairoDisplayDate, mostRecentWeekdayOnOrBefore, weekdayOf } from "./time";
 
-describe("todayInCairo", () => {
+describe("calendarDayInCairo", () => {
   it("formats an instant as YYYY-MM-DD in Africa/Cairo", () => {
     // 2026-01-01T22:30:00Z is 2026-01-02 00:30 in Africa/Cairo (winter, UTC+2).
-    expect(todayInCairo(new Date("2026-01-01T22:30:00Z"))).toBe("2026-01-02");
+    expect(calendarDayInCairo(new Date("2026-01-01T22:30:00Z"))).toBe("2026-01-02");
   });
 
   it("does not roll over before Cairo midnight", () => {
     // 2026-01-01T20:00:00Z is still 2026-01-01 22:00 in Africa/Cairo.
-    expect(todayInCairo(new Date("2026-01-01T20:00:00Z"))).toBe("2026-01-01");
+    expect(calendarDayInCairo(new Date("2026-01-01T20:00:00Z"))).toBe("2026-01-01");
   });
 });
 

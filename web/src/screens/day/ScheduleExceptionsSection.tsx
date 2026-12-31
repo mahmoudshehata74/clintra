@@ -12,7 +12,7 @@ import { activeVisitsOn, addScheduleException, deleteScheduleException, type Add
 import { ScheduleExceptionType, type ScheduleException } from "../../db/types";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { CLOSURE_REASON_MAX_LENGTH } from "../../domain/scheduleExceptions";
-import { clockTimeInCairo, todayInCairo, type ClinicDay, type ClockTime } from "../../domain/time";
+import { clockTimeInCairo, clinicDay, type ClinicDay, type ClockTime } from "../../domain/time";
 import { SetList, SetRow } from "./SettingsLayout";
 import { dayScreenStrings as S } from "./strings";
 
@@ -45,7 +45,7 @@ interface AffectedVisit {
  * No prototype counterpart: built from the settings rows and shared ui/.
  */
 export default function ScheduleExceptionsSection({ practitionerId }: { practitionerId: string }) {
-  const today = todayInCairo();
+  const today = clinicDay();
   const exceptions =
     useLiveQuery<ScheduleException[]>(async () => {
       const all = await db.schedule_exceptions.toArray();

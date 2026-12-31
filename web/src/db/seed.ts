@@ -6,7 +6,7 @@ import { Role } from "../domain/role";
 import { LocationScope, PractitionerScope } from "../domain/scope";
 import { ScheduleMode } from "../domain/scheduleMode";
 import { GENERAL_SPECIALTY_KEY } from "../domain/specialtyTemplate";
-import { addDaysToClinicDay, cairoInstant, mostRecentWeekdayOnOrBefore, todayInCairo, type ClinicDay } from "../domain/time";
+import { addDaysToClinicDay, cairoInstant, mostRecentWeekdayOnOrBefore, clinicDay, type ClinicDay } from "../domain/time";
 import { CancelReason, VisitStatus } from "../domain/visitStatus";
 import { VisitSource } from "../domain/visitSource";
 import { generateSlotTimes } from "../domain/schedule";
@@ -52,7 +52,7 @@ const SEEDED_VISITS_WEEKDAY = 1; // Monday
  * caller that cannot read it back from actual seeded rows (e.g. before any
  * exist) can still derive the same date the seed would choose today.
  */
-export function seededVisitsDate(referenceDay: ClinicDay = todayInCairo()): ClinicDay {
+export function seededVisitsDate(referenceDay: ClinicDay = clinicDay()): ClinicDay {
   const priorDay = addDaysToClinicDay(referenceDay, -1);
   return mostRecentWeekdayOnOrBefore(priorDay, SEEDED_VISITS_WEEKDAY);
 }

@@ -11,7 +11,7 @@ import type { Membership } from "../../db/types";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { useScrollEdges } from "../../components/useScrollEdges";
 import type { Piastres } from "../../domain/money";
-import { clockTimeInCairo, todayInCairo, type ClinicDay } from "../../domain/time";
+import { calendarDayInCairo, clinicDay, clockTimeInCairo, type ClinicDay } from "../../domain/time";
 import { formatMoneyAmount } from "../money";
 import {
   buildReport,
@@ -90,7 +90,7 @@ export default function ReportsScreen({ membership, start }: ReportsScreenProps)
 
 /** The ten reports over a typed range (the page as it was before the weekly report). */
 function RangeReports({ membership, start }: ReportsScreenProps) {
-  const [initial] = useState(() => start ?? defaultRange(todayInCairo()));
+  const [initial] = useState(() => start ?? defaultRange(clinicDay()));
   const [from, setFrom] = useState<string>(initial.from);
   const [to, setTo] = useState<string>(initial.to);
   const [chosenDoctorId, setChosenDoctorId] = useState<string>("");
@@ -279,7 +279,7 @@ function CellValue({ kind, value }: { kind: ColumnKind; value: ReportValue }) {
       return <Ltr>{String(value)}</Ltr>;
     case "instant": {
       const instant = String(value);
-      return <Ltr>{`${todayInCairo(new Date(instant))} ${clockTimeInCairo(instant)}`}</Ltr>;
+      return <Ltr>{`${calendarDayInCairo(instant)} ${clockTimeInCairo(instant)}`}</Ltr>;
     }
     default:
       return <>{String(value)}</>;

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { MessageChannel } from "../src/db/types";
 import { buildMessageLink } from "../src/domain/messageLink";
 import { findMessageTemplate, renderTemplate } from "../src/domain/messageTemplates";
-import { cairoInstant, todayInCairo } from "../src/domain/time";
+import { cairoInstant, clinicDay } from "../src/domain/time";
 import {
   addDrug,
   AUTH,
@@ -74,7 +74,7 @@ function filledTemplate(key: string, time: string): string {
     patient_name: LAILA,
     clinic_name: CLINIC_NAME,
     clinic_phone: CLINIC_PHONE,
-    date: todayInCairo(),
+    date: clinicDay(),
     time,
     doctor_name: SLOTS_DR,
   }).text;
@@ -191,7 +191,7 @@ test("SMS opens the sms: link, and a missing value is a warning that does not bl
     patient_name: LAILA,
     clinic_name: CLINIC_NAME,
     clinic_phone: CLINIC_PHONE,
-    date: todayInCairo(),
+    date: clinicDay(),
     time,
   }).text;
   await expect(sheet.getByLabel(MSG.sendBodyLabel, { exact: true })).toHaveValue(text);

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { messagesStrings as MSG } from "../src/screens/messages/strings";
 import { morningStrings as M } from "../src/screens/doctor/strings";
 import { shotDirectory } from "./browserArtifacts";
-import { cairoInstant, todayInCairo } from "../src/domain/time";
+import { cairoInstant, clinicDay } from "../src/domain/time";
 import { bookFirstOpenSlot, gotoRealDay, openDoctorDay, openMessagesPage, OWNER_NAME, OWNER_PIN, PATIENTS, putRows, readStore, reloadAs, rowFor, S, selectPractitioner, sidebar, SIDEBAR, SLOTS_DR, syncSettled } from "./support";
 
 // The confirmation link's answers and the automatic messages on the device
@@ -17,7 +17,7 @@ type StoredVisit = { id: string; org_id: string; location_id: string; patient_id
 
 /** كريم booked into the slots doctor's first open slot today (as karimInRoom does, before arrival): his visit. */
 async function bookedVisit(page: Page): Promise<{ visit: StoredVisit; name: string }> {
-  const day = todayInCairo();
+  const day = clinicDay();
   await page.clock.install({ time: new Date(cairoInstant(day, "08:30")) });
   await gotoRealDay(page, OWNER);
   await selectPractitioner(page, SLOTS_DR);
@@ -35,7 +35,7 @@ async function bookedVisit(page: Page): Promise<{ visit: StoredVisit; name: stri
  * answer older than the booking belongs to an earlier booking of the slot and is left out.
  */
 function answeredAt(): string {
-  return new Date(Date.parse(cairoInstant(todayInCairo(), "08:31"))).toISOString();
+  return new Date(Date.parse(cairoInstant(clinicDay(), "08:31"))).toISOString();
 }
 
 test("a patient who asked from the link to move shows on the day row and in the morning summary; the button opens the move sheet", async ({ page }, info) => {

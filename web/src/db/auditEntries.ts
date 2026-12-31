@@ -1,4 +1,4 @@
-import { addDaysToClinicDay, cairoInstant, todayInCairo, type ClinicDay } from "../domain/time";
+import { clinicDay, clinicDayEnd, clinicDayStart, type ClinicDay } from "../domain/time";
 import type { ClintraDatabase } from "./database";
 import type { AuditAction, AuditEntry, RemoteAuditLog } from "./types";
 
@@ -28,7 +28,7 @@ export function remoteAuditRowOf(row: RemoteAuditLog): RemoteAuditLog {
 }
 
 /**
- * Every audit row of one Cairo day, whichever device of the organization
+ * Every audit row of one clinic day (06:00 to 06:00), whichever device of the organization
  * wrote it: this device's own `audit_log` rows and the rows pulled from the
  * others (`remote_audit_log`, read by its `at` index). The two stores never
  * share an id (sync/auditSync.ts skips a pulled id this device holds).
@@ -38,10 +38,10 @@ export async function auditEntriesOfDay(db: ClintraDatabase, day: ClinicDay): Pr
     db.audit_log.toArray(),
     db.remote_audit_log
       .where("at")
-      .between(cairoInstant(day, "00:00"), cairoInstant(addDaysToClinicDay(day, 1), "00:00"), true, false)
+      .between(clinicDayStart(day), clinicDayEnd(day), true, false)
       .toArray(),
   ]);
-  const ofDay = (row: AuditEntry) => todayInCairo(new Date(row.at)) === day;
+  const ofDay = (row: AuditEntry) => clinicDay(new Date(row.at)) === day;
   return [...own.map(entryOf).filter(ofDay), ...remote.filter(ofDay)];
 }
 

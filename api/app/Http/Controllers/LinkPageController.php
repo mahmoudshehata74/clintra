@@ -123,8 +123,9 @@ class LinkPageController extends Controller
 
     private function page(array $page, int $status = Response::HTTP_OK): Response
     {
-        $day = isset($page['visit_date']) ? CairoText::day($page['visit_date']) : '';
-        $time = CairoText::time($page['scheduled_at'] ?? null);
+        // After midnight: the real date and which night (CairoText::visitDayAndTime), so nobody comes a day late.
+        [$day, $time] = isset($page['visit_date']) ? CairoText::visitDayAndTime($page['visit_date'], $page['scheduled_at'] ?? null)
+            : ['', CairoText::time($page['scheduled_at'] ?? null)];
         $phone = self::phone($page['clinic_phone'] ?? null);
         // The visit's day with the branch's turn on; a postponing patient keeps the answer's own page.
         $turn = $page['state'] === 'ok' && is_array($page['turn'] ?? null) && ($page['response'] ?? null) !== 'postpone'

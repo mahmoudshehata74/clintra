@@ -1,6 +1,6 @@
 import { id } from "../domain/id";
 import { effectiveScheduleMode, foldScheduleMode, ScheduleMode } from "../domain/scheduleMode";
-import { todayInCairo, weekdayOf } from "../domain/time";
+import { clinicDay, compareClinicTimes, sessionMinutes, sessionsOverlap, weekdayOf } from "../domain/time";
 import { occupiesSlot } from "../domain/visitStatus";
 import { resolveActingMembership } from "./actingMembership";
 import type { ClintraDatabase } from "./database";
@@ -23,6 +23,7 @@ export type UpdateWorkingHoursResult =
       reason:
         | "schedule_not_found"
         | "end_before_start"
+        | "overlaps_other_session"
         | "invalid_slot_minutes"
         | "invalid_capacity"
         | "visits_on_old_grid";
@@ -61,11 +62,15 @@ export async function updateWorkingHours(
     return { ok: false, reason: "schedule_not_found" };
   }
 
-  if (update.endTime <= update.startTime) {
+  if (sessionMinutes(update.startTime, update.endTime) === null) {
     return { ok: false, reason: "end_before_start" };
   }
+  const others = await otherSessionsOf(db, schedule.practitioner_id, schedule.weekday, schedule.id);
+  if (others.some((other) => sessionsOverlap(other, { start_time: update.startTime, end_time: update.endTime }))) {
+    return { ok: false, reason: "overlaps_other_session" };
+  }
 
-  const today = todayInCairo();
+  const today = clinicDay();
   const isSlots = effectiveScheduleMode(schedule, today) === ScheduleMode.Slots;
   if (isSlots) {
     if (update.slotMinutes === null || update.slotMinutes <= 0) {
@@ -109,6 +114,23 @@ export async function updateWorkingHours(
   return { ok: true };
 }
 
+/**
+ * The doctor's other sessions on a weekday, in every branch: two sessions of
+ * one doctor may not overlap, even across midnight (START-5). Each is read
+ * on its clinic day's clock (domain/time.ts sessionsOverlap); the API refuses
+ * the same on push.
+ */
+async function otherSessionsOf(
+  db: ClintraDatabase,
+  practitionerId: string,
+  weekday: number,
+  exceptId: string | null,
+): Promise<Schedule[]> {
+  return (await db.schedules.toArray()).filter(
+    (schedule) => schedule.practitioner_id === practitionerId && schedule.weekday === weekday && schedule.id !== exceptId,
+  );
+}
+
 /** The hours a new working day starts from when the practitioner has no working day to copy. */
 export const DEFAULT_WORKING_DAY_HOURS = { startTime: "09:00", endTime: "17:00" } as const;
 
@@ -130,7 +152,7 @@ export function workingDayTemplate(schedules: readonly Schedule[]): {
   copyFrom: Schedule | undefined;
 } {
   const counts = new Map<string, { startTime: string; endTime: string; count: number; copyFrom: Schedule }>();
-  const byWeekday = [...schedules].sort((a, b) => a.weekday - b.weekday || a.start_time.localeCompare(b.start_time));
+  const byWeekday = [...schedules].sort((a, b) => a.weekday - b.weekday || compareClinicTimes(a.start_time, b.start_time));
   for (const schedule of byWeekday) {
     const key = `${schedule.start_time}|${schedule.end_time}`;
     const entry = counts.get(key);
@@ -141,7 +163,7 @@ export function workingDayTemplate(schedules: readonly Schedule[]): {
     }
   }
   const best = [...counts.values()].sort(
-    (a, b) => b.count - a.count || a.startTime.localeCompare(b.startTime) || a.endTime.localeCompare(b.endTime),
+    (a, b) => b.count - a.count || compareClinicTimes(a.startTime, b.startTime) || compareClinicTimes(a.endTime, b.endTime),
   )[0];
   return best
     ? { startTime: best.startTime, endTime: best.endTime, copyFrom: best.copyFrom }
@@ -150,7 +172,7 @@ export function workingDayTemplate(schedules: readonly Schedule[]): {
 
 export type AddWorkingDayResult =
   | { ok: true; scheduleId: string }
-  | { ok: false; reason: "practitioner_not_found" | "end_before_start" | "already_working_day" };
+  | { ok: false; reason: "practitioner_not_found" | "end_before_start" | "overlaps_other_session" | "already_working_day" };
 
 /**
  * Turns a day off into a working day: one new schedule row for the
@@ -168,7 +190,7 @@ export async function addWorkingDay(
   if (!practitioner) {
     return { ok: false, reason: "practitioner_not_found" };
   }
-  if (input.endTime <= input.startTime) {
+  if (sessionMinutes(input.startTime, input.endTime) === null) {
     return { ok: false, reason: "end_before_start" };
   }
 
@@ -178,9 +200,13 @@ export async function addWorkingDay(
   if (existing.some((schedule) => schedule.weekday === input.weekday)) {
     return { ok: false, reason: "already_working_day" };
   }
+  const others = await otherSessionsOf(db, input.practitionerId, input.weekday, null);
+  if (others.some((other) => sessionsOverlap(other, { start_time: input.startTime, end_time: input.endTime }))) {
+    return { ok: false, reason: "overlaps_other_session" };
+  }
 
   const { copyFrom: template } = workingDayTemplate(existing);
-  const copyFrom = template && foldScheduleMode(template, todayInCairo());
+  const copyFrom = template && foldScheduleMode(template, clinicDay());
   const schedule: Schedule = {
     id: id(),
     practitioner_id: input.practitionerId,
@@ -244,7 +270,7 @@ export async function removeWorkingDay(
       return { ok: false, reason: "not_working_day" };
     }
 
-    const today = todayInCairo();
+    const today = clinicDay();
     const visits = await db.visits.toArray();
     const hasUpcoming = visits.some(
       (visit) =>

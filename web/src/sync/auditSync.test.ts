@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClintraDatabase } from "../db/database";
 import { getDeviceId } from "../db/deviceRegistration";
 import { AuditAction, type AuditLog, type RemoteAuditLog } from "../db/types";
-import { addDaysToClinicDay, cairoInstant, todayInCairo } from "../domain/time";
+import { addDaysToClinicDay, cairoInstant, calendarDayInCairo } from "../domain/time";
 import {
   AUDIT_PUSH_BATCH,
   pruneRemoteAuditRows,
@@ -25,6 +25,10 @@ import {
 } from "./transport";
 
 let db: ClintraDatabase;
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(async () => {
   db = await deviceDatabase();
@@ -233,8 +237,11 @@ describe("runAuditPull and storePulledAuditRows", () => {
     expect(await db.audit_log.get(own.id)).toEqual(own);
   });
 
-  it("keeps no pulled row older than 60 Cairo days, and the prune removes only pulled rows", async () => {
-    const today = todayInCairo();
+  // The window counts calendar days (as the API's DeviceAuditPuller), so it is tried at 00:30 too, where the
+  // clinic's day is still the evening before (START-5).
+  it.each(["2026-12-31T10:00:00Z", "2026-12-31T22:30:00Z"])("keeps no pulled row older than 60 Cairo days, and the prune removes only pulled rows (at %s)", async (at) => {
+    vi.useFakeTimers({ now: new Date(at), toFake: ["Date"] });
+    const today = calendarDayInCairo();
     const oldest = cairoInstant(addDaysToClinicDay(today, -59), "00:00");
     const tooOld = new Date(new Date(oldest).getTime() - 1).toISOString();
     const kept = pulledRow({ at: oldest });
@@ -294,10 +301,11 @@ describe("two devices through FakeTransport", () => {
     ]);
   });
 
-  it("a first pull from the fake server starts 14 Cairo days back", async () => {
+  it.each(["2026-12-31T10:00:00Z", "2026-12-31T22:30:00Z"])("a first pull from the fake server starts 14 Cairo days back (at %s)", async (at) => {
+    vi.useFakeTimers({ now: new Date(at), toFake: ["Date"] });
     const serverName = `clintra-audit-sync-server-${crypto.randomUUID()}`;
     const asA = new FakeTransport(serverName, () => "device-a");
-    const windowStart = cairoInstant(addDaysToClinicDay(todayInCairo(), -13), "00:00");
+    const windowStart = cairoInstant(addDaysToClinicDay(calendarDayInCairo(), -13), "00:00");
     const old = toWireAuditRow(auditRow(1, { at: new Date(new Date(windowStart).getTime() - 1).toISOString() }), new Map());
     const recent = toWireAuditRow(auditRow(2, { at: windowStart }), new Map());
     await asA.pushAuditRows([old, recent]);

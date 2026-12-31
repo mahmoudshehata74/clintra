@@ -1,6 +1,6 @@
 import type { PreparedFile } from "../attachments/prepare";
 import { id } from "../domain/id";
-import { todayInCairo, type ClinicDay } from "../domain/time";
+import { calendarDayInCairo, type ClinicDay } from "../domain/time";
 import { Role } from "../domain/role";
 import { resolveActingMembership } from "./actingMembership";
 import type { ClintraDatabase } from "./database";
@@ -36,7 +36,7 @@ function checkFields(title: string, takenOn: string, now: Date): string {
   if (trimmed.length < 1 || trimmed.length > ATTACHMENT_TITLE_MAX) {
     throw new Error(AttachmentError.Title);
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(takenOn) || takenOn > todayInCairo(now)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(takenOn) || takenOn > calendarDayInCairo(now)) {
     throw new Error(AttachmentError.TakenOn);
   }
   return trimmed;

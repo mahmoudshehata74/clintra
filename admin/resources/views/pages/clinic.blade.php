@@ -142,7 +142,7 @@
                             <label><input type="radio" name="reminder" value="1" @checked($messageUsage['reminder'])> أيوه</label>
                         </fieldset>
                         <fieldset class="field"><legend>الدور للمرضى</legend>
-                            <p class="hint">لينك الدور لحجز نفس اليوم، و"دورك قرّب"، و"الدكتور اتأخر"</p>
+                            <p class="hint">لينك الدور لحجز نفس اليوم، و"دورك قرّب"، و"فيه تأخير"</p>
                             <label><input type="radio" name="turn" value="0" @checked(! $messageUsage['turn'])> لأ</label>
                             <label><input type="radio" name="turn" value="1" @checked($messageUsage['turn'])> أيوه</label>
                         </fieldset>

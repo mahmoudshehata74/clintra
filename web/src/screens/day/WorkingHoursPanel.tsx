@@ -12,7 +12,7 @@ import { addWorkingDay, removeWorkingDay, updateWorkingHours, workingDayTemplate
 import type { Schedule } from "../../db/types";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { effectiveScheduleMode, ScheduleMode } from "../../domain/scheduleMode";
-import { todayInCairo } from "../../domain/time";
+import { clinicDay, sessionMinutes } from "../../domain/time";
 import ScheduleExceptionsSection from "./ScheduleExceptionsSection";
 import { SetBody, SetList, SetRow } from "./SettingsLayout";
 import { dayScreenStrings } from "./strings";
@@ -34,6 +34,7 @@ const MODE_STRINGS = {
 
 const REFUSAL_MESSAGE = {
   end_before_start: dayScreenStrings.hoursEndBeforeStartError,
+  overlaps_other_session: dayScreenStrings.hoursOverlapError,
   invalid_slot_minutes: dayScreenStrings.hoursInvalidSlotError,
   invalid_capacity: dayScreenStrings.hoursInvalidCapacityError,
   visits_on_old_grid: dayScreenStrings.hoursVisitsOnOldGridError,
@@ -85,7 +86,7 @@ export default function WorkingHoursPanel({
   const [error, setError] = useState<FieldError | null>(null);
   const [saving, setSaving] = useState(false);
   const [switchFailed, setSwitchFailed] = useState(false);
-  const today = todayInCairo();
+  const today = clinicDay();
   const tomorrowMode = modeFromTomorrow(schedules, today);
 
   function beginEdit(row: WorkingHoursRow) {
@@ -117,7 +118,7 @@ export default function WorkingHoursPanel({
 
   async function save(schedule: Schedule) {
     const isSlots = effectiveScheduleMode(schedule, today) === ScheduleMode.Slots;
-    if (endTime <= startTime) {
+    if (sessionMinutes(startTime, endTime) === null) {
       setError({ field: "end", message: dayScreenStrings.hoursEndBeforeStartError });
       return;
     }
@@ -144,7 +145,7 @@ export default function WorkingHoursPanel({
   }
 
   async function addDay(weekday: number) {
-    if (endTime <= startTime) {
+    if (sessionMinutes(startTime, endTime) === null) {
       setError({ field: "end", message: dayScreenStrings.hoursEndBeforeStartError });
       return;
     }
@@ -153,8 +154,8 @@ export default function WorkingHoursPanel({
       const result = await addWorkingDay(db, { practitionerId, locationId, weekday, startTime, endTime });
       // The other refusals (already a working day, no practitioner) mean the
       // list on screen is out of date; the live query redraws it.
-      if (!result.ok && result.reason === "end_before_start") {
-        setError({ field: "end", message: dayScreenStrings.hoursEndBeforeStartError });
+      if (!result.ok && (result.reason === "end_before_start" || result.reason === "overlaps_other_session")) {
+        setError({ field: "end", message: REFUSAL_MESSAGE[result.reason] });
         return;
       }
       setEditingKey(null);

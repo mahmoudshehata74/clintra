@@ -3,7 +3,7 @@ import { demoPicture } from "../domain/pngImage";
 import { GENERAL_SPECIALTY_TEMPLATE_ID } from "../domain/referenceData";
 import { id } from "../domain/id";
 import type { Piastres } from "../domain/money";
-import { addDaysToClinicDay, cairoInstant, todayInCairo, type ClinicDay } from "../domain/time";
+import { addDaysToClinicDay, cairoInstant, clinicDay, type ClinicDay } from "../domain/time";
 import { VisitSource } from "../domain/visitSource";
 import { ScheduleMode } from "../domain/scheduleMode";
 import { VisitStatus } from "../domain/visitStatus";
@@ -37,7 +37,7 @@ import {
  * nothing here is pushed.
  */
 export async function seedPhaseTwoDemo(db: ClintraDatabase, now: Date = new Date()): Promise<void> {
-  const today = todayInCairo(now);
+  const today = clinicDay(now);
   // P7's demo files, hashed here: a digest awaited inside the transaction below would end it early.
   const demoFiles = await buildDemoAttachmentFiles();
   await db.transaction(

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { addDaysToClinicDay, todayInCairo, type ClinicDay } from "../src/domain/time";
+import { addDaysToClinicDay, clinicDay, type ClinicDay } from "../src/domain/time";
 import {
   ASSISTANT_NAME,
   AUTH,
@@ -42,7 +42,7 @@ const FOUR_SESSIONS: PlanGroupInput[] = [
 ];
 
 let fixtureDay: ClinicDay;
-test.beforeEach(() => { fixtureDay = todayInCairo(); });
+test.beforeEach(() => { fixtureDay = clinicDay(); });
 const today = () => fixtureDay;
 
 const sessions = (sheet: Locator) => sheet.getByRole("list", { name: PLAN.sessionsHeading, exact: true }).getByRole("listitem");

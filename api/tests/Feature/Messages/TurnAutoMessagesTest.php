@@ -166,7 +166,7 @@ test('a queue that has not moved for 40 minutes queues no "دورك قرّب", a
     expect(collect(FakeMessageProvider::$sent)->pluck('kind')->all())->toContain('turn_near');
 });
 
-test('"الدكتور اتأخر" from a 15-minute delay, skipped when the delay is taken back before it goes', function () {
+test('"فيه تأخير" from a 15-minute delay, skipped when the delay is taken back before it goes', function () {
     $clinic = tmClinic(1);
     $this->makeDayState($clinic['doctor'], $clinic['credential']['locationId'], '2026-12-29', ['delay_minutes' => 40]);
     FakeMessageProvider::$unsupported = ['turn_near'];

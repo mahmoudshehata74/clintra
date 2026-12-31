@@ -1,12 +1,23 @@
 import { id } from "../domain/id";
 import { orderedWrites } from "../domain/queueReorder";
-import { addMinutesToClockTime } from "../domain/schedule";
 import { effectiveScheduleMode, foldScheduleMode, ScheduleMode } from "../domain/scheduleMode";
-import { addDaysToClinicDay, cairoInstant, todayInCairo, weekdayOf, type ClinicDay } from "../domain/time";
+import {
+  addDaysToClinicDay,
+  clinicDay,
+  clinicInstant,
+  clinicMinutes,
+  clockTimeOfClinicMinutes,
+  compareClinicTimes,
+  weekdayOf,
+  type ClinicDay,
+} from "../domain/time";
 import { resolveActingMembership } from "./actingMembership";
 import type { ClintraDatabase } from "./database";
 import { runAtomicMutations } from "./mutate";
 import { AuditAction, type Schedule, type Visit } from "./types";
+
+/** The clinic day's last minute after its 06:00 start (05:59 the next morning). */
+const LAST_CLINIC_MINUTE = 24 * 60 - 1;
 
 export type SwitchScheduleModeResult =
   | { ok: true }
@@ -89,10 +100,14 @@ function planConversion(
       }
     } else {
       for (const visit of visitsForDay) {
-        const time = addMinutesToClockTime(schedule.start_time, (visit.position - 1) * schedule.slot_minutes!);
-        const scheduledAt = cairoInstant(visit.visit_date, time);
-        const after: Visit = { ...visit, scheduled_at: scheduledAt, unique_scheduled_at: scheduledAt };
-        if (visit.is_overbooked) {
+        // On the clinic day's clock; a place that would run past the day's end (06:00) stays on it, at 05:59, as
+        // an extra visit there rather than on the morning before the session (START-5).
+        const minute = clinicMinutes(schedule.start_time) + (visit.position - 1) * schedule.slot_minutes!;
+        const pastTheDay = minute >= LAST_CLINIC_MINUTE + 1;
+        const time = clockTimeOfClinicMinutes(Math.min(minute, LAST_CLINIC_MINUTE));
+        const scheduledAt = clinicInstant(visit.visit_date, time);
+        const after: Visit = { ...visit, scheduled_at: scheduledAt, unique_scheduled_at: scheduledAt, is_overbooked: visit.is_overbooked || pastTheDay };
+        if (after.is_overbooked) {
           delete after.unique_scheduled_at;
         }
         plan.updates.push({ before: visit, after });
@@ -201,7 +216,7 @@ export type SwitchModeFromTomorrowResult = { ok: true } | { ok: false; reason: "
  * earliest weekday's row; the switch keeps every row alike.
  */
 export function modeFromTomorrow(schedules: readonly Schedule[], today: ClinicDay): ScheduleMode | null {
-  const first = [...schedules].sort((a, b) => a.weekday - b.weekday || a.start_time.localeCompare(b.start_time))[0];
+  const first = [...schedules].sort((a, b) => a.weekday - b.weekday || compareClinicTimes(a.start_time, b.start_time))[0];
   return first ? effectiveScheduleMode(first, addDaysToClinicDay(today, 1)) : null;
 }
 
@@ -230,7 +245,7 @@ export async function switchModeFromTomorrow(
   input: { practitionerId: string; locationId: string; newMode: ScheduleMode },
 ): Promise<SwitchModeFromTomorrowResult> {
   const actor = await resolveActingMembership(db);
-  const today = todayInCairo();
+  const today = clinicDay();
   const tomorrow = addDaysToClinicDay(today, 1);
 
   return runAtomicMutations(db, [db.schedules, db.visits, db.practitioners], async (write) => {
@@ -240,7 +255,7 @@ export async function switchModeFromTomorrow(
     }
     const rows = (await db.schedules.toArray())
       .filter((schedule) => schedule.practitioner_id === input.practitionerId && schedule.location_id === input.locationId)
-      .sort((a, b) => a.weekday - b.weekday || a.start_time.localeCompare(b.start_time));
+      .sort((a, b) => a.weekday - b.weekday || compareClinicTimes(a.start_time, b.start_time));
     if (rows.length === 0) {
       return { ok: false, reason: "schedule_not_found" };
     }

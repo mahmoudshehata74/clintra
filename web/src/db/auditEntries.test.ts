@@ -44,12 +44,12 @@ function remoteRow(overrides: Partial<RemoteAuditLog> = {}): RemoteAuditLog {
 }
 
 describe("auditEntriesOfDay", () => {
-  it("lists both stores' rows of the Cairo day, and no other day's", async () => {
-    // 2026-10-17 in Cairo (UTC+3) runs from 2026-10-16T21:00Z to 2026-10-17T21:00Z.
-    const own = ownRow({ at: "2026-10-16T21:00:00.000Z" });
-    const ownYesterday = ownRow({ seq: 2, at: "2026-10-16T20:59:59.999Z" });
-    const remote = remoteRow({ at: "2026-10-17T20:59:59.999Z" });
-    const remoteTomorrow = remoteRow({ at: "2026-10-17T21:00:00.000Z" });
+  it("lists both stores' rows of the clinic day, and no other day's", async () => {
+    // The clinic day 2026-10-17 (Cairo UTC+3) runs from its 06:00, 2026-10-17T03:00Z, to the next 06:00, 2026-10-18T03:00Z.
+    const own = ownRow({ at: "2026-10-17T03:00:00.000Z" });
+    const ownYesterday = ownRow({ seq: 2, at: "2026-10-17T02:59:59.999Z" });
+    const remote = remoteRow({ at: "2026-10-18T02:59:59.999Z" });
+    const remoteTomorrow = remoteRow({ at: "2026-10-18T03:00:00.000Z" });
     await db.audit_log.bulkAdd([own, ownYesterday]);
     await db.remote_audit_log.bulkAdd([remote, remoteTomorrow]);
 

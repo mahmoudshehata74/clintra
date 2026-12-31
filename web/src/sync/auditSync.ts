@@ -2,7 +2,7 @@ import type { ClintraDatabase } from "../db/database";
 import { getDeviceId } from "../db/deviceRegistration";
 import type { AuditLog, RemoteAuditLog } from "../db/types";
 import { AUDIT_SCOPE_PARENT_FIELD, auditScopeParentId, auditScopeTags, type AuditScopeParent } from "../domain/auditScope";
-import { addDaysToClinicDay, cairoInstant, todayInCairo } from "../domain/time";
+import { addDaysToClinicDay, cairoInstant, calendarDayInCairo } from "../domain/time";
 import { prepareIdentityAudit } from "./sealer";
 import { SyncAuthError, SyncOrganizationSuspendedError, SyncSignInRequiredError, type AuditTransport, type WireAuditRow } from "./transport";
 
@@ -134,7 +134,7 @@ export async function runAuditPush(db: ClintraDatabase, transport: AuditTranspor
 
 /** The first instant a pulled row is kept from: the start of the Cairo day 59 days before today. */
 function retentionStart(now: Date): string {
-  return cairoInstant(addDaysToClinicDay(todayInCairo(now), -(REMOTE_AUDIT_RETENTION_DAYS - 1)), "00:00");
+  return cairoInstant(addDaysToClinicDay(calendarDayInCairo(now), -(REMOTE_AUDIT_RETENTION_DAYS - 1)), "00:00");
 }
 
 /**

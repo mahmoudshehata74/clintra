@@ -1,5 +1,5 @@
 import type { Schedule, Visit } from "../../db/types";
-import { cairoInstant, clockTimeInCairo, todayInCairo, weekdayOf, type ClinicDay } from "../../domain/time";
+import { clinicDay, clockTimeInCairo, sessionEndInstant, weekdayOf, type ClinicDay } from "../../domain/time";
 import { VisitStatus } from "../../domain/visitStatus";
 
 /**
@@ -17,7 +17,7 @@ export function computePastDueVisits(
   displayedDay: ClinicDay,
   now: Date,
 ): Visit[] {
-  const today = todayInCairo(now);
+  const today = clinicDay(now);
   if (displayedDay > today) {
     return [];
   }
@@ -43,7 +43,7 @@ export function computePastDueVisits(
     if (!schedule) {
       return false;
     }
-    return new Date(cairoInstant(displayedDay, schedule.end_time)).getTime() < now.getTime();
+    return new Date(sessionEndInstant(displayedDay, schedule.end_time)).getTime() < now.getTime();
   });
 }
 

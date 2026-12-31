@@ -1,6 +1,6 @@
 import { id } from "../domain/id";
 import { ACTIVE_VISIT_STATUSES, exceptionOn, isClosureReasonTooLong, normalizeClosureReason } from "../domain/scheduleExceptions";
-import { todayInCairo, type ClinicDay, type ClockTime } from "../domain/time";
+import { clinicDay, isValidDay, sessionMinutes, type ClinicDay, type ClockTime } from "../domain/time";
 import { resolveActingMembership } from "./actingMembership";
 import type { ClintraDatabase } from "./database";
 import { mutate } from "./mutate";
@@ -26,15 +26,6 @@ export type AddExceptionResult =
   | { ok: true; exceptionId: string }
   | { ok: false; reason: "invalid_date" | "past_date" | "already_has_exception" | "end_before_start" | "reason_too_long" | "practitioner_not_found" };
 
-const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-
-function isClinicDay(value: string): boolean {
-  if (!DAY_PATTERN.test(value)) {
-    return false;
-  }
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
 
 /** Adds a closed date, or one replacement interval for a date, to a doctor. */
 export async function addScheduleException(
@@ -42,13 +33,14 @@ export async function addScheduleException(
   input: AddExceptionInput,
   now: Date = new Date(),
 ): Promise<AddExceptionResult> {
-  if (!isClinicDay(input.date)) {
+  if (!isValidDay(input.date)) {
     return { ok: false, reason: "invalid_date" };
   }
-  if (input.date < todayInCairo(now)) {
+  if (input.date < clinicDay(now)) {
     return { ok: false, reason: "past_date" };
   }
-  if (input.kind === "hours" && input.startTime >= input.endTime) {
+  // An end before the start is the next morning, up to 06:00 (domain/time.ts sessionMinutes).
+  if (input.kind === "hours" && sessionMinutes(input.startTime, input.endTime) === null) {
     return { ok: false, reason: "end_before_start" };
   }
   const closureReason = input.kind === "closed" ? normalizeClosureReason(input.reason) : null;

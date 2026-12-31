@@ -6,7 +6,7 @@ import {
   type Visit,
 } from "../db/types";
 import { arabicCount } from "./arabicText";
-import { addDaysToClinicDay, todayInCairo, type ClinicDay, type Instant } from "./time";
+import { addDaysToClinicDay, calendarDayInCairo, type ClinicDay, type Instant } from "./time";
 import { occupiesSlot, VisitStatus } from "./visitStatus";
 
 /**
@@ -171,7 +171,7 @@ export function isRemindedForDue(messages: readonly ReminderMessage[], visitId: 
     (message) =>
       message.visit_id === visitId &&
       message.template_key === FOLLOW_UP_TEMPLATE_KEY &&
-      todayInCairo(new Date(message.attempted_at)) >= windowOpens,
+      calendarDayInCairo(message.attempted_at) >= windowOpens,
   );
 }
 

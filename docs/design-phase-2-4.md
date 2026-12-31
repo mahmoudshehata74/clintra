@@ -445,7 +445,9 @@ false. One pure rule in two places, `web/src/domain/turn.ts` and
   draws the patient's page on the device.
 - **Automatic:** `turn_link`, `turn_near` and `doctor_late` through the
   worker, off per clinic by default, read again right before sending, from 2
-  hours before the doctor's start and never between 01:00 and 08:00.
+  hours before the doctor's start and never between 01:00 and 08:00, except,
+  before 06:00, for a visit whose session is still running (an evening clinic
+  open past 01:00; docs/clinic-day.md).
 
 ## P10 Visit-review assistant (screens 23, 30, 32)
 

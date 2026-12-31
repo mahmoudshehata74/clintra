@@ -1,3 +1,4 @@
+import { cairoYear } from "../../domain/time";
 import { parseBirthYear, type PatientGender } from "../../domain/patientDetails";
 import { normalizeEgyptianPhone } from "../../domain/phone";
 import { dayScreenStrings } from "./strings";
@@ -26,7 +27,8 @@ export type NewPatientValidation =
  */
 export function validateNewPatientForm(
   state: NewPatientFormState,
-  thisYear: number = new Date().getFullYear(),
+  // The Cairo calendar year, as the API checks it (a birth year is calendar, START-5), not the device's own.
+  thisYear: number = cairoYear(new Date().toISOString()),
 ): NewPatientValidation {
   const trimmedName = state.fullName.trim();
   const nameError = trimmedName ? null : dayScreenStrings.newPatientNameRequiredError;

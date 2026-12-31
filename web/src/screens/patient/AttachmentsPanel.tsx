@@ -13,7 +13,7 @@ import { addAttachment, AttachmentError, canChangeAttachment, removeAttachment }
 import { db } from "../../db/database";
 import { AttachmentKind, type Attachment, type AttachmentBlob } from "../../db/types";
 import { useLiveQuery } from "../../db/useLiveQuery";
-import { todayInCairo } from "../../domain/time";
+import { calendarDayInCairo } from "../../domain/time";
 import Sheet from "../day/Sheet";
 import SheetHeader from "../day/SheetHeader";
 import { useAttachmentFile } from "./attachmentFiles";
@@ -180,7 +180,7 @@ function errorLine(caught: unknown): string {
 function NewAttachmentSheet({ picked, patientId, visitId, locationId, onDone }: { picked: Blob; patientId: string; visitId: string | null; locationId: string; onDone: () => void }) {
   const [kind, setKind] = useState<AttachmentKind>(AttachmentKind.Photo);
   const [title, setTitle] = useState("");
-  const [takenOn, setTakenOn] = useState<string>(todayInCairo());
+  const [takenOn, setTakenOn] = useState<string>(calendarDayInCairo());
   // The file as prepared, and for which size it was drawn: an x-ray's 2600 px or 2000 px for anything else.
   const [prepared, setPrepared] = useState<{ sizeClass: "xray" | "other"; file: PreparedFile } | null>(null);
   const [error, setError] = useState<string | null>(null);

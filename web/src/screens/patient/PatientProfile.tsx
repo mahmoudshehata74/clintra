@@ -24,7 +24,7 @@ import { findGeneralFormDefinition, readVisitFormValues, type VisitFormFieldValu
 import { readsClinicalText } from "../../domain/clinicalAccess";
 import { readVitals, type VisitVitals } from "../../domain/vitals";
 import { isArchived } from "../../domain/patientArchive";
-import { todayInCairo } from "../../domain/time";
+import { cairoYear, clinicDay } from "../../domain/time";
 import CarePlanSheet from "../carePlan/CarePlanSheet";
 import InvoiceSheet from "../day/InvoiceSheet";
 import PaymentSheet from "../day/PaymentSheet";
@@ -206,7 +206,7 @@ export default function PatientProfile({ patientId, initialTab = "all" }: Patien
   const events = buildProfileEvents(data, clinical);
   const counts = profileTabCounts(events, attachmentContext?.count ?? 0);
   const page = pageProfileEvents(filterProfileEvents(events, tab), pages);
-  const days = groupProfileEvents(page.events, todayInCairo(now), planStartDays(data.plans));
+  const days = groupProfileEvents(page.events, clinicDay(now), planStartDays(data.plans));
   const empty = PROFILE_TABS.find((option) => option.tab === tab)!.empty;
 
   return (
@@ -454,7 +454,7 @@ function PatientDetailsEditor({ patient }: { patient: Patient }) {
   }
 
   async function save() {
-    const year = parseBirthYear(birthYear, new Date().getFullYear());
+    const year = parseBirthYear(birthYear, cairoYear(new Date().toISOString()));
     if (year === undefined) {
       setError(T.detailsBirthYearInvalid);
       return;

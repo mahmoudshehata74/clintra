@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addDaysToClinicDay, cairoInstant, todayInCairo } from "../src/domain/time";
+import { addDaysToClinicDay, cairoInstant, clinicDay } from "../src/domain/time";
 import { previsitStrings as P } from "../src/domain/previsitSummary";
 import { doctorDayStrings as D } from "../src/screens/doctor/strings";
 import { attachmentStrings as A, patientProfileStrings as PR } from "../src/screens/patient/strings";
@@ -43,10 +43,10 @@ async function karimsHistory(page: Page): Promise<void> {
   const patients = await readStore<{ id: string; full_name: string }>(page, "patients");
   const karim = patients.find((patient) => patient.full_name === "كريم فتحي")!;
   const visits = await readStore<StoredVisit>(page, "visits");
-  const today = visits.find((visit) => visit.patient_id === karim.id && visit.visit_date === todayInCairo())!;
+  const today = visits.find((visit) => visit.patient_id === karim.id && visit.visit_date === clinicDay())!;
   const definitions = await readStore<{ id: string; template_id: string; is_current: boolean; schema: { fields: { key: string }[] } }>(page, "form_definitions");
   const general = definitions.find((row) => row.schema.fields.some((field) => field.key === "complaint"))!;
-  const day = addDaysToClinicDay(todayInCairo(), -40);
+  const day = addDaysToClinicDay(clinicDay(), -40);
   const { unique_scheduled_at: _slot, ...base } = today;
   void _slot;
   const earlier = { ...base, id: crypto.randomUUID(), visit_date: day, position: 95, scheduled_at: null, status: "completed",
@@ -57,7 +57,7 @@ async function karimsHistory(page: Page): Promise<void> {
       data: { complaint: "", diagnosis: "", weight: 68 } } },
     { store: "attachments", value: {
       id: crypto.randomUUID(), org_id: today.org_id, location_id: today.location_id, patient_id: karim.id, visit_id: null, kind: "lab",
-      title: "صورة تحليل", taken_on: addDaysToClinicDay(todayInCairo(), -2), mime: "image/jpeg", size_bytes: 10, sha256: "a".repeat(64),
+      title: "صورة تحليل", taken_on: addDaysToClinicDay(clinicDay(), -2), mime: "image/jpeg", size_bytes: 10, sha256: "a".repeat(64),
       width: null, height: null, has_thumb: false, created_by: today.created_by, created_at: new Date().toISOString(), removed_at: null, removed_by: null, rev: 1,
     } },
   ]);
@@ -83,7 +83,7 @@ test("the visit says what changed since the last visit, from the record, and ope
 });
 
 test("the doctor's day shows the next patient's summary in the brief", async ({ page }) => {
-  const at = (time: "08:30" | "09:00") => new Date(cairoInstant(todayInCairo(), time));
+  const at = (time: "08:30" | "09:00") => new Date(cairoInstant(clinicDay(), time));
   await page.clock.install({ time: at("08:30") });
   await gotoRealDay(page, OWNER);
   await selectPractitioner(page, SLOTS_DR);

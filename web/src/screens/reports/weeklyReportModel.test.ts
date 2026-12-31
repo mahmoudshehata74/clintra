@@ -54,7 +54,7 @@ describe("weeks", () => {
 describe("weekFigures", () => {
   const week = { from: "2026-12-19", to: "2026-12-25" };
 
-  it("counts only the week's days, by Cairo day: a payment at 00:10 Cairo on Saturday is this week's", () => {
+  it("counts only the week's days, by clinic day: 00:10 on Saturday is last Friday's, 00:00 the next Saturday is this Friday's", () => {
     const invoice: Invoice = {
       id: "inv-1", org_id: "org-1", location_id: "loc-1", number: 1, issued_year: 2026, series: 1, patient_id: "p-1",
       practitioner_id: "doc-1", visit_id: null, total: 50000 as Piastres, paid: 50000 as Piastres, status: InvoiceStatus.Paid,
@@ -67,14 +67,20 @@ describe("weekFigures", () => {
     const figures = weekFigures(
       data({
         invoices: [invoice],
-        payments: [payment("a", "2026-12-18", "23:59", 10000), payment("b", "2026-12-19", "00:10", 20000), payment("c", "2026-12-26", "00:00", 40000)],
+        payments: [
+          payment("a", "2026-12-18", "23:59", 10000),
+          payment("b", "2026-12-19", "00:10", 1000),
+          payment("c", "2026-12-19", "06:00", 20000),
+          payment("d", "2026-12-26", "00:00", 40000),
+          payment("e", "2026-12-26", "06:00", 3000),
+        ],
         visits: [visit("2026-12-18", VisitStatus.Completed), visit("2026-12-19", VisitStatus.Completed), visit("2026-12-26", VisitStatus.Completed)],
       }),
       "org-1",
       week,
       null,
     );
-    expect(figures.collected).toBe(20000);
+    expect(figures.collected).toBe(60000);
     expect(figures.completed).toBe(1);
     expect(figures.perDay).toEqual([1, 0, 0, 0, 0, 0, 0]);
   });

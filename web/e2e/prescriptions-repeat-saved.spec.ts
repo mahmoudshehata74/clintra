@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { addDaysToClinicDay, cairoInstant, todayInCairo } from "../src/domain/time";
+import { addDaysToClinicDay, cairoInstant, clinicDay } from "../src/domain/time";
 import { formatSlashDayMonth } from "../src/domain/slashDate";
 import {
   ASSISTANT_NAME,
@@ -31,7 +31,7 @@ const actions = (workspace: Locator) => rxSection(workspace);
 async function karimsItems(page: Page): Promise<StoredItem[]> {
   const karim = (await readStore<Stored>(page, "patients")).find((patient) => patient.full_name === PATIENTS.karim)!;
   const visitIds = new Set((await readStore<Stored>(page, "visits"))
-    .filter((visit) => visit.patient_id === karim.id && visit.visit_date === todayInCairo()).map((visit) => visit.id));
+    .filter((visit) => visit.patient_id === karim.id && visit.visit_date === clinicDay()).map((visit) => visit.id));
   const prescription = (await readStore<Stored>(page, "prescriptions")).find((row) => visitIds.has(row.visit_id as string))!;
   return (await readStore<StoredItem>(page, "prescription_items")).filter((item) => item.prescription_id === prescription.id);
 }
@@ -52,9 +52,9 @@ async function addDrugWithChip(workspace: Locator, name: string, instructions: s
 async function earlierPrescription(page: Page): Promise<string> {
   await syncSettled(page);
   const karim = (await readStore<Stored>(page, "patients")).find((patient) => patient.full_name === PATIENTS.karim)!;
-  const today = (await readStore<Stored>(page, "visits")).find((visit) => visit.patient_id === karim.id && visit.visit_date === todayInCairo())!;
+  const today = (await readStore<Stored>(page, "visits")).find((visit) => visit.patient_id === karim.id && visit.visit_date === clinicDay())!;
   const [device] = await readStore<{ series: number | null }>(page, "device");
-  const day = addDaysToClinicDay(todayInCairo(), -30);
+  const day = addDaysToClinicDay(clinicDay(), -30);
   const at = (time: string) => cairoInstant(day, time as `${number}:${number}`);
   const item = (position: number, name: string, duration: string, days: number) => ({
     store: "prescription_items",

@@ -1,4 +1,4 @@
-import { addDaysToClinicDay, todayInCairo, type ClinicDay, type Instant } from "../../domain/time";
+import { addDaysToClinicDay, clinicDay, type ClinicDay, type Instant } from "../../domain/time";
 
 export type ActorRecency = { kind: "yesterday" } | { kind: "earlier"; day: number; month: number } | null;
 
@@ -12,7 +12,7 @@ export type ActorRecency = { kind: "yesterday" } | { kind: "earlier"; day: numbe
  * SlotRow's actor line (`.slot .actor`).
  */
 export function computeActorRecency(createdAt: Instant, today: ClinicDay): ActorRecency {
-  const createdDay = todayInCairo(new Date(createdAt));
+  const createdDay = clinicDay(new Date(createdAt));
   // ClinicDay is a zero-padded "YYYY-MM-DD" string, so lexicographic and
   // chronological ordering agree — no Date parsing needed for the compare.
   if (createdDay >= today) {

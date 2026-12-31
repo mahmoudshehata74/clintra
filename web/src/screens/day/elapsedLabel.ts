@@ -1,4 +1,4 @@
-import { todayInCairo, type ClinicDay, type Instant } from "../../domain/time";
+import { clinicDay, type ClinicDay, type Instant } from "../../domain/time";
 import { dayScreenStrings } from "./strings";
 
 /** "{m}د" under 60 minutes; "{h}س {m}د" at 60 or more, omitting a zero-minute remainder ("1س", not "1س 0د"). */
@@ -27,7 +27,7 @@ export function computeElapsedLabel(
   today: ClinicDay,
   now: Date = new Date(),
 ): string | null {
-  if (today !== todayInCairo(now)) {
+  if (today !== clinicDay(now)) {
     return null;
   }
   const minutes = Math.max(0, Math.round((new Date(toInstant).getTime() - new Date(fromInstant).getTime()) / 60_000));

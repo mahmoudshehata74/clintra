@@ -54,9 +54,11 @@ describe("runOutItems", () => {
     expect(runOutItems([first, later], items, "p-1", "2026-12-27").map((row) => row.item.id)).toEqual(["b", "c"]);
   });
 
-  it("reads the print day in Cairo: printed at 00:30 Cairo is that Cairo day", () => {
-    const rx = prescription("rx-1", null, { printed_at: cairoInstant("2026-12-01", "00:30") });
-    expect(runOutItems([rx], [item("a", "rx-1", "X", 1)], "p-1", "2026-12-03").map((row) => row.endDay)).toEqual(["2026-12-02"]);
+  it("reads the print day as the clinic's: printed at 00:30 Cairo is the evening before's day, at 06:00 that day's", () => {
+    const late = prescription("rx-1", null, { printed_at: cairoInstant("2026-12-01", "00:30") });
+    expect(runOutItems([late], [item("a", "rx-1", "X", 1)], "p-1", "2026-12-03").map((row) => row.endDay)).toEqual(["2026-12-01"]);
+    const morning = prescription("rx-1", null, { printed_at: cairoInstant("2026-12-01", "06:00") });
+    expect(runOutItems([morning], [item("a", "rx-1", "X", 1)], "p-1", "2026-12-03").map((row) => row.endDay)).toEqual(["2026-12-02"]);
   });
 
   it("is empty with no prescriptions", () => {

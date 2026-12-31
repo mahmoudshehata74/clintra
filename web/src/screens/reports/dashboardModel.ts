@@ -1,7 +1,7 @@
 import { InvoiceStatus, PaymentMethod, type Invoice, type InvoiceItem, type Patient, type Payment, type Practitioner, type Service, type Visit } from "../../db/types";
 import { formatDayMonthName } from "../../domain/displayDate";
 import { formatSlashDayMonth } from "../../domain/slashDate";
-import { addDaysToClinicDay, todayInCairo, type ClinicDay } from "../../domain/time";
+import { addDaysToClinicDay, clinicDay, type ClinicDay } from "../../domain/time";
 import { VisitStatus } from "../../domain/visitStatus";
 import { dayScreenStrings } from "../day/strings";
 
@@ -69,7 +69,7 @@ export function buildDashboardRange(data: DashboardData, orgId: string, from: Cl
   const dayCache = new Map<string, ClinicDay>();
   const dayOf = (instant: string) => {
     let day = dayCache.get(instant);
-    if (!day) { day = todayInCairo(new Date(instant)); dayCache.set(instant, day); }
+    if (!day) { day = clinicDay(new Date(instant)); dayCache.set(instant, day); }
     return day;
   };
   const doctorsById = new Map<string, string>();

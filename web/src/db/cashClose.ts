@@ -1,7 +1,7 @@
 import Dexie from "dexie";
 import { id } from "../domain/id";
 import type { Piastres } from "../domain/money";
-import { todayInCairo, type ClinicDay } from "../domain/time";
+import { clinicDay, type ClinicDay } from "../domain/time";
 import { resolveActingMembership } from "./actingMembership";
 import type { ClintraDatabase } from "./database";
 import { runAtomicMutations } from "./mutate";
@@ -22,7 +22,7 @@ export function computeExpectedCashTotal(
   date: ClinicDay,
 ): Piastres {
   return invoices
-    .filter((invoice) => invoice.location_id === locationId && todayInCairo(new Date(invoice.issued_at)) === date)
+    .filter((invoice) => invoice.location_id === locationId && clinicDay(new Date(invoice.issued_at)) === date)
     .reduce((sum, invoice) => (sum + invoice.paid) as Piastres, 0 as Piastres);
 }
 

@@ -1,7 +1,7 @@
 import { CorrectionError } from "../../db/visitCorrections";
 import type { VisitFormRevision } from "../../db/types";
 import { formatSlashDate } from "../../domain/slashDate";
-import { clockTimeInCairo, todayInCairo } from "../../domain/time";
+import { calendarDayInCairo, clockTimeInCairo } from "../../domain/time";
 import { visitCorrectionStrings as T, visitWorkspaceStrings as W } from "./strings";
 import { VITAL_CONFIG, VITAL_FIELDS } from "../../domain/vitals";
 import { FieldType, type FormSchemaV2 } from "../../domain/formSchema";
@@ -69,7 +69,7 @@ export function buildCorrectionHistory(
     .sort((a, b) => b.revision_no - a.revision_no || b.corrected_at.localeCompare(a.corrected_at))
     .map((revision) => ({
       id: revision.id,
-      when: `${formatSlashDate(todayInCairo(new Date(revision.corrected_at)))} · ${clockTimeInCairo(revision.corrected_at)}`,
+      when: `${formatSlashDate(calendarDayInCairo(revision.corrected_at))} · ${clockTimeInCairo(revision.corrected_at)}`,
       by: `${T.correctedByPrefix} ${names.get(revision.corrected_by) ?? T.unknownStaff}`,
       reason: `${T.reasonPrefix} ${revision.reason}`,
       changes: specialtySchemas.has(revision.id)

@@ -4,7 +4,7 @@ import { db } from "../../db/database";
 import type { Patient, Practitioner, Schedule, ScheduleException, Service, Visit } from "../../db/types";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { scheduleOnDate } from "../../domain/scheduleExceptions";
-import { todayInCairo, type ClinicDay } from "../../domain/time";
+import { clinicDay, type ClinicDay } from "../../domain/time";
 import BookingSheet from "../day/BookingSheet";
 import { resolveDayScheduleState } from "../day/scheduleState";
 
@@ -42,7 +42,7 @@ export default function PatientBookingSheet({
   initialDate,
   onDismiss,
 }: PatientBookingSheetProps) {
-  const today = todayInCairo();
+  const today = clinicDay();
   const [visitDate, setVisitDate] = useState<ClinicDay>(initialDate < today ? today : initialDate);
 
   const data = useLiveQuery<BookingData | null>(async () => {

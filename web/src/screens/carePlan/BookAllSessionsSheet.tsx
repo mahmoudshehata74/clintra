@@ -21,7 +21,7 @@ import { CarePlanSessionState } from "../../domain/carePlan";
 import { isClinicDay } from "../../domain/followUps";
 import { generateSlotTimes } from "../../domain/schedule";
 import { effectiveScheduleMode, ScheduleMode } from "../../domain/scheduleMode";
-import { addDaysToClinicDay, clockTimeInCairo, todayInCairo, weekdayOf, type ClinicDay, type ClockTime } from "../../domain/time";
+import { addDaysToClinicDay, clockTimeInCairo, clinicDay, weekdayOf, type ClinicDay, type ClockTime } from "../../domain/time";
 import { BOOK_ALL_MAX_SESSIONS } from "../../domain/bookAllPlanner";
 import Sheet from "../day/Sheet";
 import SheetHeader from "../day/SheetHeader";
@@ -48,7 +48,7 @@ const TAG_TONE = { ok: "green", warn: "warning", bad: "danger" } as const;
  * in a body-level portal, over the plan's sheet.
  */
 export default function BookAllSessionsSheet({ plan, onDismiss }: BookAllSessionsSheetProps) {
-  const today = todayInCairo();
+  const today = clinicDay();
   const base = useLiveQuery(async () => {
     const [patient, items, services, schedules, exceptions] = await Promise.all([
       db.patients.get(plan.patient_id),

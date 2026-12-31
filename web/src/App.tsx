@@ -32,7 +32,8 @@ import { deviceReadiness, ensureDeviceRegistration } from "./db/deviceRegistrati
 import { isDeviceRegistered } from "./db/registration";
 import { isDemoModeRequested } from "./domain/appMode";
 import { Role } from "./domain/role";
-import { todayInCairo, type ClinicDay } from "./domain/time";
+import { type ClinicDay } from "./domain/time";
+import { useClinicDay } from "./components/useClinicDay";
 import DayScreen from "./screens/day/DayScreen";
 import DoctorDayScreen from "./screens/doctor/DoctorDayScreen";
 import { doctorDayStrings } from "./screens/doctor/strings";
@@ -296,7 +297,12 @@ export default function App() {
   // screen alone knows how to resolve (it can be pinned away from the real
   // current day by the dev-only ?seedDay=1 affordance) — AppShell no longer
   // computes its own, so its date block never disagrees with the grid below it.
-  const [dayScreenToday, setDayScreenToday] = useState<ClinicDay>(() => todayInCairo());
+  // The clinic day, rolling at 06:00 even when the day screen is not open;
+  // the day screen reports its own (a dev-only affordance can pin it).
+  const liveToday = useClinicDay();
+  const [reportedToday, setReportedToday] = useState<{ live: ClinicDay; day: ClinicDay } | null>(null);
+  const dayScreenToday = reportedToday?.live === liveToday ? reportedToday.day : liveToday;
+  const setDayScreenToday = useCallback((day: ClinicDay) => setReportedToday({ live: liveToday, day }), [liveToday]);
   const openFollowUps = useCallback((tab: FollowUpsTab) => {
     setFollowUpsTab(tab);
     setSelectedView("followups");

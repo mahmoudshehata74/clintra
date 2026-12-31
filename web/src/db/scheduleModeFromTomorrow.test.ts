@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { addMinutesToClockTime } from "../domain/schedule";
 import { effectiveScheduleMode, ScheduleMode } from "../domain/scheduleMode";
-import { addDaysToClinicDay, cairoInstant, todayInCairo, weekdayOf, type ClinicDay } from "../domain/time";
+import { addDaysToClinicDay, cairoInstant, clinicDay, clinicInstant, weekdayOf, type ClinicDay } from "../domain/time";
 import { ClintraDatabase } from "./database";
 import { modeFromTomorrow, switchModeFromTomorrow } from "./scheduleModeSwitch";
 import { updateWorkingHours } from "./scheduleSettings";
@@ -62,7 +62,7 @@ describe("switchModeFromTomorrow", () => {
   it("writes next_mode and next_mode_from = tomorrow on every row, leaving today's mode and today's visits as they are", async () => {
     await seedDatabase(db);
     const practitioner = await findSeededSlotsPractitioner(db);
-    const today = todayInCairo();
+    const today = clinicDay();
     const tomorrow = addDaysToClinicDay(today, 1);
     await putSlotsVisit(practitioner.id, "today-late", today, "10:00", 1);
     await putSlotsVisit(practitioner.id, "today-early", today, "09:00", 2);
@@ -94,7 +94,7 @@ describe("switchModeFromTomorrow", () => {
   it("converts the visits booked from tomorrow on, never one before, dropping or duplicating none", async () => {
     await seedDatabase(db);
     const practitioner = await findSeededSlotsPractitioner(db);
-    const today = todayInCairo();
+    const today = clinicDay();
     const tomorrow = addDaysToClinicDay(today, 1);
     const sameWeekdayNextWeek = addDaysToClinicDay(today, 7);
     await putSlotsVisit(practitioner.id, "today", today, "09:30", 2);
@@ -127,7 +127,7 @@ describe("switchModeFromTomorrow", () => {
   it("switched back before tomorrow, clears both fields and puts tomorrow's visits back on their times", async () => {
     await seedDatabase(db);
     const practitioner = await findSeededSlotsPractitioner(db);
-    const today = todayInCairo();
+    const today = clinicDay();
     const tomorrow = addDaysToClinicDay(today, 1);
     await putSlotsVisit(practitioner.id, "tomorrow-1", tomorrow, "09:00", 1);
     await putSlotsVisit(practitioner.id, "tomorrow-2", tomorrow, "09:30", 2);
@@ -171,7 +171,7 @@ describe("switchModeFromTomorrow", () => {
   it("a queue doctor switched to slots gets the default slot length and tomorrow's queue placed on its slots", async () => {
     await seedDatabase(db, { includeQueueDemo: true });
     const practitioner = await findSeededQueuePractitioner(db);
-    const today = todayInCairo();
+    const today = clinicDay();
     const tomorrow = addDaysToClinicDay(today, 1);
     await putQueueVisit(practitioner.id, "q-today", today, 1);
     await putQueueVisit(practitioner.id, "q-1", tomorrow, 1);
@@ -192,10 +192,36 @@ describe("switchModeFromTomorrow", () => {
     expect(await db.visits.get("q-today")).toEqual(todayBefore);
   });
 
+  it("an evening queue switched to slots goes on past midnight, and a place past 06:00 stays on the day, as an extra at 05:59", async () => {
+    await seedDatabase(db, { includeQueueDemo: true });
+    const practitioner = await findSeededQueuePractitioner(db);
+    const tomorrow = addDaysToClinicDay(clinicDay(), 1);
+    for (const schedule of await schedulesOf(practitioner.id)) {
+      await db.schedules.put({ ...schedule, start_time: "20:00", end_time: "02:00" });
+    }
+    for (let position = 1; position <= 22; position += 1) {
+      await putQueueVisit(practitioner.id, `q-${position}`, tomorrow, position);
+    }
+    const schedules = await schedulesOf(practitioner.id);
+
+    await switchModeFromTomorrow(db, { practitionerId: practitioner.id, locationId: schedules[0].location_id, newMode: ScheduleMode.Slots });
+
+    // 30-minute slots from 20:00: the 10th is 00:30 the next calendar morning; the 21st and 22nd would be 06:00 and 06:30.
+    expect((await db.visits.get("q-10"))!.scheduled_at).toBe(clinicInstant(tomorrow, "00:30"));
+    expect((await db.visits.get("q-20"))!.scheduled_at).toBe(clinicInstant(tomorrow, "05:30"));
+    for (const id of ["q-21", "q-22"]) {
+      const visit = (await db.visits.get(id))!;
+      expect(visit.scheduled_at).toBe(clinicInstant(tomorrow, "05:59"));
+      expect(visit.is_overbooked).toBe(true);
+      expect(visit).not.toHaveProperty("unique_scheduled_at");
+      expect(clinicDay(visit.scheduled_at!)).toBe(tomorrow);
+    }
+  });
+
   it("folds a row whose switch has already started before switching it again", async () => {
     await seedDatabase(db);
     const practitioner = await findSeededSlotsPractitioner(db);
-    const today = todayInCairo();
+    const today = clinicDay();
     const yesterday = addDaysToClinicDay(today, -1);
     const schedules = await schedulesOf(practitioner.id);
     for (const schedule of schedules) {
@@ -214,7 +240,7 @@ describe("updateWorkingHours and a doctor's switch", () => {
   it("folds a row whose switch has started on its next save, editing the capacity of today's queue", async () => {
     await seedDatabase(db);
     const practitioner = await findSeededSlotsPractitioner(db);
-    const today = todayInCairo();
+    const today = clinicDay();
     const [schedule] = await schedulesOf(practitioner.id);
     await db.schedules.put({ ...schedule, next_mode: ScheduleMode.Queue, next_mode_from: today });
 
@@ -237,7 +263,7 @@ describe("updateWorkingHours and a doctor's switch", () => {
   it("keeps a switch still to come on a save, editing today's slots", async () => {
     await seedDatabase(db);
     const practitioner = await findSeededSlotsPractitioner(db);
-    const tomorrow = addDaysToClinicDay(todayInCairo(), 1);
+    const tomorrow = addDaysToClinicDay(clinicDay(), 1);
     const [schedule] = await schedulesOf(practitioner.id);
     await db.schedules.put({ ...schedule, next_mode: ScheduleMode.Queue, next_mode_from: tomorrow });
 

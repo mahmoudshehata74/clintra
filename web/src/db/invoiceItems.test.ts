@@ -7,7 +7,7 @@ import { saveInvoiceItems } from "./invoiceItems";
 import { voidInvoice } from "./invoiceVoid";
 import { recordPayment } from "./payments";
 import { seedDatabase } from "./seed";
-import { todayInCairo } from "../domain/time";
+import { clinicDay } from "../domain/time";
 import { AuditAction, InvoiceStatus, PaymentMethod } from "./types";
 import { markVisitInRoom } from "./visitAttendance";
 import { completeVisitWithInvoice } from "./visitCompletion";
@@ -107,7 +107,7 @@ describe("saveInvoiceItems", () => {
     await closeCashForDay(db, {
       locationId: closed.invoice.location_id,
       orgId: closed.invoice.org_id,
-      date: todayInCairo(new Date(closed.invoice.issued_at)),
+      date: clinicDay(new Date(closed.invoice.issued_at)),
       openingAmount: p(0),
       totalCollected: p(0),
       differenceNote: null,

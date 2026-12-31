@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { formatWeekdayDayMonth, formatWeekdayFullDate } from "../src/domain/displayDate";
-import { todayInCairo } from "../src/domain/time";
+import { clinicDay } from "../src/domain/time";
 import {
   advanceRowTo,
   ASSISTANT_NAME,
@@ -249,7 +249,7 @@ test("the cash close's head and summary cells follow the prototype", async ({ pa
   await openCashClose(page);
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(S.cashCloseHeadBadge, { exact: true })).toBeVisible();
-  await expect(dialog.getByRole("heading", { name: `${S.cashCloseHeadTitlePrefix} ${formatWeekdayDayMonth(todayInCairo())}`, exact: true })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: `${S.cashCloseHeadTitlePrefix} ${formatWeekdayDayMonth(clinicDay())}`, exact: true })).toBeVisible();
   await expect(dialog.getByText(new RegExp(`^\\d{2}:\\d{2} · ${S.cashCloseHeadSubtitleSuffix}$`))).toBeVisible();
   // `.close-cell`: label and value on one line.
   const label = dialog.getByText(S.cashCloseExpectedLabel, { exact: true });
@@ -291,7 +291,7 @@ test("closing the day prints its one-page summary with every figure", async ({ p
   await expect.poll(() => printCalls(page)).toBe(2); // the summary, in the same tap
 
   await page.emulateMedia({ media: "print" });
-  await expect(page.getByText(`${S.cashCloseHeadTitlePrefix} ${formatWeekdayFullDate(todayInCairo())}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`${S.cashCloseHeadTitlePrefix} ${formatWeekdayFullDate(clinicDay())}`, { exact: true })).toBeVisible();
   const amount = `${totalText.replace(/\s*ج\.م$/, "")} ${S.tileCurrencyUnit}`;
   const zero = `0 ${S.tileCurrencyUnit}`;
   for (const [label, expected] of [
@@ -353,7 +353,7 @@ test("a closed day reprints its summary from the closed state", async ({ page })
   await closedDialog.getByRole("button", { name: S.cashClosePrintSummaryAction, exact: true }).click();
   await expect.poll(() => printCalls(page)).toBe(2);
   await page.emulateMedia({ media: "print" });
-  await expect(page.getByText(`${S.cashCloseHeadTitlePrefix} ${formatWeekdayFullDate(todayInCairo())}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`${S.cashCloseHeadTitlePrefix} ${formatWeekdayFullDate(clinicDay())}`, { exact: true })).toBeVisible();
   await expect(summaryRow(page, S.daySummaryClosedByLabel)).toHaveText(ASSISTANT_NAME);
   // The sheet itself stays off paper.
   await expect(page.getByRole("button", { name: S.cashClosePrintSummaryAction, exact: true })).toBeHidden();

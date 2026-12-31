@@ -1,5 +1,5 @@
 import { blocksArchiving, isArchived } from "../domain/patientArchive";
-import { todayInCairo } from "../domain/time";
+import { clinicDay } from "../domain/time";
 import { resolveActingMembership } from "./actingMembership";
 import type { ClintraDatabase } from "./database";
 import { runAtomicMutations } from "./mutate";
@@ -29,7 +29,7 @@ export async function archivePatient(db: ClintraDatabase, patientId: string, now
       return { ok: false, reason: "already_archived" };
     }
     const visits = await db.visits.filter((visit) => visit.patient_id === patientId).toArray();
-    if (blocksArchiving(visits, todayInCairo(now))) {
+    if (blocksArchiving(visits, clinicDay(now))) {
       return { ok: false, reason: "upcoming_visit" };
     }
     const auditLogId = await write({

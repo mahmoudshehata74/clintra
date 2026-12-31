@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { ScheduleMode } from "../domain/scheduleMode";
-import { addDaysToClinicDay, cairoInstant, todayInCairo, weekdayOf, type ClinicDay } from "../domain/time";
+import { addDaysToClinicDay, cairoInstant, clinicDay, weekdayOf, type ClinicDay } from "../domain/time";
 import { VisitStatus } from "../domain/visitStatus";
 import { runSyncCycle } from "../sync/engine";
 import { FakeTransport } from "../sync/fakeTransport";
@@ -180,7 +180,7 @@ describe("switching a day between slots and queue", () => {
   async function slotsDoctorTomorrow() {
     await seedDatabase(db);
     const practitioner = await findSeededSlotsPractitioner(db);
-    const tomorrow = addDaysToClinicDay(todayInCairo(), 1);
+    const tomorrow = addDaysToClinicDay(clinicDay(), 1);
     const schedules = (await db.schedules.toArray()).filter((row) => row.practitioner_id === practitioner.id);
     const row = schedules.find((schedule) => schedule.weekday === weekdayOf(tomorrow)) ?? schedules[0];
     if (row.weekday !== weekdayOf(tomorrow)) {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { addDaysToClinicDay, cairoInstant, todayInCairo, type ClinicDay } from "../domain/time";
+import { addDaysToClinicDay, cairoInstant, clinicDay, type ClinicDay } from "../domain/time";
 import { VisitStatus } from "../domain/visitStatus";
 import { runSyncCycle } from "../sync/engine";
 import { FakeTransport } from "../sync/fakeTransport";
@@ -11,7 +11,7 @@ import { ScheduleExceptionType, type ScheduleException, type Visit } from "./typ
 let db: ClintraDatabase;
 let practitionerId: string;
 const NOW = new Date();
-const TODAY = todayInCairo(NOW);
+const TODAY = clinicDay(NOW);
 const LATER = addDaysToClinicDay(TODAY, 10) as ClinicDay;
 
 beforeEach(async () => {
@@ -47,6 +47,12 @@ describe("addScheduleException", () => {
     expect(await db.schedule_exceptions.toArray()).toEqual([
       expect.objectContaining({ type: ScheduleExceptionType.Shifted, start_time: "10:00", end_time: "13:00" }),
     ]);
+  });
+
+  it("takes a date's own hours past midnight up to 06:00, and refuses them past 06:00", async () => {
+    expect((await addScheduleException(db, { practitionerId, date: LATER, kind: "hours", startTime: "20:00", endTime: "01:00" }, NOW)).ok).toBe(true);
+    expect(await addScheduleException(db, { practitionerId, date: addDaysToClinicDay(LATER, 1), kind: "hours", startTime: "20:00", endTime: "07:00" }, NOW)).toEqual({ ok: false, reason: "end_before_start" });
+    expect(await db.schedule_exceptions.toArray()).toEqual([expect.objectContaining({ start_time: "20:00", end_time: "01:00" })]);
   });
 
   it("refuses a second exception on the same date, a past date, a malformed date and hours ending before they start", async () => {

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { todayInCairo } from "../domain/time";
+import { clinicDay } from "../domain/time";
 
 /**
  * Locks the app after a period with no user interaction. "Idle" is defined per
@@ -62,5 +62,5 @@ export function useIdleLock(enabled: boolean, timeoutMs: number, onIdle: () => v
 
 /** Whether the clinic's calendar day (Cairo) differs between two instants. */
 export function crossedClinicDay(sinceMs: number, nowMs: number): boolean {
-  return todayInCairo(new Date(sinceMs)) !== todayInCairo(new Date(nowMs));
+  return clinicDay(new Date(sinceMs)) !== clinicDay(new Date(nowMs));
 }

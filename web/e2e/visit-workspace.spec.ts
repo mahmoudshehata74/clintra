@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { cairoInstant, todayInCairo, type ClockTime } from "../src/domain/time";
+import { cairoInstant, clinicDay, type ClockTime } from "../src/domain/time";
 import { prescriptionPrintStrings as RX } from "../src/screens/prescription/strings";
 import {
   correctVisit,
@@ -35,7 +35,7 @@ import {
 // seeded slots schedule (09:00–14:00) opens, as in doctor-day.spec.ts, so
 // every slot is bookable and the session length is exact. Visits are built
 // through the app's own write paths.
-const TODAY = todayInCairo();
+const TODAY = clinicDay();
 const at = (time: ClockTime) => new Date(cairoInstant(TODAY, time));
 const SERVICE = "كشف عام";
 

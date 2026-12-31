@@ -280,6 +280,15 @@ describe("suggestedMessages: follow-ups", () => {
     expect(at("2026-09-30")).toEqual([]);
   });
 
+  it("reads a follow-up's due date on the calendar at 00:30, as the follow-ups screen does", () => {
+    // 00:30 on 16 October: the clinic is still on the 15th, the calendar on the 16th (START-5).
+    const at = (due: ClinicDay) =>
+      suggestedMessages(sources({ visits: ORIGINS, followUps: [followUp("f", "p-mona", "v-mona", due)], now: new Date("2026-10-15T21:30:00Z") }))
+        .map((row) => row.reason);
+    expect(at("2026-10-16")).toEqual(["متابعة النهارده"]);
+    expect(at("2026-10-15")).toEqual(["متابعة كانت امبارح"]);
+  });
+
   it("leaves out an archived patient's follow-up", () => {
     const archived = PATIENTS.map((person) => (person.id === "p-mona" ? { ...person, archived_at: NOW.toISOString() } : person));
     expect(suggestedMessages(sources({ patients: archived, visits: ORIGINS, followUps: [followUp("f", "p-mona", "v-mona", "2026-10-15")] }))).toEqual([]);

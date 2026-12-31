@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { weeklyStrings as W } from "../src/screens/reports/strings";
 import { lastFinishedWeek, shiftWeek, weekLabel } from "../src/screens/reports/weeklyReportModel";
 import { withDoctorPrefix } from "../src/screens/day/doctorName";
-import { todayInCairo } from "../src/domain/time";
+import { clinicDay } from "../src/domain/time";
 import { formatSlashDayMonth } from "../src/domain/slashDate";
 import { ASSISTANT_NAME, DEV_SEED_PINS, gotoRealDay, OWNER_NAME, OWNER_PIN, PATIENTS, QUEUE_DR, readStore, reloadAs, sidebar, SIDEBAR, SLOTS_DR, syncSettled } from "./support";
 import { deviceData, expectWeeklyRows, weeklyCard as card } from "./weeklySupport";
@@ -37,7 +37,7 @@ async function openWeeklyReport(page: Page): Promise<void> {
 test("opens on the last finished week, with every row against the week before; steps back and not past it", async ({ page }) => {
   await openWeeklyReport(page);
   const { data, orgId } = await deviceData(page);
-  const week = lastFinishedWeek(todayInCairo());
+  const week = lastFinishedWeek(clinicDay());
   await expect(card(page)).toContainText(formatSlashDayMonth(week.from));
   await expect(card(page)).toContainText(formatSlashDayMonth(week.to));
   const report = await expectWeeklyRows(card(page), data, orgId, week, null);
@@ -59,9 +59,9 @@ test("the owner picks one doctor and reads that doctor's rows only", async ({ pa
   await expect(doctors.getByRole("button", { name: W.allDoctors, exact: true })).toHaveAttribute("aria-pressed", "true");
   await doctors.getByRole("button", { name: withDoctorPrefix(QUEUE_DR), exact: true }).click();
   await expect(doctors.getByRole("button", { name: withDoctorPrefix(QUEUE_DR), exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expectWeeklyRows(card(page), data, orgId, lastFinishedWeek(todayInCairo()), practitionerIds.get(QUEUE_DR)!);
+  await expectWeeklyRows(card(page), data, orgId, lastFinishedWeek(clinicDay()), practitionerIds.get(QUEUE_DR)!);
   await doctors.getByRole("button", { name: withDoctorPrefix(SLOTS_DR), exact: true }).click();
-  await expectWeeklyRows(card(page), data, orgId, lastFinishedWeek(todayInCairo()), practitionerIds.get(SLOTS_DR)!);
+  await expectWeeklyRows(card(page), data, orgId, lastFinishedWeek(clinicDay()), practitionerIds.get(SLOTS_DR)!);
 });
 
 test("copies a plain summary for WhatsApp, with no patient's name", async ({ page, context }) => {
@@ -73,7 +73,7 @@ test("copies a plain summary for WhatsApp, with no patient's name", async ({ pag
   // The system clipboard may hand line breaks back as CRLF (Windows).
   const lines = copied.split(/\r?\n/);
   expect(lines[0]).toMatch(new RegExp(`^${W.title} · `));
-  expect(lines[1]).toBe(`${W.weekPrefix} ${weekLabel(lastFinishedWeek(todayInCairo()))}`);
+  expect(lines[1]).toBe(`${W.weekPrefix} ${weekLabel(lastFinishedWeek(clinicDay()))}`);
   expect(lines.slice(2).map((line) => line.split(":")[0])).toEqual([
     W.rowNoShow, W.rowCompleted, W.rowCancellations, W.rowNewPatients, W.rowCollected, W.rowWait, W.rowConsult,
   ]);
@@ -111,11 +111,11 @@ test("offline, the report still reads the device's weeks, and after a reload", a
   const { data, orgId } = await deviceData(page);
   await page.context().setOffline(true);
   await card(page).getByRole("button", { name: W.previousWeek, exact: true }).click();
-  await expectWeeklyRows(card(page), data, orgId, shiftWeek(lastFinishedWeek(todayInCairo()), -1), null);
+  await expectWeeklyRows(card(page), data, orgId, shiftWeek(lastFinishedWeek(clinicDay()), -1), null);
   await page.context().setOffline(false);
   await reloadAs(page, OWNER);
   await sidebar(page).getByRole("button", { name: SIDEBAR.navReports, exact: true }).click();
-  await expectWeeklyRows(card(page), data, orgId, lastFinishedWeek(todayInCairo()), null);
+  await expectWeeklyRows(card(page), data, orgId, lastFinishedWeek(clinicDay()), null);
 });
 
 test("the front desk has no reports page", async ({ page }) => {

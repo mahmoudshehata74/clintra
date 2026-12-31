@@ -149,15 +149,17 @@ async function setVisibility(page: Page, state: "hidden" | "visible"): Promise<v
 }
 
 // docs/auth-plan.md, decision 3: the first foreground after the clinic's
-// calendar day changed needs the PIN again. setSystemTime moves the clock
+// day changed needs the PIN again. The clinic's day ends at 06:00 (START-5),
+// so midnight does not lock an evening shift. setSystemTime moves the clock
 // without firing timers, like a tab frozen in the background overnight.
-for (const [label, minutes, locked] of [
-  ["re-locks on the first foreground after the clinic's day changed", 10, true],
-  ["stays unlocked on a foreground within the same clinic day", 3, false],
+for (const [label, from, minutes, locked] of [
+  // 05:55 and 23:55 in Cairo (UTC+2 in December).
+  ["re-locks on the first foreground after the clinic's day changed at 06:00", "2026-12-15T03:55:00Z", 10, true],
+  ["stays unlocked on a foreground within the same clinic day", "2026-12-15T03:55:00Z", 3, false],
+  ["stays unlocked on a foreground past midnight: the evening's day goes on", "2026-12-14T21:55:00Z", 10, false],
 ] as const) {
   test(`backgrounding the app ${label}`, async ({ page }) => {
-    // 23:55 in Cairo (UTC+2 in December).
-    const start = Date.parse("2026-12-14T21:55:00Z");
+    const start = Date.parse(from);
     await page.clock.install({ time: start });
     await gotoSeededDay(page); // logs in
     await expect(lockOverlay(page)).toBeHidden();

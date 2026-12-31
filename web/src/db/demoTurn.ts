@@ -1,6 +1,6 @@
 import { id } from "../domain/id";
 import { ScheduleMode } from "../domain/scheduleMode";
-import { todayInCairo } from "../domain/time";
+import { clinicDay } from "../domain/time";
 import { VisitSource } from "../domain/visitSource";
 import { VisitStatus } from "../domain/visitStatus";
 import type { ClintraDatabase } from "./database";
@@ -34,7 +34,7 @@ export const TURN_DEMO_PATIENTS: readonly [string, "male" | "female", string | n
   ["دعاء حمدي", "female", "+201005550209"],
 ];
 export async function seedTurnDemo(db: ClintraDatabase, now: Date = new Date()): Promise<void> {
-  const today = todayInCairo(now);
+  const today = clinicDay(now);
   await db.transaction("rw", [db.schedules, db.visits, db.patients, db.services, db.memberships, db.locations, db.day_state], async () => {
     const queueSchedule = (await db.schedules.toArray()).find((schedule) => schedule.mode === ScheduleMode.Queue);
     if (!queueSchedule) {

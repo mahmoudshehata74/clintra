@@ -5,7 +5,7 @@ import { formatMoneyAmount } from "../screens/money";
 import type { Piastres } from "../domain/money";
 import { buildPrevisitSummary, type PrevisitSummary } from "../domain/previsitSummary";
 import { runOutItems } from "../domain/rxRunOut";
-import { todayInCairo } from "../domain/time";
+import { clinicDay } from "../domain/time";
 import { readVitals } from "../domain/vitals";
 import { VisitStatus } from "../domain/visitStatus";
 import type { ClintraDatabase } from "./database";
@@ -28,7 +28,7 @@ export async function loadPrevisitSummary(
     return null;
   }
   const patientId = visit.patient_id;
-  const today = todayInCairo(now);
+  const today = clinicDay(now);
   const [general, completed, attachments, prescriptions, followUps, plans] = await Promise.all([
     findGeneralFormDefinition(db),
     db.visits.where("[patient_id+status]").equals([patientId, VisitStatus.Completed]).toArray(),

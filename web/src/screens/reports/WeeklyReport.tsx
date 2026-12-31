@@ -10,7 +10,7 @@ import { db } from "../../db/database";
 import type { Membership } from "../../db/types";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { formatSlashDayMonth } from "../../domain/slashDate";
-import { todayInCairo } from "../../domain/time";
+import { clinicDay } from "../../domain/time";
 import { PrintClinicBlock, PrintDayLine, PrintFoot, PrintPage, PrintTable, PrintTd, PrintTh } from "../day/PrintPage";
 import { withDoctorPrefix } from "../day/doctorName";
 import { formatPrintedAt } from "../day/printedAt";
@@ -68,7 +68,7 @@ function DeltaText({ delta }: { delta: Delta | null }) {
  * computed from what the device holds (weeklyReportModel.ts).
  */
 export default function WeeklyReport({ membership }: WeeklyReportProps) {
-  const [week, setWeek] = useState<WeekRange>(() => lastFinishedWeek(todayInCairo()));
+  const [week, setWeek] = useState<WeekRange>(() => lastFinishedWeek(clinicDay()));
   const [chosenDoctorId, setChosenDoctorId] = useState("");
   const [copyState, setCopyState] = useState<"copied" | "failed" | null>(null);
   const [printNonce, setPrintNonce] = useState<number | null>(null);
@@ -99,7 +99,7 @@ export default function WeeklyReport({ membership }: WeeklyReportProps) {
 
   // Read while the report is on screen: the print goes to paper in its first render, with these lines.
   const clinic = usePrintClinic(source?.locationId ?? "");
-  const lastFinished = lastFinishedWeek(todayInCairo());
+  const lastFinished = lastFinishedWeek(clinicDay());
   const report = source ? buildWeeklyReport(source.data, membership.org_id, week, practitionerId, source.links) : null;
   const doctors = (source?.data.practitioners ?? []).filter((doctor) => doctor.org_id === membership.org_id && doctor.is_active);
   const doctorName = practitionerId ? doctors.find((doctor) => doctor.id === practitionerId)?.full_name ?? null : null;

@@ -1,7 +1,7 @@
 import { InvoiceStatus, PaymentMethod, type CashClose, type Invoice, type Payment, type Visit } from "../../db/types";
 import { formatWeekdayFullDate } from "../../domain/displayDate";
 import type { Piastres } from "../../domain/money";
-import { todayInCairo, type ClinicDay, type Instant } from "../../domain/time";
+import { clinicDay, type ClinicDay, type Instant } from "../../domain/time";
 import { VisitStatus } from "../../domain/visitStatus";
 import { formatPrintedAt } from "./printedAt";
 import { dayScreenStrings } from "./strings";
@@ -68,7 +68,7 @@ export function buildDayCloseSummary(source: DayCloseSummarySource, printedAt: I
         (invoice) =>
           invoice.location_id === source.cashClose.location_id &&
           invoice.status !== InvoiceStatus.Void &&
-          todayInCairo(new Date(invoice.issued_at)) === source.date,
+          clinicDay(new Date(invoice.issued_at)) === source.date,
       )
       .map((invoice) => invoice.id),
   );

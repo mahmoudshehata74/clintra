@@ -1,5 +1,5 @@
 import { id } from "../domain/id";
-import { todayInCairo } from "../domain/time";
+import { clinicDay } from "../domain/time";
 import { buildMessageLink } from "../domain/messageLink";
 import { CONFIRM_LINK_TOKEN, withLinkLines } from "../domain/messageTemplates";
 import { linkExpiry, linkTokenHash, linkUrl, makeLinkToken } from "../domain/visitLink";
@@ -129,7 +129,7 @@ export async function recordMessageAttempt(
     const now = new Date().toISOString();
     // A visit still to come: booked or confirmed, and not on a day already past (the server refuses a link that ends before it is made).
     const linked = token !== null && tokenHash !== null && visit !== undefined && (visit.status === "booked" || visit.status === "confirmed")
-      && visit.visit_date >= todayInCairo(new Date(now));
+      && visit.visit_date >= clinicDay(new Date(now));
     if (!linked) {
       body = withLinkLines(body, false);
     }

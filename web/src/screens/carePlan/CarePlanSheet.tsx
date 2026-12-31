@@ -26,7 +26,7 @@ import { id } from "../../domain/id";
 import { MessageTemplateKey } from "../../domain/messageTemplates";
 import { resolveServicePrice } from "../../domain/pricing";
 import { isSlashDate } from "../../domain/slashDate";
-import { todayInCairo } from "../../domain/time";
+import { clinicDay } from "../../domain/time";
 import Sheet from "../day/Sheet";
 import SheetHeader from "../day/SheetHeader";
 import SendMessageSheet from "../messages/SendMessageSheet";
@@ -154,7 +154,7 @@ function PlanView({ planId }: { planId: string }) {
     );
   }
 
-  const model = buildCarePlanSheet(data.source, todayInCairo(), actingPractitionerId);
+  const model = buildCarePlanSheet(data.source, clinicDay(), actingPractitionerId);
   const { plan } = data.source;
 
   if (isEditing && model.canEdit) {
@@ -476,7 +476,7 @@ function CreatePlanFields({
   const errors: DraftErrors = submitted ? validation.errors : { groups: [] };
   const priceOf = (service: Service) =>
     resolveServicePrice(service, data.overrides, { practitionerId: data.visit.practitioner_id, locationId: data.visit.location_id });
-  const preview = previewCarePlanSessions(groups, data.activeServices, priceOf, todayInCairo());
+  const preview = previewCarePlanSessions(groups, data.activeServices, priceOf, clinicDay());
 
   async function start() {
     setSubmitted(true);

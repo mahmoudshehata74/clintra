@@ -13,7 +13,7 @@ import { useLiveQuery } from "../../db/useLiveQuery";
 import { markVisitNoShow } from "../../db/visitCancel";
 import { parsePoundsToPiastres, type Piastres } from "../../domain/money";
 import { formatWeekdayDayMonth } from "../../domain/displayDate";
-import { clockTimeInCairo, todayInCairo, type ClinicDay } from "../../domain/time";
+import { clockTimeInCairo, clinicDay, type ClinicDay } from "../../domain/time";
 import { VisitStatus } from "../../domain/visitStatus";
 import { formatMoneyAmount } from "../money";
 import { buildDayInvoicesCsv, csvFileNameForDay, type CsvInvoiceRow } from "./cashCloseCsv";
@@ -119,7 +119,7 @@ export default function CashCloseSheet({
   // below (cashCloseForm.ts), which reads as 0 while it does not parse.
   const collectedToday = computeExpectedCashTotal(invoicesAtLocation, locationId, date);
   const expected = expectedCash(parseOpeningAmount(openingInput) ?? (0 as Piastres), collectedToday);
-  const invoicesToday = invoicesAtLocation.filter((invoice) => todayInCairo(new Date(invoice.issued_at)) === date);
+  const invoicesToday = invoicesAtLocation.filter((invoice) => clinicDay(new Date(invoice.issued_at)) === date);
   const paidInvoiceCount = invoicesToday.filter((invoice) => invoice.status === InvoiceStatus.Paid).length;
 
   // Self-contained, like `data` below, rather than derived from
@@ -128,7 +128,7 @@ export default function CashCloseSheet({
   const csvRows =
     useLiveQuery<CsvInvoiceRow[]>(async () => {
       const invoices = (await db.invoices.where("location_id").equals(locationId).toArray()).filter(
-        (invoice) => todayInCairo(new Date(invoice.issued_at)) === date,
+        (invoice) => clinicDay(new Date(invoice.issued_at)) === date,
       );
       const invoiceIds = invoices.map((invoice) => invoice.id);
       const [items, patients] = await Promise.all([

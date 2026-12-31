@@ -4,7 +4,7 @@ import { db } from "../../db/database";
 import type { CarePlan, Patient, Practitioner, Schedule, ScheduleException, Service, Visit } from "../../db/types";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { scheduleOnDate } from "../../domain/scheduleExceptions";
-import { todayInCairo, type ClinicDay } from "../../domain/time";
+import { clinicDay, type ClinicDay } from "../../domain/time";
 import BookingSheet from "../day/BookingSheet";
 import { resolveDayScheduleState } from "../day/scheduleState";
 import type { BookNextState } from "./carePlanModel";
@@ -85,7 +85,7 @@ export default function CarePlanBookingSheet({ plan, book, onDismiss }: CarePlan
           patient: data.patient,
           serviceId: book.serviceId,
           carePlanItemId: book.itemId,
-          earliestDate: todayInCairo(),
+          earliestDate: clinicDay(),
           onVisitDateChange: setVisitDate,
         }}
         onDismiss={onDismiss}

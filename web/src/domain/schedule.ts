@@ -1,20 +1,9 @@
-import type { ClockTime } from "./time";
+import { clinicMinutes, clockTimeOfClinicMinutes, sessionMinutes, type ClockTime } from "./time";
 
 export interface SlotScheduleInput {
   start_time: ClockTime;
   end_time: ClockTime;
   slot_minutes: number | null;
-}
-
-function toMinutes(time: ClockTime): number {
-  const [hour, minute] = time.split(":").map(Number);
-  return hour * 60 + minute;
-}
-
-function toClockTime(minutes: number): ClockTime {
-  const hour = Math.floor(minutes / 60);
-  const minute = minutes % 60;
-  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
 /**
@@ -31,12 +20,15 @@ export function generateTimeChoices(
     return [];
   }
 
-  const start = toMinutes(window.start_time);
-  const end = toMinutes(window.end_time);
+  // Counted from the clinic day's start, so a session to 01:00 goes on past midnight.
+  const span = sessionMinutes(window.start_time, window.end_time);
+  if (span === null) {
+    return [];
+  }
   const times: ClockTime[] = [];
 
-  for (let minutes = start; minutes + stepMinutes <= end; minutes += stepMinutes) {
-    times.push(toClockTime(minutes));
+  for (let minutes = span.start; minutes + stepMinutes <= span.end; minutes += stepMinutes) {
+    times.push(clockTimeOfClinicMinutes(minutes));
   }
 
   return times;
@@ -64,5 +56,6 @@ export function generateSlotTimes(schedule: SlotScheduleInput): ClockTime[] {
  * late, time rather than silently losing the visit.
  */
 export function addMinutesToClockTime(time: ClockTime, minutes: number): ClockTime {
-  return toClockTime(toMinutes(time) + minutes);
+  // On the clock: 23:45 and 30 minutes is 00:15, on the same clinic day.
+  return clockTimeOfClinicMinutes(clinicMinutes(time) + minutes);
 }

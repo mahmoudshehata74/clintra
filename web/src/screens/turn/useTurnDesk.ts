@@ -2,7 +2,7 @@ import { db } from "../../db/database";
 import { DEFAULT_TURN_SETTINGS, turnSettingsValue, type TurnSettingsValue } from "../../db/turnSettings";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { effectiveBody, MessageTemplateKey } from "../../domain/messageTemplates";
-import { todayInCairo, type ClinicDay } from "../../domain/time";
+import { clinicDay, type ClinicDay } from "../../domain/time";
 
 export interface TurnDeskExtras {
   settings: TurnSettingsValue;
@@ -13,7 +13,7 @@ export interface TurnDeskExtras {
   clinicName: string;
   branchName: string;
   branchPhone: string | null;
-  /** The clinic's "الدكتور اتأخر" body: its override, or the default. */
+  /** The clinic's "فيه تأخير" body: its override, or the default. */
   lateBody: string;
 }
 
@@ -45,7 +45,7 @@ export function useTurnDeskExtras(orgId: string | null, locationId: string | nul
       ]);
       const sentByVisitId = new Map<string, { turn_near?: string; doctor_late?: string }>();
       for (const message of messages) {
-        if (message.visit_id === null || todayInCairo(new Date(message.attempted_at)) !== today) continue;
+        if (message.visit_id === null || clinicDay(new Date(message.attempted_at)) !== today) continue;
         if (message.template_key !== "turn_near" && message.template_key !== "doctor_late") continue;
         const held = sentByVisitId.get(message.visit_id) ?? {};
         const key = message.template_key;

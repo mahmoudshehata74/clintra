@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cairoInstant, todayInCairo, type ClockTime } from "../src/domain/time";
+import { cairoInstant, clinicDay, type ClockTime } from "../src/domain/time";
 import {
   correctVisit,
   advanceRowTo,
@@ -33,7 +33,7 @@ import {
 // through the app's own write paths: the booking sheet, then the day
 // screen's one-tap row advances. The seeded owner is the slots-mode
 // practitioner (أحمد المصري), so the doctor's day is his.
-const TODAY = todayInCairo();
+const TODAY = clinicDay();
 const at = (time: ClockTime) => new Date(cairoInstant(TODAY, time));
 
 async function startAsOwner(page: Page): Promise<void> {
