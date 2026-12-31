@@ -53,11 +53,17 @@ export function formatWeekdayFullDate(day: ClinicDay): string {
  * App\Support\CairoText::afterMidnight writes the same.
  */
 export function afterMidnightText(instant: Instant): string | null {
+  const time = afterMidnightTime(instant);
+  return time === null ? null : `${longDateParts(calendarDayInCairo(instant)).weekday} ${time}`;
+}
+
+/** The time part of afterMidnightText: "12:30 بعد نص الليل (ليلة الجمعة)", or null outside 00:00 to 05:59. */
+export function afterMidnightTime(instant: Instant): string | null {
   const time = clockTimeInCairo(instant);
   if (!isAfterMidnight(time)) {
     return null;
   }
   const [hour, minute] = time.split(":").map(Number);
   const weekday = longDateParts(calendarDayInCairo(instant)).weekday;
-  return `${weekday} ${hour === 0 ? 12 : hour}:${String(minute).padStart(2, "0")} بعد نص الليل (ليلة ${weekday})`;
+  return `${hour === 0 ? 12 : hour}:${String(minute).padStart(2, "0")} بعد نص الليل (ليلة ${weekday})`;
 }

@@ -15,7 +15,8 @@ import type { Piastres } from "../../domain/money";
 import { formatPrescriptionNumber } from "../../domain/numberSeries";
 import { formatEgyptianPhoneForDisplay } from "../../domain/phone";
 import { LocationScope } from "../../domain/scope";
-import { clockTimeInCairo } from "../../domain/time";
+import { afterMidnightTime } from "../../domain/displayDate";
+import { calendarDayInCairo, clockTimeInCairo } from "../../domain/time";
 import { rxDoseLine, sortRxItems } from "../visit/workspace";
 import { messagesStrings as T } from "./strings";
 
@@ -145,12 +146,16 @@ const QUEUE_NUMBER_PREFIX = "نمرتك";
 export function templateValuesForVisit(sources: VisitMessageSources): TemplateValues {
   const { visit, invoice } = sources;
   const remaining = invoice && invoice.status !== InvoiceStatus.Void ? invoice.total - invoice.paid : 0;
+  // After midnight: the real date and which night (START-5), as the API's CairoText::visitDayAndTime writes it.
+  const late = visit.scheduled_at ? afterMidnightTime(visit.scheduled_at) : null;
   return {
     patient_name: sources.patient?.full_name ?? null,
     clinic_name: sources.organization?.name ?? null,
     clinic_phone: sources.location?.phone ?? null,
-    date: visit.visit_date,
-    time: visit.scheduled_at ? clockTimeInCairo(visit.scheduled_at) : visit.position != null ? `${QUEUE_NUMBER_PREFIX} ${visit.position}` : null,
+    date: late !== null ? calendarDayInCairo(visit.scheduled_at!) : visit.visit_date,
+    time:
+      late ??
+      (visit.scheduled_at ? clockTimeInCairo(visit.scheduled_at) : visit.position != null ? `${QUEUE_NUMBER_PREFIX} ${visit.position}` : null),
     doctor_name: sources.practitioner?.full_name ?? null,
     session_label: sources.sessionLabel ?? null,
     balance: remaining > 0 ? (remaining as Piastres) : null,
