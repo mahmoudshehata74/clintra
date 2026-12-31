@@ -584,7 +584,7 @@ export const dayScreenStrings = {
   hoursModeQueue: "طابور",
   hoursModePatientsUnit: "مريض",
   hoursModeDayOff: "إجازة",
-  hoursEndBeforeStartError: "وقت النهاية لازم يكون بعد البداية، وآخره 6 الصبح",
+  hoursEndBeforeStartError: "آخر المواعيد 6 الصبح، والنهاية مينفعش تبقى هي البداية",
   hoursOverlapError: "المواعيد دي داخلة في مواعيد تانية للدكتور",
   hoursInvalidSlotError: "مدة الكشف لازم تكون أكبر من صفر",
   hoursInvalidCapacityError: "السعة لازم تكون أكبر من صفر",

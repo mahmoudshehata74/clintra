@@ -45,6 +45,7 @@ const CALENDAR_DAY_FILES = [
   'src/screens/followUps/followUpsModel.ts',
   'src/screens/followUps/FollowUpsScreen.tsx',
   'src/screens/patient/profileModel.ts',
+  'src/screens/messages/suggestedMessages.ts',
   'src/db/attachments.ts',
   'src/screens/patient/AttachmentsPanel.tsx',
   // Printed or shown real dates and times.

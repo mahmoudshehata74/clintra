@@ -41,6 +41,7 @@
     { "name": "an evening session may end at 06:00", "start": "20:00", "end": "06:00", "valid": true, "start_minute": 840, "end_minute": 1440 },
     { "name": "an evening session may not end past 06:00", "start": "20:00", "end": "07:00", "valid": false },
     { "name": "an end equal to the start is refused", "start": "20:00", "end": "20:00", "valid": false },
+    { "name": "06:00 to 06:00 is an end equal to the start, not a whole day", "start": "06:00", "end": "06:00", "valid": false },
     { "name": "an end of 09:00 after a 17:00 start would be the next day's morning", "start": "17:00", "end": "09:00", "valid": false },
     { "name": "a whole clinic day", "start": "06:00", "end": "05:59", "valid": true, "start_minute": 0, "end_minute": 1439 },
     { "name": "a session that starts after midnight belongs to the evening before", "start": "00:30", "end": "03:00", "valid": true, "start_minute": 1110, "end_minute": 1260 },

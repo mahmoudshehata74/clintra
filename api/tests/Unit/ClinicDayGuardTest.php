@@ -8,10 +8,11 @@
  * listed here with its reason (local/build/clinic-day-uses.md), as the web's
  * lint rule does in web/eslint.config.js.
  */
-const CLOCK_DAY_PATTERN = "/(now|today)\\([^)]*\\)[^;]*->(toDateString|startOfDay|format\\('Y)|Carbon(Immutable)?::today|\\btoday\\(\\)|CURRENT_DATE|current_date|AT TIME ZONE 'Africa\\/Cairo'\\)::date/";
+const CLOCK_DAY_PATTERN = "/(now|today)\\([^)]*\\)[^;]*->(toDateString|startOfDay|format\\('Y)|(setTimezone|tz)\\('Africa\\/Cairo'\\)[^;]*->toDateString|Carbon(Immutable)?::today|\\btoday\\(\\)|CURRENT_DATE|current_date|AT TIME ZONE 'Africa\\/Cairo'\\)::date|v_local::date/";
 
 /** file => how many such reads it may hold, and why. */
 const CALENDAR_DAY_USES = [
+    'app/Support/CairoText.php' => 1, // A visit after midnight is written with its real date (START-5, decision 5).
     'app/Support/ClinicDay.php' => 1, // ClinicDay::today() itself.
     'app/Support/Reviews/ReviewInputSource.php' => 1, // An age from a birth year (calendar).
     'app/Support/Sync/DeviceAuditPuller.php' => 1, // The first audit pull's window of days.

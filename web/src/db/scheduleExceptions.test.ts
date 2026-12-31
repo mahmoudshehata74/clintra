@@ -49,6 +49,12 @@ describe("addScheduleException", () => {
     ]);
   });
 
+  it("takes a date's own hours past midnight up to 06:00, and refuses them past 06:00", async () => {
+    expect((await addScheduleException(db, { practitionerId, date: LATER, kind: "hours", startTime: "20:00", endTime: "01:00" }, NOW)).ok).toBe(true);
+    expect(await addScheduleException(db, { practitionerId, date: addDaysToClinicDay(LATER, 1), kind: "hours", startTime: "20:00", endTime: "07:00" }, NOW)).toEqual({ ok: false, reason: "end_before_start" });
+    expect(await db.schedule_exceptions.toArray()).toEqual([expect.objectContaining({ start_time: "20:00", end_time: "01:00" })]);
+  });
+
   it("refuses a second exception on the same date, a past date, a malformed date and hours ending before they start", async () => {
     await addScheduleException(db, { practitionerId, date: LATER, kind: "closed" }, NOW);
     expect(await addScheduleException(db, { practitionerId, date: LATER, kind: "hours", startTime: "10:00", endTime: "11:00" }, NOW)).toEqual({ ok: false, reason: "already_has_exception" });

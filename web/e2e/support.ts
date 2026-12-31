@@ -14,7 +14,7 @@ import { saveFailedStrings, sidebarStrings, timeFieldStrings } from "../src/comp
 // load without a "type: json" attribute. seededVisitsDate() itself is just
 // these two calls (see its own doc comment) — reproduced here against the
 // same pure domain/time.ts helpers rather than against the db module.
-import { addDaysToClinicDay, cairoInstant, mostRecentWeekdayOnOrBefore, clinicDay, type ClinicDay, type ClockTime } from "../src/domain/time";
+import { addDaysToClinicDay, cairoInstant, cairoYear, clinicDay, clinicInstant, mostRecentWeekdayOnOrBefore, type ClinicDay, type ClockTime } from "../src/domain/time";
 import { carePlanStrings } from "../src/screens/carePlan/strings";
 import { dayScreenStrings } from "../src/screens/day/strings";
 import { doctorDayStrings } from "../src/screens/doctor/strings";
@@ -308,7 +308,7 @@ export async function labeledRowValue(scope: Locator, label: string): Promise<st
 // prescription print and audit specs.
 
 /** A clock time today, on the real day, as an instant for page.clock. */
-export const todayAt = (time: ClockTime) => new Date(cairoInstant(clinicDay(), time));
+export const todayAt = (time: ClockTime) => new Date(clinicInstant(clinicDay(), time));
 
 export type Drug = { name: string; form?: string; instructions: string; duration?: string; note?: string };
 
@@ -871,7 +871,8 @@ export async function fillVisitForm(page: Page, patientName: string, complaint: 
 
 export const KARIM_BIRTH_YEAR = 1992;
 export const KARIM_PHONE = "+201001234567";
-export const KARIM_AGE = Number(clinicDay().slice(0, 4)) - KARIM_BIRTH_YEAR;
+// An age is calendar (START-5): the Cairo year, as the app reads it.
+export const KARIM_AGE = cairoYear(new Date().toISOString()) - KARIM_BIRTH_YEAR;
 
 /**
  * Fixture data the app has no screen for yet (a patient's birth year and

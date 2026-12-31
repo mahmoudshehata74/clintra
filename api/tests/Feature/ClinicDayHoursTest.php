@@ -17,11 +17,11 @@ $clinicDayCases = json_decode(file_get_contents(__DIR__.'/../../../contract/clin
 $cdNamed = fn (array $cases) => array_combine(array_column($cases, 'name'), array_map(fn ($case) => [$case], $cases));
 
 test('SQL clinic_day() of each shared instant', function (array $case) {
-    expect(DB::selectOne('SELECT clinic_day(?::timestamptz)::text AS day', [$case['instant']])->day)->toBe($case['clinic_day']);
+    expect(DB::connection('pgsql_owner')->selectOne('SELECT clinic_day(?::timestamptz)::text AS day', [$case['instant']])->day)->toBe($case['clinic_day']);
 })->with($cdNamed($clinicDayCases['day_of']));
 
 test('SQL clinic_time() of each shared clinic day and time', function (array $case) {
-    $at = DB::selectOne("SELECT to_char(clinic_time(?::date, ?::time) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS at",
+    $at = DB::connection('pgsql_owner')->selectOne("SELECT to_char(clinic_time(?::date, ?::time) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS at",
         [$case['day'], $case['time']])->at;
 
     expect($at)->toBe($case['instant']);
@@ -43,8 +43,9 @@ function cdEvening(string $at, array $visits, array $settings = []): array
     $orgId = $credential['orgId'];
     $test->cleanupFirst(function () use ($orgId) {
         $fx = test()->fx();
-        $fx->table('sync_ledger')->where('org_id', $orgId)->whereIn('entity', ['auto_messages', 'visit_links', 'messages', 'schedules'])->delete();
-        $fx->table('audit_log')->where('org_id', $orgId)->whereIn('entity', ['messages', 'schedules'])->delete();
+        $fx->table('sync_ledger')->where('org_id', $orgId)->whereIn('entity', ['auto_messages', 'visit_links', 'messages', 'schedules', 'schedule_exceptions'])->delete();
+        $fx->table('audit_log')->where('org_id', $orgId)->whereIn('entity', ['messages', 'schedules', 'schedule_exceptions'])->delete();
+        $fx->table('schedule_exceptions')->whereIn('practitioner_id', $fx->table('practitioners')->where('org_id', $orgId)->pluck('id'))->delete();
         $fx->table('visit_links')->where('org_id', $orgId)->delete();
         $fx->table('auto_messages')->where('org_id', $orgId)->delete();
         $fx->table('clinic_message_settings')->where('org_id', $orgId)->delete();
@@ -157,3 +158,54 @@ test('two sessions of one doctor may not overlap across midnight, in any branch'
         ->and(cdPushSchedule($clinic['credential'], $clinic['doctor'], $branch, '19:00', '21:00', 4))
         ->toMatchArray(['status' => 'rejected', 'reason' => 'schedule_overlap']);
 });
+
+test('an update that leaves stored hours as they are is taken, even when they would overlap now; a change of them is checked', function () {
+    $clinic = cdEvening('2026-12-31T10:00:00Z', []);
+    $branch = $this->makeLocation($clinic['orgId'], 'فرع تالت تجريبي');
+    // Stored before the rule, straight into the table: Thursday 23:00 to 02:00 at another branch, over 20:00 to 01:00.
+    $id = (string) Str::uuid();
+    $this->fx()->table('schedules')->insert(['id' => $id, 'practitioner_id' => $clinic['doctor'], 'location_id' => $branch,
+        'weekday' => 4, 'start_time' => '23:00', 'end_time' => '02:00', 'mode' => 'slots', 'slot_minutes' => 30]);
+    $update = fn (array $payload) => $this->withToken($clinic['credential']['token'])->postJson('/api/sync/push', ['ops' => [[
+        'op_id' => (string) Str::uuid(), 'entity' => 'schedules', 'entity_id' => $id, 'action' => 'update', 'base_rev' => 1,
+        // The device pushes the whole row.
+        'payload' => array_merge(['id' => $id, 'practitioner_id' => $clinic['doctor'], 'location_id' => $branch, 'weekday' => 4,
+            'start_time' => '23:00', 'end_time' => '02:00', 'mode' => 'queue', 'slot_minutes' => 30, 'max_capacity' => 20,
+            'resource_count' => 1, 'next_mode' => null, 'next_mode_from' => null], $payload),
+        'created_at' => now()->toIso8601String(),
+    ]]])->assertOk()->json('results.0');
+
+    expect($update([])['status'])->toBe('accepted')
+        ->and($update(['start_time' => '22:30']))->toMatchArray(['status' => 'rejected', 'reason' => 'schedule_overlap']);
+});
+
+test('a day\'s own hours are held to the same rule on push: past midnight up to 06:00, never an end equal to the start', function () {
+    $clinic = cdEvening('2026-12-31T10:00:00Z', []);
+    $push = function (string $date, string $start, string $end) use ($clinic) {
+        $id = (string) Str::uuid();
+
+        return $this->withToken($clinic['credential']['token'])->postJson('/api/sync/push', ['ops' => [[
+            'op_id' => (string) Str::uuid(), 'entity' => 'schedule_exceptions', 'entity_id' => $id, 'action' => 'create',
+            'payload' => ['id' => $id, 'practitioner_id' => $clinic['doctor'], 'date' => $date, 'type' => 'shifted',
+                'start_time' => $start, 'end_time' => $end, 'shift_minutes' => null],
+            'created_at' => now()->toIso8601String(),
+        ]]])->assertOk()->json('results.0');
+    };
+
+    expect($push('2027-01-07', '20:00', '01:00')['status'])->toBe('accepted')
+        ->and($push('2027-01-08', '20:00', '20:00'))->toMatchArray(['status' => 'rejected', 'reason' => 'schedule_invalid'])
+        ->and($push('2027-01-09', '20:00', '07:00'))->toMatchArray(['status' => 'rejected', 'reason' => 'schedule_invalid']);
+});
+
+test('after 01:00 the turn\'s messages go while the evening\'s session still runs, and wait once it has ended', function (string $ends, bool $sent) {
+    // 01:30 on Friday: Thursday's queue, one in the room for 5 minutes, two booked at home.
+    $clinic = cdEvening('2026-12-31T23:30:00Z', [['in_room', '2026-12-30T10:00:00Z', null], ['booked', '2026-12-30T10:05:00Z', null],
+        ['booked', '2026-12-30T10:10:00Z', null]]);
+    $this->fx()->table('schedules')->where('practitioner_id', $clinic['doctor'])->update(['end_time' => $ends]);
+    $this->fx()->table('visits')->where('id', $clinic['ids'][0])->update(['started_at' => '2026-12-31T23:25:00Z', 'arrived_at' => '2026-12-31T23:00:00Z']);
+
+    app(MessageWorker::class)->runOnce();
+    app(MessageWorker::class)->runOnce();
+
+    expect(collect(FakeMessageProvider::$sent)->where('kind', 'turn_near')->isNotEmpty())->toBe($sent);
+})->with(['the session runs until 03:00' => ['03:00', true], 'the session ended at 01:00' => ['01:00', false]]);

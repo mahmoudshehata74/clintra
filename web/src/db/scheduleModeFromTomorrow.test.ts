@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { addMinutesToClockTime } from "../domain/schedule";
 import { effectiveScheduleMode, ScheduleMode } from "../domain/scheduleMode";
-import { addDaysToClinicDay, cairoInstant, clinicDay, weekdayOf, type ClinicDay } from "../domain/time";
+import { addDaysToClinicDay, cairoInstant, clinicDay, clinicInstant, weekdayOf, type ClinicDay } from "../domain/time";
 import { ClintraDatabase } from "./database";
 import { modeFromTomorrow, switchModeFromTomorrow } from "./scheduleModeSwitch";
 import { updateWorkingHours } from "./scheduleSettings";
@@ -190,6 +190,32 @@ describe("switchModeFromTomorrow", () => {
     expect((await db.visits.get("q-1"))!.scheduled_at).toBe(cairoInstant(tomorrow, start));
     expect((await db.visits.get("q-2"))!.scheduled_at).toBe(cairoInstant(tomorrow, addMinutesToClockTime(start, 30)));
     expect(await db.visits.get("q-today")).toEqual(todayBefore);
+  });
+
+  it("an evening queue switched to slots goes on past midnight, and a place past 06:00 stays on the day, as an extra at 05:59", async () => {
+    await seedDatabase(db, { includeQueueDemo: true });
+    const practitioner = await findSeededQueuePractitioner(db);
+    const tomorrow = addDaysToClinicDay(clinicDay(), 1);
+    for (const schedule of await schedulesOf(practitioner.id)) {
+      await db.schedules.put({ ...schedule, start_time: "20:00", end_time: "02:00" });
+    }
+    for (let position = 1; position <= 22; position += 1) {
+      await putQueueVisit(practitioner.id, `q-${position}`, tomorrow, position);
+    }
+    const schedules = await schedulesOf(practitioner.id);
+
+    await switchModeFromTomorrow(db, { practitionerId: practitioner.id, locationId: schedules[0].location_id, newMode: ScheduleMode.Slots });
+
+    // 30-minute slots from 20:00: the 10th is 00:30 the next calendar morning; the 21st and 22nd would be 06:00 and 06:30.
+    expect((await db.visits.get("q-10"))!.scheduled_at).toBe(clinicInstant(tomorrow, "00:30"));
+    expect((await db.visits.get("q-20"))!.scheduled_at).toBe(clinicInstant(tomorrow, "05:30"));
+    for (const id of ["q-21", "q-22"]) {
+      const visit = (await db.visits.get(id))!;
+      expect(visit.scheduled_at).toBe(clinicInstant(tomorrow, "05:59"));
+      expect(visit.is_overbooked).toBe(true);
+      expect(visit).not.toHaveProperty("unique_scheduled_at");
+      expect(clinicDay(visit.scheduled_at!)).toBe(tomorrow);
+    }
   });
 
   it("folds a row whose switch has already started before switching it again", async () => {

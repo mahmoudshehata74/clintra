@@ -136,7 +136,7 @@ test("an evening clinic keeps its day past midnight until 06:00", async ({ page,
   await expect(rowFor(page, PATIENTS.karim)).toHaveCount(0);
 });
 
-test("a slot at 00:30 is listed after 23:30 and booked with the real date and which night", async ({ page }) => {
+test("a slot at 00:30 is listed after 23:30 and booked with the real date and which night; at 00:40 a walk-in takes 01:00", async ({ page }) => {
   await page.clock.install({ time: AT_21_00 });
   await gotoRealDay(page, OWNER);
   await selectPractitioner(page, SLOTS_DR);
@@ -146,9 +146,9 @@ test("a slot at 00:30 is listed after 23:30 and booked with the real date and wh
   const thursday = settings.getByRole("listitem").filter({ hasText: S.weekdayNames[4] });
   await thursday.getByRole("button", { name: S.hoursEditAction, exact: true }).click();
   await setTimeField(thursday, S.hoursStartLabel, "20:00");
-  await setTimeField(thursday, S.hoursEndLabel, "01:00");
+  await setTimeField(thursday, S.hoursEndLabel, "01:30");
   await thursday.getByRole("button", { name: S.settingsSaveAction, exact: true }).click();
-  await expect(thursday).toContainText("20:00 — 01:00");
+  await expect(thursday).toContainText("20:00 — 01:30");
   await page.keyboard.press("Escape");
 
   await page.clock.fastForward("02:50:00");
@@ -159,11 +159,24 @@ test("a slot at 00:30 is listed after 23:30 and booked with the real date and wh
   await pickSearchResult(dialog, PATIENTS.karim);
   // The evening's slots run on past midnight, in order.
   const slots = await dialog.getByRole("button", { name: /^\d{2}:\d{2}$/ }).allTextContents();
-  expect(slots.slice(-3)).toEqual(["23:30", "00:00", "00:30"]);
+  expect(slots.slice(-4)).toEqual(["23:30", "00:00", "00:30", "01:00"]);
   await dialog.getByRole("button", { name: "00:30", exact: true }).click();
   await expect(dialog).toContainText("الجمعة 12:30 بعد نص الليل (ليلة الجمعة)");
   await dialog.getByRole("button", { name: S.bookingConfirmButton, exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(rowFor(page, PATIENTS.karim)).toContainText("00:30");
+  await expect(page.getByRole("banner")).toContainText(dateLine(THURSDAY));
+
+  // 00:40: a walk-in goes to the next free slot of the evening, 01:00, written with the night it is.
+  await page.clock.fastForward("50:00");
+  await unlockIfLocked(page, SLOTS_DR);
+  await page.getByRole("button", { name: S.walkInButtonLabel, exact: true }).click();
+  const walkIn = page.getByRole("dialog");
+  await walkIn.getByPlaceholder(S.bookingSearchPlaceholder).fill(PATIENTS.yasmin);
+  await pickSearchResult(walkIn, PATIENTS.yasmin);
+  await expect(walkIn).toContainText("الجمعة 1:00 بعد نص الليل (ليلة الجمعة)");
+  await walkIn.getByRole("button", { name: S.bookingConfirmButton, exact: true }).click();
+  await expect(walkIn).toBeHidden();
+  await expect(rowFor(page, PATIENTS.yasmin)).toContainText("01:00");
   await expect(page.getByRole("banner")).toContainText(dateLine(THURSDAY));
 });

@@ -1,5 +1,5 @@
 import { ScheduleExceptionType, type Schedule, type ScheduleException, type Visit } from "../db/types";
-import { clinicMinutes, clockTimeInCairo, sessionMinutes, weekdayOf, type ClinicDay } from "./time";
+import { clinicMinutes, clockTimeInCairo, compareClinicTimes, sessionMinutes, weekdayOf, type ClinicDay } from "./time";
 import { VisitStatus } from "./visitStatus";
 
 /**
@@ -58,7 +58,10 @@ export function scheduleOnDate(
   date: ClinicDay,
 ): Schedule | undefined {
   const weekday = weekdayOf(date);
-  const weekly = rows.find((row) => row.practitioner_id === practitionerId && row.weekday === weekday);
+  // With two sessions that weekday, the first of the clinic day (06:00 first), as the API's link_page() takes it.
+  const weekly = rows
+    .filter((row) => row.practitioner_id === practitionerId && row.weekday === weekday)
+    .sort((a, b) => compareClinicTimes(a.start_time, b.start_time))[0];
   const exception = exceptionOn(exceptions, practitionerId, date);
   if (!exception) {
     return weekly;

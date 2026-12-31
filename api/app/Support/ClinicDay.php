@@ -84,6 +84,9 @@ final class ClinicDay
     public static function session(string $start, string $end): ?array
     {
         $from = self::minutes($start);
+        if ($from === self::minutes($end)) {
+            return null;
+        }
         $to = self::minutes($end) === 0 ? self::MINUTES_PER_DAY : self::minutes($end);
 
         return $to > $from ? ['start' => $from, 'end' => $to] : null;

@@ -132,6 +132,9 @@ export function isAfterMidnight(time: ClockTime): boolean {
  * and so is a session that would run past 06:00.
  */
 export function sessionMinutes(start: ClockTime, end: ClockTime): { start: number; end: number } | null {
+  if (clinicMinutes(start) === clinicMinutes(end)) {
+    return null;
+  }
   const from = clinicMinutes(start);
   const to = clinicMinutes(end) === 0 ? MINUTES_PER_DAY : clinicMinutes(end);
   return to > from ? { start: from, end: to } : null;

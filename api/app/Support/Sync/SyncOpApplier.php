@@ -1392,42 +1392,46 @@ class SyncOpApplier
     }
 
     /**
-     * A branch's live turn settings (TURN.md, part 3; screen 35): one row per
-     * branch, never deleted (`turn_settings_immutable`); on or off and a
-     * near setting of 1 to 4 for a branch of the clinic (`turn_settings_invalid`);
-     * set by the clinic's owner only, in every clinic: the row's updated_by
-     * names an active owner (`permission_denied`).
+     * A doctor's hours (START-5): an end before the start is the next morning, up to 06:00; an end equal to the start,
+     * or past 06:00, is refused (`schedule_invalid`), for weekly hours and a day's own hours (a `shifted` exception)
+     * alike. Two weekly sessions of one doctor on one weekday may not overlap, in any branch, read on the clinic day's
+     * clock (`schedule_overlap`). App\Support\ClinicDay, as the device's web/src/db/scheduleSettings.ts. Only a
+     * create or a change of the hours is checked: the device pushes the whole row, so an update whose hours equal the
+     * stored ones (a mode switch, a new slot length) passes even if the stored hours would not. The check of the other
+     * sessions holds a lock on that doctor and weekday until the push commits, so two devices cannot both pass it.
      *
      * @return array{op_id: string, status: string, reason: string}|null
      */
-    /**
-     * A doctor's weekly hours (START-5): an end before the start is the next morning, up to 06:00, and an end equal to
-     * the start is refused (`schedule_invalid`); two sessions of one doctor on one weekday may not overlap, in any
-     * branch, read on the clinic day's clock (`schedule_overlap`). App\Support\ClinicDay, as the device's
-     * web/src/db/scheduleSettings.ts. Only a create or a change of the hours is checked: a row already stored as it is
-     * stays writable for its other columns.
-     */
     private function applyScheduleRule(array $op, string $table): ?array
     {
-        if ($table !== 'schedules' || $op['action'] === 'delete') {
+        if (! in_array($table, ['schedules', 'schedule_exceptions'], true) || $op['action'] === 'delete') {
             return null;
         }
         $payload = is_array($op['payload'] ?? null) ? $op['payload'] : [];
-        $stored = $op['action'] === 'update' ? DB::table('schedules')->where('id', $op['entity_id'])->first() : null;
-        if ($op['action'] === 'update' && ($stored === null || (! array_key_exists('start_time', $payload) && ! array_key_exists('end_time', $payload)))) {
+        $stored = $op['action'] === 'update' ? DB::table($table)->where('id', $op['entity_id'])->first() : null;
+        if ($op['action'] === 'update' && $stored === null) {
             return null;
         }
         $row = array_merge($stored === null ? [] : (array) $stored, $payload);
+        if ($table === 'schedule_exceptions' && ($row['type'] ?? null) !== 'shifted') {
+            return null;
+        }
         $start = $row['start_time'] ?? null;
         $end = $row['end_time'] ?? null;
         $clock = '/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/';
+        $hour = fn ($time) => is_string($time) ? substr($time, 0, 5) : $time;
+        if ($stored !== null && $hour($start) === $hour($stored->start_time) && $hour($end) === $hour($stored->end_time)) {
+            return null;
+        }
         if (! is_string($start) || ! is_string($end) || preg_match($clock, $start) !== 1 || preg_match($clock, $end) !== 1
             || ClinicDay::session($start, $end) === null) {
             return $this->rejected($op, 'schedule_invalid');
         }
-        if (! is_string($row['practitioner_id'] ?? null) || ! Str::isUuid($row['practitioner_id']) || ! is_int($row['weekday'] ?? null)) {
+        if ($table !== 'schedules' || ! is_string($row['practitioner_id'] ?? null) || ! Str::isUuid($row['practitioner_id'])
+            || ! is_int($row['weekday'] ?? null)) {
             return null;
         }
+        DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['schedules:'.strtolower($row['practitioner_id']).':'.$row['weekday']]);
         // Every branch's rows of that doctor and weekday the clinic can read (schedules are org-wide).
         $others = DB::table('schedules')->where('practitioner_id', $row['practitioner_id'])->where('weekday', $row['weekday'])
             ->where('id', '<>', $op['entity_id'])->get(['start_time', 'end_time']);
@@ -1440,6 +1444,15 @@ class SyncOpApplier
         return null;
     }
 
+    /**
+     * A branch's live turn settings (TURN.md, part 3; screen 35): one row per
+     * branch, never deleted (`turn_settings_immutable`); on or off and a
+     * near setting of 1 to 4 for a branch of the clinic (`turn_settings_invalid`);
+     * set by the clinic's owner only, in every clinic: the row's updated_by
+     * names an active owner (`permission_denied`).
+     *
+     * @return array{op_id: string, status: string, reason: string}|null
+     */
     private function applyTurnSettingsRule(array $op, string $table, string $orgId): ?array
     {
         if ($table !== 'turn_settings') {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clinicDay } from "../src/domain/time";
+import { cairoYear } from "../src/domain/time";
 import { gotoSeededDay, PATIENTS, rowFor, S, selectPractitioner, SLOTS_DR } from "./support";
 
 /**
@@ -80,7 +80,7 @@ test("a series-2 device numbers its invoice and receipt in series B", async ({ p
   await expect(page.getByText(S.completedToastMessage)).toBeVisible();
 
   const invoice = await openKarimInvoice(page);
-  await expect(invoice.getByText(`INV-${clinicDay().slice(0, 4)}-B-0001`, { exact: true })).toBeVisible();
+  await expect(invoice.getByText(`INV-${cairoYear(new Date().toISOString())}-B-0001`, { exact: true })).toBeVisible();
 
   await startCashPayment(page, "1");
   await expect(page.getByText(S.invoiceStatusPartial)).toBeVisible();

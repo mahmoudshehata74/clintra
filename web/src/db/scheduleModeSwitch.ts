@@ -1,12 +1,23 @@
 import { id } from "../domain/id";
 import { orderedWrites } from "../domain/queueReorder";
-import { addMinutesToClockTime } from "../domain/schedule";
 import { effectiveScheduleMode, foldScheduleMode, ScheduleMode } from "../domain/scheduleMode";
-import { addDaysToClinicDay, clinicDay, clinicInstant, compareClinicTimes, weekdayOf, type ClinicDay } from "../domain/time";
+import {
+  addDaysToClinicDay,
+  clinicDay,
+  clinicInstant,
+  clinicMinutes,
+  clockTimeOfClinicMinutes,
+  compareClinicTimes,
+  weekdayOf,
+  type ClinicDay,
+} from "../domain/time";
 import { resolveActingMembership } from "./actingMembership";
 import type { ClintraDatabase } from "./database";
 import { runAtomicMutations } from "./mutate";
 import { AuditAction, type Schedule, type Visit } from "./types";
+
+/** The clinic day's last minute after its 06:00 start (05:59 the next morning). */
+const LAST_CLINIC_MINUTE = 24 * 60 - 1;
 
 export type SwitchScheduleModeResult =
   | { ok: true }
@@ -89,10 +100,14 @@ function planConversion(
       }
     } else {
       for (const visit of visitsForDay) {
-        const time = addMinutesToClockTime(schedule.start_time, (visit.position - 1) * schedule.slot_minutes!);
+        // On the clinic day's clock; a place that would run past the day's end (06:00) stays on it, at 05:59, as
+        // an extra visit there rather than on the morning before the session (START-5).
+        const minute = clinicMinutes(schedule.start_time) + (visit.position - 1) * schedule.slot_minutes!;
+        const pastTheDay = minute >= LAST_CLINIC_MINUTE + 1;
+        const time = clockTimeOfClinicMinutes(Math.min(minute, LAST_CLINIC_MINUTE));
         const scheduledAt = clinicInstant(visit.visit_date, time);
-        const after: Visit = { ...visit, scheduled_at: scheduledAt, unique_scheduled_at: scheduledAt };
-        if (visit.is_overbooked) {
+        const after: Visit = { ...visit, scheduled_at: scheduledAt, unique_scheduled_at: scheduledAt, is_overbooked: visit.is_overbooked || pastTheDay };
+        if (after.is_overbooked) {
           delete after.unique_scheduled_at;
         }
         plan.updates.push({ before: visit, after });
