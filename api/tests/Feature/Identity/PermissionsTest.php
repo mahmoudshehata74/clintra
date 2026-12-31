@@ -40,16 +40,22 @@ function pushAs(array $org, array $credential, array $op): array
 function catalogueCases(array $org, array $refs): array
 {
     $fx = test()->fx();
+    // Each schedules op on its own weekday: two sessions of one doctor on one weekday may not overlap (START-5).
+    $weekday = random_int(0, 6);
 
     return [
         'services: any op' => ['services.manage', fn () => permissionOp('services', 'create', [
             'id' => (string) Str::uuid(), 'org_id' => $org['orgId'], 'name' => 'كشف', 'duration_minutes' => 15, 'default_price' => 20000, 'is_active' => true,
         ])],
-        'schedules: any op' => ['schedules.manage', fn () => permissionOp('schedules', 'create', [
-            'id' => (string) Str::uuid(), 'practitioner_id' => $refs['practitionerId'], 'location_id' => $org['locationId'], 'weekday' => random_int(0, 6),
+        'schedules: any op' => ['schedules.manage', function () use ($org, $refs, &$weekday) {
+            $weekday = ($weekday + 1) % 7;
+
+            return permissionOp('schedules', 'create', [
+            'id' => (string) Str::uuid(), 'practitioner_id' => $refs['practitionerId'], 'location_id' => $org['locationId'], 'weekday' => $weekday,
             'start_time' => '09:00', 'end_time' => '14:00', 'mode' => 'slots', 'slot_minutes' => 30, 'max_capacity' => null,
             'resource_count' => 1, 'next_mode' => null, 'next_mode_from' => null,
-        ])],
+            ]);
+        }],
         'cash_close: a create' => ['cash.close', fn () => permissionOp('cash_close', 'create', [
             'id' => (string) Str::uuid(), 'location_id' => $org['locationId'], 'date' => now()->subDays(random_int(10, 9000))->toDateString(),
             'opening_amount' => 0, 'total_expected' => 0, 'total_collected' => 0, 'difference' => 0, 'difference_note' => null,
