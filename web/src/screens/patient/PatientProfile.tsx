@@ -24,7 +24,7 @@ import { findGeneralFormDefinition, readVisitFormValues, type VisitFormFieldValu
 import { readsClinicalText } from "../../domain/clinicalAccess";
 import { readVitals, type VisitVitals } from "../../domain/vitals";
 import { isArchived } from "../../domain/patientArchive";
-import { clinicDay } from "../../domain/time";
+import { cairoYear, clinicDay } from "../../domain/time";
 import CarePlanSheet from "../carePlan/CarePlanSheet";
 import InvoiceSheet from "../day/InvoiceSheet";
 import PaymentSheet from "../day/PaymentSheet";
@@ -454,7 +454,7 @@ function PatientDetailsEditor({ patient }: { patient: Patient }) {
   }
 
   async function save() {
-    const year = parseBirthYear(birthYear, new Date().getFullYear());
+    const year = parseBirthYear(birthYear, cairoYear(new Date().toISOString()));
     if (year === undefined) {
       setError(T.detailsBirthYearInvalid);
       return;
