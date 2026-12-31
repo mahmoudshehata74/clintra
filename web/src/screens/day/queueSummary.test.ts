@@ -7,6 +7,7 @@ import {
   computeExpectedWaitMinutes,
   computeQueueCellCounts,
   computeQueueExpectedFinishTime,
+  computeQueueRowEstimate,
   computeQueueSummary,
 } from "./queueSummary";
 
@@ -162,5 +163,30 @@ describe("computeExpectedCallTime", () => {
   it("reads now for a visit at or before the current turn", () => {
     expect(computeExpectedCallTime(3, 3, 11, NOW)).toBe("13:00");
     expect(computeExpectedCallTime(1, 3, 11, NOW)).toBe("13:00");
+  });
+});
+
+describe("computeQueueRowEstimate", () => {
+  // 10:00 in Cairo: one patient in the room since 9:50, a cancelled visit at position 2, ours at 3.
+  const now = new Date("2026-09-07T07:00:00.000Z");
+  const context = {
+    mode: "queue" as const, delayMinutes: 0, sessionStart: "2026-09-07T06:00:00.000Z",
+    history: { median: 15, count: 12 }, nearAt: 3,
+  };
+  const visits = [
+    makeVisit({ id: "room", position: 1, status: VisitStatus.InRoom, started_at: "2026-09-07T06:50:00.000Z" }),
+    makeVisit({ id: "gone", position: 2, status: VisitStatus.Cancelled }),
+    makeVisit({ id: "ours", position: 3, status: VisitStatus.Arrived }),
+  ];
+
+  it("counts visits ahead, not positions: a cancelled visit does not push the time later", () => {
+    // Subtracting positions (the old computeExpectedCallTime) read two turns away: 10:30.
+    expect(computeExpectedCallTime(3, 1, 15, now.toISOString())).toBe("10:30");
+    // The turn rule: only the room is ahead, with 5 of its 15 minutes left.
+    expect(computeQueueRowEstimate(visits, "ours", context, now)).toEqual({ from: "10:05", to: "10:05" });
+  });
+
+  it("gives no time without a median, as the patient's page", () => {
+    expect(computeQueueRowEstimate(visits, "ours", { ...context, history: { median: null, count: 0 } }, now)).toBeNull();
   });
 });

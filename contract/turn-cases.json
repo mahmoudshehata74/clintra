@@ -1,0 +1,6156 @@
+{
+  "description": "The live turn's shared cases (local/build/TURN.md part 1): web src/domain/turn.ts and the API's App\\Support\\Turn\\TurnCalculator both run every case. Instants are UTC.",
+  "default_near_at": 4,
+  "cases": [
+    {
+      "name": "not started: six ahead, counted from the session's start",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T14:30:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "booked",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 6,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "not_started",
+        "number": 7,
+        "ahead": 6,
+        "from": "2026-12-29T15:00:00Z",
+        "to": "2026-12-29T16:30:00Z",
+        "late_minutes": 0,
+        "starts_at": "2026-12-29T15:00:00Z",
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "not started: the delay moves the start and every time",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T14:30:00Z",
+        "delay_minutes": 40,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "booked",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 6,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "not_started",
+        "number": 7,
+        "ahead": 6,
+        "from": "2026-12-29T15:40:00Z",
+        "to": "2026-12-29T17:10:00Z",
+        "late_minutes": 40,
+        "starts_at": "2026-12-29T15:40:00Z",
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "not started, already past the start: counted from now",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T15:20:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "booked",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "not_started",
+        "number": 3,
+        "ahead": 2,
+        "from": "2026-12-29T15:20:00Z",
+        "to": "2026-12-29T15:50:00Z",
+        "late_minutes": 0,
+        "starts_at": "2026-12-29T15:00:00Z",
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "not started, no session known: counted from now",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T15:20:00Z",
+        "delay_minutes": 0,
+        "session_start": null,
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "booked",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "not_started",
+        "number": 3,
+        "ahead": 2,
+        "from": "2026-12-29T15:20:00Z",
+        "to": "2026-12-29T15:50:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "not started, the first patient: the same start, one time",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T14:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "booked",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 0,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "not_started",
+        "number": 1,
+        "ahead": 0,
+        "from": "2026-12-29T15:00:00Z",
+        "to": "2026-12-29T15:00:00Z",
+        "late_minutes": 0,
+        "starts_at": "2026-12-29T15:00:00Z",
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "not started, arrived patients make the early end earlier",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T14:30:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "arrived",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "not_started",
+        "number": 4,
+        "ahead": 3,
+        "from": "2026-12-29T15:30:00Z",
+        "to": "2026-12-29T15:45:00Z",
+        "late_minutes": 0,
+        "starts_at": "2026-12-29T15:00:00Z",
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "waiting: the early end counts only those who arrived, the late end all; the room takes what is left",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:15:00Z",
+            "ended_at": "2026-12-29T15:30:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 7,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "waiting",
+        "number": 8,
+        "ahead": 5,
+        "from": "2026-12-29T16:40:00Z",
+        "to": "2026-12-29T17:10:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "near: ahead is at most the branch's setting",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:15:00Z",
+            "ended_at": "2026-12-29T15:30:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 5,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 6,
+        "ahead": 3,
+        "from": "2026-12-29T16:25:00Z",
+        "to": "2026-12-29T16:40:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "near_at 1: two ahead is still waiting",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:15:00Z",
+            "ended_at": "2026-12-29T15:30:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 4,
+        "near_at": 1,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "waiting",
+        "number": 5,
+        "ahead": 2,
+        "from": "2026-12-29T16:25:00Z",
+        "to": "2026-12-29T16:25:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "next: nobody waiting before them, someone in the room",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:15:00Z",
+            "ended_at": "2026-12-29T15:30:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 4,
+        "ahead": 1,
+        "from": "2026-12-29T16:10:00Z",
+        "to": "2026-12-29T16:10:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "next: nobody in the room either, called about now",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:15:00Z",
+            "ended_at": "2026-12-29T15:30:00Z"
+          },
+          {
+            "status": "arrived",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 3,
+        "ahead": 0,
+        "from": "2026-12-29T16:00:00Z",
+        "to": "2026-12-29T16:00:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "next for someone not arrived: the same state, the page adds the phone",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:50:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 3,
+        "ahead": 1,
+        "from": "2026-12-29T16:05:00Z",
+        "to": "2026-12-29T16:05:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "in the room past the median: it still takes a quarter",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:30:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 20,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 3,
+        "ahead": 2,
+        "from": "2026-12-29T16:55:00Z",
+        "to": "2026-12-29T16:55:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "two in the room each count once",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:50:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:58:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 3,
+        "ahead": 2,
+        "from": "2026-12-29T16:20:00Z",
+        "to": "2026-12-29T16:20:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "cancelled while in the room: not ahead, but the doctor had started",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T15:30:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "cancelled",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:10:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 3,
+        "ahead": 1,
+        "from": "2026-12-29T15:45:00Z",
+        "to": "2026-12-29T15:45:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "gaps: cancelled and missed visits are counted out, not subtracted",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:05:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "cancelled",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "no_show",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 4,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 5,
+        "ahead": 2,
+        "from": "2026-12-29T16:15:00Z",
+        "to": "2026-12-29T16:30:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "a rescheduled visit holds no place",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:05:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "rescheduled",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 3,
+        "ahead": 1,
+        "from": "2026-12-29T16:15:00Z",
+        "to": "2026-12-29T16:15:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "reorder: a patient moved before them is ahead",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:05:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 1,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 5,
+        "ahead": 3,
+        "from": "2026-12-29T16:30:00Z",
+        "to": "2026-12-29T16:45:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "sent to the end: no longer ahead",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:05:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 9,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 3,
+        "ahead": 1,
+        "from": "2026-12-29T16:15:00Z",
+        "to": "2026-12-29T16:15:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "a walk-in added after them changes nothing",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:05:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 3,
+        "ahead": 2,
+        "from": "2026-12-29T16:15:00Z",
+        "to": "2026-12-29T16:30:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "a walk-in placed before them is ahead",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:05:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 3,
+        "ahead": 2,
+        "from": "2026-12-29T16:30:00Z",
+        "to": "2026-12-29T16:30:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "no history and one done: the count, no time",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": null,
+        "history_count": 0,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:20:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 4,
+        "ahead": 2,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "a history of 9 is not used",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 9,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 1,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 2,
+        "ahead": 1,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "today's median once 2 are done, over the history",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 40,
+        "history_count": 50,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:08:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:08:00Z",
+            "ended_at": "2026-12-29T15:18:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:20:00Z",
+            "ended_at": "2026-12-29T15:50:00Z"
+          },
+          {
+            "status": "arrived",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 4,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 5,
+        "ahead": 1,
+        "from": "2026-12-29T16:10:00Z",
+        "to": "2026-12-29T16:10:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "today's median of two is their mean, rounded",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": null,
+        "history_count": 0,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:11:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:11:00Z",
+            "ended_at": "2026-12-29T15:23:00Z"
+          },
+          {
+            "status": "arrived",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:50:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 4,
+        "ahead": 1,
+        "from": "2026-12-29T16:15:00Z",
+        "to": "2026-12-29T16:15:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "a range over 10 minutes is a range, rounded out to 5",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:02:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 3,
+        "ahead": 2,
+        "from": "2026-12-29T16:15:00Z",
+        "to": "2026-12-29T16:30:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "a range of exactly 10 minutes is one time",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:05:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 10,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T16:05:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 3,
+        "ahead": 2,
+        "from": "2026-12-29T16:20:00Z",
+        "to": "2026-12-29T16:20:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "slots: never earlier than the patient's own time",
+      "input": {
+        "mode": "slots",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": "2026-12-29T15:00:00Z",
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "arrived",
+            "position": 2,
+            "scheduled_at": "2026-12-29T15:30:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": "2026-12-29T18:00:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": null,
+        "ahead": 1,
+        "from": "2026-12-29T18:00:00Z",
+        "to": "2026-12-29T18:00:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "slots: ordered by time, not by position",
+      "input": {
+        "mode": "slots",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 7,
+            "scheduled_at": "2026-12-29T16:00:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": "2026-12-29T16:30:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": null,
+        "ahead": 2,
+        "from": "2026-12-29T16:30:00Z",
+        "to": "2026-12-29T16:30:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "slots: not arrived 15 minutes after their time is no longer ahead",
+      "input": {
+        "mode": "slots",
+        "now": "2026-12-29T16:16:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": "2026-12-29T16:00:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": "2026-12-29T16:15:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": null,
+        "ahead": 1,
+        "from": "2026-12-29T16:20:00Z",
+        "to": "2026-12-29T16:20:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "slots: 15 minutes late still holds a place",
+      "input": {
+        "mode": "slots",
+        "now": "2026-12-29T16:15:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": "2026-12-29T16:00:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": "2026-12-29T16:15:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": null,
+        "ahead": 2,
+        "from": "2026-12-29T16:15:00Z",
+        "to": "2026-12-29T16:35:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "slots: a reused slot, the cancelled booking holds nothing",
+      "input": {
+        "mode": "slots",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "cancelled",
+            "position": 2,
+            "scheduled_at": "2026-12-29T16:15:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": "2026-12-29T16:15:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": "2026-12-29T16:30:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": null,
+        "ahead": 2,
+        "from": "2026-12-29T16:30:00Z",
+        "to": "2026-12-29T16:30:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "slots: a later patient taken early, before their time, is not a turn passed",
+      "input": {
+        "mode": "slots",
+        "now": "2026-12-29T16:20:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "booked",
+            "position": 1,
+            "scheduled_at": "2026-12-29T16:30:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 2,
+            "scheduled_at": "2026-12-29T16:45:00Z",
+            "arrived_at": null,
+            "started_at": "2026-12-29T16:15:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 0,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": null,
+        "ahead": 1,
+        "from": "2026-12-29T16:30:00Z",
+        "to": "2026-12-29T16:30:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "slots: a later patient called after their time while they had not come: passed",
+      "input": {
+        "mode": "slots",
+        "now": "2026-12-29T16:40:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "booked",
+            "position": 1,
+            "scheduled_at": "2026-12-29T16:30:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 2,
+            "scheduled_at": "2026-12-29T16:45:00Z",
+            "arrived_at": null,
+            "started_at": "2026-12-29T16:35:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 0,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "passed",
+        "number": null,
+        "ahead": 1,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "queue: someone after them was called while they had not arrived",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:50:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 1,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "passed",
+        "number": 2,
+        "ahead": 1,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "queue: arrived, someone after them called first is just ahead now",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:15:00Z",
+            "ended_at": "2026-12-29T15:30:00Z"
+          },
+          {
+            "status": "arrived",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:50:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 3,
+        "ahead": 1,
+        "from": "2026-12-29T16:05:00Z",
+        "to": "2026-12-29T16:05:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "in the room: your turn",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:15:00Z",
+            "ended_at": "2026-12-29T15:30:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "your_turn",
+        "number": 3,
+        "ahead": 0,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "completed: done",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:15:00Z",
+            "ended_at": "2026-12-29T15:30:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 0,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "done",
+        "number": 1,
+        "ahead": 0,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "cancelled: gone",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:50:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "cancelled",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 1,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "gone",
+        "number": 2,
+        "ahead": 0,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "missed: gone",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "no_show",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 0,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "gone",
+        "number": 1,
+        "ahead": 0,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "an empty day: gone",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [],
+        "mine": 0,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "gone",
+        "number": null,
+        "ahead": 0,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "synced 3 minutes ago: the times",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:15:00Z",
+            "ended_at": "2026-12-29T15:30:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 7,
+        "near_at": 3,
+        "synced_at": "2026-12-29T15:57:00Z"
+      },
+      "expected": {
+        "state": "waiting",
+        "number": 8,
+        "ahead": 5,
+        "from": "2026-12-29T16:40:00Z",
+        "to": "2026-12-29T17:10:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "synced 7 minutes ago: the count without a time",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:15:00Z",
+            "ended_at": "2026-12-29T15:30:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 7,
+        "near_at": 3,
+        "synced_at": "2026-12-29T15:53:00Z"
+      },
+      "expected": {
+        "state": "waiting",
+        "number": 8,
+        "ahead": 5,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "synced 10 minutes ago: still the count",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:15:00Z",
+            "ended_at": "2026-12-29T15:30:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 7,
+        "near_at": 3,
+        "synced_at": "2026-12-29T15:50:00Z"
+      },
+      "expected": {
+        "state": "waiting",
+        "number": 8,
+        "ahead": 5,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "synced 15 minutes ago: stale",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:15:00Z",
+            "ended_at": "2026-12-29T15:30:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 7,
+        "near_at": 3,
+        "synced_at": "2026-12-29T15:45:00Z"
+      },
+      "expected": {
+        "state": "stale",
+        "number": 8,
+        "ahead": 0,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "stale says nothing even when they were next",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:15:00Z",
+            "ended_at": "2026-12-29T15:30:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": "2026-12-29T15:45:00Z"
+      },
+      "expected": {
+        "state": "stale",
+        "number": 4,
+        "ahead": 0,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "late_minutes is the day's delay, also once started",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:00:00Z",
+        "delay_minutes": 40,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:00:00Z",
+            "ended_at": "2026-12-29T15:15:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:15:00Z",
+            "ended_at": "2026-12-29T15:30:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T15:55:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 7,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "waiting",
+        "number": 8,
+        "ahead": 5,
+        "from": "2026-12-29T16:40:00Z",
+        "to": "2026-12-29T17:10:00Z",
+        "late_minutes": 40,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "a negative delay reads as none",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T14:30:00Z",
+        "delay_minutes": -10,
+        "session_start": "2026-12-29T15:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "booked",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 1,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "not_started",
+        "number": 2,
+        "ahead": 1,
+        "from": "2026-12-29T15:00:00Z",
+        "to": "2026-12-29T15:15:00Z",
+        "late_minutes": 0,
+        "starts_at": "2026-12-29T15:00:00Z",
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "midnight: an evening session running past midnight keeps counting",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T22:30:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T20:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T20:00:00Z",
+            "ended_at": "2026-12-29T20:20:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T20:20:00Z",
+            "ended_at": "2026-12-29T20:40:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T22:20:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 4,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 5,
+        "ahead": 2,
+        "from": "2026-12-29T22:40:00Z",
+        "to": "2026-12-29T23:00:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "Cairo springs forward at midnight (24 April 2026): instants, not clock times",
+      "input": {
+        "mode": "queue",
+        "now": "2026-04-23T21:50:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-04-23T19:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-04-23T19:00:00Z",
+            "ended_at": "2026-04-23T19:20:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-04-23T19:20:00Z",
+            "ended_at": "2026-04-23T19:40:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-04-23T21:45:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 4,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 5,
+        "ahead": 2,
+        "from": "2026-04-23T22:05:00Z",
+        "to": "2026-04-23T22:25:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "Cairo falls back at midnight (29 October 2026): instants, not clock times",
+      "input": {
+        "mode": "queue",
+        "now": "2026-10-29T20:50:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-10-29T18:00:00Z",
+        "history_median": 15,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-10-29T18:00:00Z",
+            "ended_at": "2026-10-29T18:20:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-10-29T18:20:00Z",
+            "ended_at": "2026-10-29T18:40:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-10-29T20:45:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 4,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 5,
+        "ahead": 2,
+        "from": "2026-10-29T21:05:00Z",
+        "to": "2026-10-29T21:25:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "never came: 2, 4 and 6 passed, 8 in the room, 9 arrived, 10 has 2 ahead",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T17:55:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:12:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "completed",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:00:00Z",
+            "started_at": "2026-12-29T16:12:00Z",
+            "ended_at": "2026-12-29T16:24:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "completed",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:10:00Z",
+            "started_at": "2026-12-29T16:24:00Z",
+            "ended_at": "2026-12-29T16:36:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "completed",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T17:00:00Z",
+            "started_at": "2026-12-29T17:40:00Z",
+            "ended_at": "2026-12-29T17:52:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T17:20:00Z",
+            "started_at": "2026-12-29T17:52:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 9,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T17:30:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 10,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 9,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 10,
+        "ahead": 2,
+        "from": "2026-12-29T18:20:00Z",
+        "to": "2026-12-29T18:20:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "never came: when 9 goes in, 10 is next",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T18:05:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:12:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "completed",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:00:00Z",
+            "started_at": "2026-12-29T16:12:00Z",
+            "ended_at": "2026-12-29T16:24:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "completed",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:10:00Z",
+            "started_at": "2026-12-29T16:24:00Z",
+            "ended_at": "2026-12-29T16:36:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "completed",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T17:00:00Z",
+            "started_at": "2026-12-29T17:40:00Z",
+            "ended_at": "2026-12-29T17:52:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T17:20:00Z",
+            "started_at": "2026-12-29T17:52:00Z",
+            "ended_at": "2026-12-29T18:03:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 9,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T17:30:00Z",
+            "started_at": "2026-12-29T18:03:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 10,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 9,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 10,
+        "ahead": 1,
+        "from": "2026-12-29T18:15:00Z",
+        "to": "2026-12-29T18:15:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "an urgent case: 8 taken while 3 sits in the clinic, 4 to 7 at home are not passed",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:26:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:12:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:00:00Z",
+            "started_at": "2026-12-29T16:12:00Z",
+            "ended_at": "2026-12-29T16:24:00Z"
+          },
+          {
+            "status": "arrived",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:10:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:20:00Z",
+            "started_at": "2026-12-29T16:24:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 4,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 5,
+        "ahead": 3,
+        "from": "2026-12-29T16:45:00Z",
+        "to": "2026-12-29T17:00:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "an urgent case: 8 was a jump, so 4 is next once 3 is done",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:45:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:12:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:00:00Z",
+            "started_at": "2026-12-29T16:12:00Z",
+            "ended_at": "2026-12-29T16:24:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:10:00Z",
+            "started_at": "2026-12-29T16:30:00Z",
+            "ended_at": "2026-12-29T16:42:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "completed",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:20:00Z",
+            "started_at": "2026-12-29T16:24:00Z",
+            "ended_at": "2026-12-29T16:30:00Z"
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 4,
+        "ahead": 0,
+        "from": "2026-12-29T16:45:00Z",
+        "to": "2026-12-29T16:45:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "a late arrival after the call does not undo a pass: 4 passed when 5 went in, 2 came later",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T17:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:12:00Z"
+          },
+          {
+            "status": "arrived",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:58:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "completed",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:00:00Z",
+            "started_at": "2026-12-29T16:12:00Z",
+            "ended_at": "2026-12-29T16:24:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "completed",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:10:00Z",
+            "started_at": "2026-12-29T16:24:00Z",
+            "ended_at": "2026-12-29T16:50:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:30:00Z",
+            "started_at": "2026-12-29T16:50:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:40:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 7,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 8,
+        "ahead": 3,
+        "from": "2026-12-29T17:30:00Z",
+        "to": "2026-12-29T17:30:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "9 called first with nobody in the clinic: 1 to 4 at home are passed",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:05:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "booked",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 9,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:58:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "passed",
+        "number": 4,
+        "ahead": 1,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "3 called while 2 was at home and nobody waited: 2 is passed",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:14:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:12:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:05:00Z",
+            "started_at": "2026-12-29T16:12:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 1,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "passed",
+        "number": 2,
+        "ahead": 1,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "a passed patient who arrives is ahead again: 2 is next",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:16:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:12:00Z"
+          },
+          {
+            "status": "arrived",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:15:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:05:00Z",
+            "started_at": "2026-12-29T16:12:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 1,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 2,
+        "ahead": 1,
+        "from": "2026-12-29T16:25:00Z",
+        "to": "2026-12-29T16:25:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "a passed patient who arrives counts again for those after: 4 has 2 ahead",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:16:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:12:00Z"
+          },
+          {
+            "status": "arrived",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:15:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:05:00Z",
+            "started_at": "2026-12-29T16:12:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 4,
+        "ahead": 2,
+        "from": "2026-12-29T16:40:00Z",
+        "to": "2026-12-29T16:40:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "a jump, then the one waiting is called: 3 was never passed",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:31:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:10:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:05:00Z",
+            "started_at": "2026-12-29T16:22:00Z",
+            "ended_at": "2026-12-29T16:30:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "completed",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:08:00Z",
+            "started_at": "2026-12-29T16:10:00Z",
+            "ended_at": "2026-12-29T16:22:00Z"
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 3,
+        "ahead": 0,
+        "from": "2026-12-29T16:35:00Z",
+        "to": "2026-12-29T16:35:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "two jumps in a row while 2 waits: 3 and 4 at home are not passed",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:22:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:10:00Z"
+          },
+          {
+            "status": "arrived",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:05:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "completed",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:06:00Z",
+            "started_at": "2026-12-29T16:10:00Z",
+            "ended_at": "2026-12-29T16:20:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:07:00Z",
+            "started_at": "2026-12-29T16:20:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 4,
+        "ahead": 3,
+        "from": "2026-12-29T16:45:00Z",
+        "to": "2026-12-29T16:45:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "a walk-in arrived with no time sits since the start: 9's call is a jump for 3",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:12:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:10:00Z"
+          },
+          {
+            "status": "arrived",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 9,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": "2026-12-29T16:10:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 3,
+        "ahead": 2,
+        "from": "2026-12-29T16:35:00Z",
+        "to": "2026-12-29T16:35:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "someone who arrived after the call does not make it a jump: 3 is passed",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:14:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:10:00Z"
+          },
+          {
+            "status": "arrived",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:11:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 9,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:09:00Z",
+            "started_at": "2026-12-29T16:10:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "passed",
+        "number": 3,
+        "ahead": 2,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "a patient who waited and was marked missed since sat at the call: 9's call is a jump, 3 is next",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:14:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:10:00Z"
+          },
+          {
+            "status": "no_show",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:05:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 9,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:09:00Z",
+            "started_at": "2026-12-29T16:10:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 3,
+        "ahead": 1,
+        "from": "2026-12-29T16:25:00Z",
+        "to": "2026-12-29T16:25:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "3 waited, saw the urgent case go in and left, marked cancelled: 8's call was still a jump, 4 is next",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:26:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:12:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:00:00Z",
+            "started_at": "2026-12-29T16:12:00Z",
+            "ended_at": "2026-12-29T16:24:00Z"
+          },
+          {
+            "status": "cancelled",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:10:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:20:00Z",
+            "started_at": "2026-12-29T16:24:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 4,
+        "ahead": 1,
+        "from": "2026-12-29T16:40:00Z",
+        "to": "2026-12-29T16:40:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "3 waited, saw the urgent case go in and left, marked missed: 8's call was still a jump, 4 is next",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:26:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:12:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:00:00Z",
+            "started_at": "2026-12-29T16:12:00Z",
+            "ended_at": "2026-12-29T16:24:00Z"
+          },
+          {
+            "status": "no_show",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:10:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:20:00Z",
+            "started_at": "2026-12-29T16:24:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 4,
+        "ahead": 1,
+        "from": "2026-12-29T16:40:00Z",
+        "to": "2026-12-29T16:40:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "slots: 3 waited and left, marked cancelled: the urgent case after my time was still a jump, not a pass",
+      "input": {
+        "mode": "slots",
+        "now": "2026-12-29T16:52:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": "2026-12-29T16:00:00Z",
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:14:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": "2026-12-29T16:15:00Z",
+            "arrived_at": "2026-12-29T16:14:00Z",
+            "started_at": "2026-12-29T16:15:00Z",
+            "ended_at": "2026-12-29T16:28:00Z"
+          },
+          {
+            "status": "cancelled",
+            "position": 3,
+            "scheduled_at": "2026-12-29T16:30:00Z",
+            "arrived_at": "2026-12-29T16:25:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": "2026-12-29T16:45:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 8,
+            "scheduled_at": "2026-12-29T17:45:00Z",
+            "arrived_at": "2026-12-29T16:45:00Z",
+            "started_at": "2026-12-29T16:50:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": null,
+        "ahead": 1,
+        "from": "2026-12-29T17:05:00Z",
+        "to": "2026-12-29T17:05:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "slots: 3 waited and left, marked missed: the urgent case after my time was still a jump, not a pass",
+      "input": {
+        "mode": "slots",
+        "now": "2026-12-29T16:52:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": "2026-12-29T16:00:00Z",
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:14:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": "2026-12-29T16:15:00Z",
+            "arrived_at": "2026-12-29T16:14:00Z",
+            "started_at": "2026-12-29T16:15:00Z",
+            "ended_at": "2026-12-29T16:28:00Z"
+          },
+          {
+            "status": "no_show",
+            "position": 3,
+            "scheduled_at": "2026-12-29T16:30:00Z",
+            "arrived_at": "2026-12-29T16:25:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": "2026-12-29T16:45:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 8,
+            "scheduled_at": "2026-12-29T17:45:00Z",
+            "arrived_at": "2026-12-29T16:45:00Z",
+            "started_at": "2026-12-29T16:50:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": null,
+        "ahead": 1,
+        "from": "2026-12-29T17:05:00Z",
+        "to": "2026-12-29T17:05:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "3 arrived and was moved to another day: a moved visit does not sit, so 8's call passed 4",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:26:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:12:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:00:00Z",
+            "started_at": "2026-12-29T16:12:00Z",
+            "ended_at": "2026-12-29T16:24:00Z"
+          },
+          {
+            "status": "rescheduled",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:10:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:20:00Z",
+            "started_at": "2026-12-29T16:24:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "passed",
+        "number": 4,
+        "ahead": 1,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "slots: 3 arrived and was moved to another day: the urgent case after my time passed 4",
+      "input": {
+        "mode": "slots",
+        "now": "2026-12-29T16:52:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": "2026-12-29T16:00:00Z",
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:14:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": "2026-12-29T16:15:00Z",
+            "arrived_at": "2026-12-29T16:14:00Z",
+            "started_at": "2026-12-29T16:15:00Z",
+            "ended_at": "2026-12-29T16:28:00Z"
+          },
+          {
+            "status": "rescheduled",
+            "position": 3,
+            "scheduled_at": "2026-12-29T16:30:00Z",
+            "arrived_at": "2026-12-29T16:25:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": "2026-12-29T16:45:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 8,
+            "scheduled_at": "2026-12-29T17:45:00Z",
+            "arrived_at": "2026-12-29T16:45:00Z",
+            "started_at": "2026-12-29T16:50:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "passed",
+        "number": null,
+        "ahead": 1,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "3 arrived after 8 was called and left, marked missed: 8's call passed 4",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:26:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:12:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:00:00Z",
+            "started_at": "2026-12-29T16:12:00Z",
+            "ended_at": "2026-12-29T16:24:00Z"
+          },
+          {
+            "status": "no_show",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:25:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:20:00Z",
+            "started_at": "2026-12-29T16:24:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "passed",
+        "number": 4,
+        "ahead": 1,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "3 arrived the minute 8 was called and left, marked cancelled: 3 sat at that call, 4 is next",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:26:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:12:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:00:00Z",
+            "started_at": "2026-12-29T16:12:00Z",
+            "ended_at": "2026-12-29T16:24:00Z"
+          },
+          {
+            "status": "cancelled",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:24:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:20:00Z",
+            "started_at": "2026-12-29T16:24:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 4,
+        "ahead": 1,
+        "from": "2026-12-29T16:40:00Z",
+        "to": "2026-12-29T16:40:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "marking a passed patient as no-show changes nobody's count",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T17:55:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:12:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "completed",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:00:00Z",
+            "started_at": "2026-12-29T16:12:00Z",
+            "ended_at": "2026-12-29T16:24:00Z"
+          },
+          {
+            "status": "no_show",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "completed",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:10:00Z",
+            "started_at": "2026-12-29T16:24:00Z",
+            "ended_at": "2026-12-29T16:36:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 6,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "completed",
+            "position": 7,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T17:00:00Z",
+            "started_at": "2026-12-29T17:40:00Z",
+            "ended_at": "2026-12-29T17:52:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 8,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T17:20:00Z",
+            "started_at": "2026-12-29T17:52:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 9,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T17:30:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 10,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 9,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 10,
+        "ahead": 2,
+        "from": "2026-12-29T18:20:00Z",
+        "to": "2026-12-29T18:20:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "a confirmed patient never came: passed like a booked one",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:14:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:12:00Z"
+          },
+          {
+            "status": "confirmed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:05:00Z",
+            "started_at": "2026-12-29T16:12:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": 4,
+        "ahead": 1,
+        "from": "2026-12-29T16:25:00Z",
+        "to": "2026-12-29T16:25:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "slots: an urgent case after my time while 3 waits is a jump, not a pass",
+      "input": {
+        "mode": "slots",
+        "now": "2026-12-29T16:52:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": "2026-12-29T16:00:00Z",
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:14:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": "2026-12-29T16:15:00Z",
+            "arrived_at": "2026-12-29T16:14:00Z",
+            "started_at": "2026-12-29T16:15:00Z",
+            "ended_at": "2026-12-29T16:28:00Z"
+          },
+          {
+            "status": "arrived",
+            "position": 3,
+            "scheduled_at": "2026-12-29T16:30:00Z",
+            "arrived_at": "2026-12-29T16:25:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": "2026-12-29T16:45:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 8,
+            "scheduled_at": "2026-12-29T17:45:00Z",
+            "arrived_at": "2026-12-29T16:45:00Z",
+            "started_at": "2026-12-29T16:50:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": null,
+        "ahead": 2,
+        "from": "2026-12-29T17:20:00Z",
+        "to": "2026-12-29T17:20:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "slots: the same call with nobody waiting passes 4",
+      "input": {
+        "mode": "slots",
+        "now": "2026-12-29T16:52:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": "2026-12-29T16:00:00Z",
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:14:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": "2026-12-29T16:15:00Z",
+            "arrived_at": "2026-12-29T16:14:00Z",
+            "started_at": "2026-12-29T16:15:00Z",
+            "ended_at": "2026-12-29T16:28:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 3,
+            "scheduled_at": "2026-12-29T16:30:00Z",
+            "arrived_at": "2026-12-29T16:25:00Z",
+            "started_at": "2026-12-29T16:30:00Z",
+            "ended_at": "2026-12-29T16:44:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": "2026-12-29T16:45:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 8,
+            "scheduled_at": "2026-12-29T17:45:00Z",
+            "arrived_at": "2026-12-29T16:45:00Z",
+            "started_at": "2026-12-29T16:50:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "passed",
+        "number": null,
+        "ahead": 1,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "slots: a passed patient within the grace is not ahead",
+      "input": {
+        "mode": "slots",
+        "now": "2026-12-29T16:23:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": "2026-12-29T16:00:00Z",
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:14:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": "2026-12-29T16:15:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": "2026-12-29T16:20:00Z",
+            "arrived_at": "2026-12-29T16:18:00Z",
+            "started_at": "2026-12-29T16:22:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": "2026-12-29T16:30:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 3,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": null,
+        "ahead": 1,
+        "from": "2026-12-29T16:35:00Z",
+        "to": "2026-12-29T16:35:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "slots: an early call before my time is still not a pass",
+      "input": {
+        "mode": "slots",
+        "now": "2026-12-29T16:23:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": "2026-12-29T16:00:00Z",
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:14:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": "2026-12-29T16:25:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": "2026-12-29T16:30:00Z",
+            "arrived_at": "2026-12-29T16:18:00Z",
+            "started_at": "2026-12-29T16:22:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": "2026-12-29T16:40:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 1,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": null,
+        "ahead": 1,
+        "from": "2026-12-29T16:35:00Z",
+        "to": "2026-12-29T16:35:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "slots: a jump, then a late arrival",
+      "input": {
+        "mode": "slots",
+        "now": "2026-12-29T17:02:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": "2026-12-29T16:00:00Z",
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:14:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": "2026-12-29T16:15:00Z",
+            "arrived_at": "2026-12-29T16:10:00Z",
+            "started_at": "2026-12-29T16:50:00Z",
+            "ended_at": "2026-12-29T17:00:00Z"
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": "2026-12-29T16:30:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "arrived",
+            "position": 4,
+            "scheduled_at": "2026-12-29T16:45:00Z",
+            "arrived_at": "2026-12-29T17:01:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "completed",
+            "position": 7,
+            "scheduled_at": "2026-12-29T17:30:00Z",
+            "arrived_at": "2026-12-29T16:25:00Z",
+            "started_at": "2026-12-29T16:32:00Z",
+            "ended_at": "2026-12-29T16:50:00Z"
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "next",
+        "number": null,
+        "ahead": 0,
+        "from": "2026-12-29T17:05:00Z",
+        "to": "2026-12-29T17:05:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "slots: two jumps in a row while 2 waits",
+      "input": {
+        "mode": "slots",
+        "now": "2026-12-29T16:52:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": "2026-12-29T16:00:00Z",
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:14:00Z"
+          },
+          {
+            "status": "arrived",
+            "position": 2,
+            "scheduled_at": "2026-12-29T16:15:00Z",
+            "arrived_at": "2026-12-29T16:10:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": "2026-12-29T16:30:00Z",
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "completed",
+            "position": 6,
+            "scheduled_at": "2026-12-29T17:15:00Z",
+            "arrived_at": "2026-12-29T16:20:00Z",
+            "started_at": "2026-12-29T16:32:00Z",
+            "ended_at": "2026-12-29T16:45:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 7,
+            "scheduled_at": "2026-12-29T17:30:00Z",
+            "arrived_at": "2026-12-29T16:40:00Z",
+            "started_at": "2026-12-29T16:46:00Z",
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": null,
+        "ahead": 2,
+        "from": "2026-12-29T17:15:00Z",
+        "to": "2026-12-29T17:15:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "offline before the start: not started, no count said",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T11:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "booked",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": "2026-12-29T06:00:00Z"
+      },
+      "expected": {
+        "state": "not_started",
+        "number": 3,
+        "ahead": 2,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": "2026-12-29T16:00:00Z",
+        "offline": true,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "offline before the start with a delay: still before the late start",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:20:00Z",
+        "delay_minutes": 40,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "booked",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 1,
+        "near_at": 3,
+        "synced_at": "2026-12-29T15:00:00Z"
+      },
+      "expected": {
+        "state": "not_started",
+        "number": 2,
+        "ahead": 1,
+        "from": null,
+        "to": null,
+        "late_minutes": 40,
+        "starts_at": "2026-12-29T16:40:00Z",
+        "offline": true,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "offline with no known start, nobody called: not started, offline",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T15:00:00Z",
+        "delay_minutes": 0,
+        "session_start": null,
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "booked",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 1,
+        "near_at": 3,
+        "synced_at": "2026-12-29T11:00:00Z"
+      },
+      "expected": {
+        "state": "not_started",
+        "number": 2,
+        "ahead": 1,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": true,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "offline after the start: stale as before",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:05:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "booked",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 1,
+        "near_at": 3,
+        "synced_at": "2026-12-29T15:40:00Z"
+      },
+      "expected": {
+        "state": "stale",
+        "number": 2,
+        "ahead": 0,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "offline before the start but someone was called: stale",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T15:50:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:10:00Z",
+            "started_at": "2026-12-29T15:15:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 1,
+        "near_at": 3,
+        "synced_at": "2026-12-29T15:20:00Z"
+      },
+      "expected": {
+        "state": "stale",
+        "number": 2,
+        "ahead": 0,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "fresh before the start: not started with the count and the time",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T15:00:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "booked",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": "2026-12-29T15:59:00Z"
+      },
+      "expected": {
+        "state": "not_started",
+        "number": 3,
+        "ahead": 2,
+        "from": "2026-12-29T16:00:00Z",
+        "to": "2026-12-29T16:25:00Z",
+        "late_minutes": 0,
+        "starts_at": "2026-12-29T16:00:00Z",
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "no movement for 35 minutes with a 10-minute median: the count without a time",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T17:15:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": null,
+        "history_count": 0,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:10:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:02:00Z",
+            "started_at": "2026-12-29T16:10:00Z",
+            "ended_at": "2026-12-29T16:20:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:05:00Z",
+            "started_at": "2026-12-29T16:40:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 4,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 5,
+        "ahead": 2,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": 35
+      }
+    },
+    {
+      "name": "35 minutes without movement within 3 medians of 15: still a time",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T17:15:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": null,
+        "history_count": 0,
+        "visits": [
+          {
+            "status": "completed",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:55:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": "2026-12-29T16:15:00Z"
+          },
+          {
+            "status": "completed",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:02:00Z",
+            "started_at": "2026-12-29T16:15:00Z",
+            "ended_at": "2026-12-29T16:30:00Z"
+          },
+          {
+            "status": "in_room",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:05:00Z",
+            "started_at": "2026-12-29T16:40:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 4,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 5,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 4,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 5,
+        "ahead": 2,
+        "from": "2026-12-29T17:15:00Z",
+        "to": "2026-12-29T17:35:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "no movement 31 minutes without a median: no time either way, quiet said",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:31:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": null,
+        "history_count": 0,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:50:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 3,
+        "ahead": 2,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": 31
+      }
+    },
+    {
+      "name": "no movement exactly 30 minutes: not quiet yet",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:30:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "in_room",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T15:50:00Z",
+            "started_at": "2026-12-29T16:00:00Z",
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 3,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 2,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "near",
+        "number": 3,
+        "ahead": 2,
+        "from": "2026-12-29T16:30:00Z",
+        "to": "2026-12-29T16:45:00Z",
+        "late_minutes": 0,
+        "starts_at": null,
+        "offline": false,
+        "quiet_minutes": null
+      }
+    },
+    {
+      "name": "nobody called 40 minutes after the start: not started and quiet",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:40:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "booked",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 1,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "not_started",
+        "number": 2,
+        "ahead": 1,
+        "from": null,
+        "to": null,
+        "late_minutes": 0,
+        "starts_at": "2026-12-29T16:00:00Z",
+        "offline": false,
+        "quiet_minutes": 40
+      }
+    },
+    {
+      "name": "nobody called, but an arrival 10 minutes ago is movement",
+      "input": {
+        "mode": "queue",
+        "now": "2026-12-29T16:40:00Z",
+        "delay_minutes": 0,
+        "session_start": "2026-12-29T16:00:00Z",
+        "history_median": 12,
+        "history_count": 12,
+        "visits": [
+          {
+            "status": "arrived",
+            "position": 1,
+            "scheduled_at": null,
+            "arrived_at": "2026-12-29T16:30:00Z",
+            "started_at": null,
+            "ended_at": null
+          },
+          {
+            "status": "booked",
+            "position": 2,
+            "scheduled_at": null,
+            "arrived_at": null,
+            "started_at": null,
+            "ended_at": null
+          }
+        ],
+        "mine": 1,
+        "near_at": 3,
+        "synced_at": null
+      },
+      "expected": {
+        "state": "not_started",
+        "number": 2,
+        "ahead": 1,
+        "from": "2026-12-29T16:55:00Z",
+        "to": "2026-12-29T16:55:00Z",
+        "late_minutes": 0,
+        "starts_at": "2026-12-29T16:00:00Z",
+        "offline": false,
+        "quiet_minutes": null
+      }
+    }
+  ]
+}

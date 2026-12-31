@@ -9,6 +9,7 @@ use App\Support\Sync\DeviceSeries;
 use App\Support\Sync\SupportAccess;
 use App\Support\Sync\SyncPuller;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 /**
  * GET /api/sync/pull — matches SyncTransport.pullSince exactly (one
@@ -35,6 +36,18 @@ class SyncPullController extends Controller
                 'error' => 'invalid_cursor',
                 'message' => 'المؤشر غير صالح',
             ], 422);
+        }
+
+        // The patient's live turn says how fresh the clinic's numbers are (TURN.md, part 2): each clinic device's
+        // last pull, written at most once a minute. A support session is not the clinic.
+        $deviceId = $request->attributes->get('device_id');
+        if (is_string($deviceId) && ! $request->attributes->get('support_read_only', false)) {
+            DB::insert(<<<'SQL'
+                INSERT INTO device_syncs (device_id, org_id, location_id, synced_at)
+                SELECT id, org_id, location_id, ?::timestamptz FROM device WHERE id = ?
+                ON CONFLICT (device_id) DO UPDATE SET synced_at = excluded.synced_at
+                    WHERE device_syncs.synced_at <= excluded.synced_at - interval '1 minute'
+                SQL, [now()->toIso8601String(), $deviceId]);
         }
 
         // device_series rides on every page so a device registered before

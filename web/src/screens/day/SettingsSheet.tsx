@@ -20,8 +20,10 @@ import SupportPanel from "./SupportPanel";
 import { isSupportMode } from "../../auth/supportMode";
 import { dayScreenStrings } from "./strings";
 import WorkingHoursPanel from "./WorkingHoursPanel";
+import TurnSettingsPanel from "../turn/TurnSettingsPanel";
+import { turnStrings } from "../turn/strings";
 
-type Panel = "hours" | "services" | "staff" | "practitioners" | "forms" | "rollout" | "support";
+type Panel = "hours" | "services" | "staff" | "practitioners" | "forms" | "turn" | "rollout" | "support";
 
 interface SettingsSheetProps {
   practitionerId: string;
@@ -36,6 +38,7 @@ const TAB_OPTIONS: readonly { value: Panel; label: string }[] = [
   { value: "staff", label: dayScreenStrings.settingsStaffTab },
   { value: "practitioners", label: dayScreenStrings.settingsPractitionersTab },
   { value: "forms", label: formBuilderStrings.tab },
+  { value: "turn", label: turnStrings.settingsTab },
   { value: "rollout", label: text.rolloutTitle },
   { value: "support", label: "دعم كلينترا" },
 ];
@@ -105,6 +108,8 @@ export default function SettingsSheet({ practitionerId, locationId, orgId, onDis
             }
           : panel === "forms"
             ? { title: formBuilderStrings.headTitle, subtitle: undefined }
+            : panel === "turn"
+              ? { title: turnStrings.settingsTitle, subtitle: context?.locationName }
             : { title: panel === "support" ? "دعم كلينترا" : panel === "rollout" ? text.rolloutTitle : dayScreenStrings.settingsPractitionersTab, subtitle: undefined };
 
   return (
@@ -128,6 +133,7 @@ export default function SettingsSheet({ practitionerId, locationId, orgId, onDis
       {panel === "services" && <ServicesPanel orgId={orgId} />}
       {panel === "staff" && <StaffPanel orgId={orgId} />}
       {panel === "practitioners" && <PractitionersPanel orgId={orgId} />}
+      {panel === "turn" && <TurnSettingsPanel orgId={orgId} locationId={locationId} />}
       {panel === "forms" && (
         <Suspense fallback={null}>
           <FormsPanel orgId={orgId} />

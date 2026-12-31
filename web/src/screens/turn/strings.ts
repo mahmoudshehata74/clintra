@@ -1,0 +1,51 @@
+// The live turn's clinic-facing words (local/build TURN.md; screens 33 to 35 of
+// docs/reference/clintra-screens-v2.html). Lines the design shows are its own;
+// the few it does not are listed in the hand-off report.
+export const turnStrings = {
+  // Screen 35: settings.
+  settingsTab: "الدور للمرضى",
+  settingsTitle: "الدور للمرضى",
+  enabledTitle: "المريض يتابع دوره من اللينك",
+  enabledDetail: "بيشوف قدامه كام وحوالي الساعة كام. من غير أي أسماء",
+  off: "مقفول",
+  on: "شغال",
+  nearTitle: "نبّهه لما يفضل قدامه",
+  nearDetail: "بيظهر للاستقبال، ولو الأوتوماتيك شغال بيتبعتله",
+  autoTitle: "الإرسال الأوتوماتيك",
+  autoDetail: "بيتفتح من فريق Clintra",
+  save: "احفظ",
+  saved: "اتحفظ",
+  saveFailed: "ماتحفظش، جرّب تاني",
+
+  // Screen 34: the front desk.
+  nearCardTitle: "قرّب دورهم ولسه ماوصلوش",
+  next: "اللي بعده",
+  aheadHim: "قدامه",
+  aheadHer: "قدامها",
+  about: "حوالي",
+  between: "بين",
+  and: "و",
+  onWay: "في الطريق",
+  noPhone: "مفيش رقم",
+  sendWhatsApp: "ابعت واتساب",
+  sentAt: "اتبعت",
+  moveLaterHim: "أخّره في الدور",
+  moveLaterHer: "أخّرها في الدور",
+  preview: "شوف اللي المريض بيشوفه",
+  autoNote: "لو الإرسال الأوتوماتيك شغال، بتتبعت لوحدها",
+  lateTitle: "تأخير",
+  lateAt: "عند",
+  minutes: "دقيقة",
+  notArrivedYet: "لسه ماوصلوش",
+  lateListLabel: "اللي لسه ماوصلوش",
+  was: "كان",
+  became: "بقى",
+  noTime: "مفيش وقت لسه",
+  lateNote: "بيظهر لما التأخير يبقى 15 دقيقة أو أكتر",
+  hide: "خلاص",
+  // The preview (a phone frame).
+  previewTitle: "اللي المريض بيشوفه",
+  previewPatient: "المريض",
+  previewNote: "نفس الصفحة اللي بتفتح من اللينك، من غير أي أسماء",
+  previewClose: "قفل",
+} as const;

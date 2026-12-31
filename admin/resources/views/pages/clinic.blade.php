@@ -141,6 +141,11 @@
                             <label><input type="radio" name="reminder" value="0" @checked(! $messageUsage['reminder'])> لأ</label>
                             <label><input type="radio" name="reminder" value="1" @checked($messageUsage['reminder'])> أيوه</label>
                         </fieldset>
+                        <fieldset class="field"><legend>الدور للمرضى</legend>
+                            <p class="hint">لينك الدور لحجز نفس اليوم، و"دورك قرّب"، و"الدكتور اتأخر"</p>
+                            <label><input type="radio" name="turn" value="0" @checked(! $messageUsage['turn'])> لأ</label>
+                            <label><input type="radio" name="turn" value="1" @checked($messageUsage['turn'])> أيوه</label>
+                        </fieldset>
                         <label class="field" for="message-cap">الحد الشهري<input class="in" id="message-cap" name="monthly_cap" type="number" inputmode="numeric" min="0" max="100000" required value="{{ $messageUsage['monthly_cap'] }}"><span class="hint">رسايل للعيادة كلها</span></label>
                         <p data-message-usage>اتبعت الشهر ده: <bdi dir="ltr">{{ $messageUsage['month_sent'] }}</bdi> من <bdi dir="ltr">{{ $messageUsage['monthly_cap'] }}</bdi></p>
                         <button class="run" type="button" data-open-step-up>احفظ</button>

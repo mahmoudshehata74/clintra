@@ -252,6 +252,10 @@ test('the WhatsApp Cloud provider sends the approved template with body paramete
             && $body['template']['components'] === [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => 'عيادة النور'], ['type' => 'text', 'text' => 'الثلاثاء 29 ديسمبر']]]];
     });
     expect((new WhatsAppCloudProvider(app(Factory::class), 'v23.0', null, 'x', []))->available())->toBeFalse();
+    // A missing template stops that kind only.
+    $partial = new WhatsAppCloudProvider(app(Factory::class), 'v23.0', '1234567890', 'token-not-real', ['turn_near' => 'clintra_turn_near']);
+    expect([$partial->available(), $partial->supports('turn_near'), $partial->supports('booking_confirmation')])->toBe([true, true, false])
+        ->and($partial->send('+201005550143', 'booking_confirmation', [])->reason)->toBe('unavailable');
 
     foreach ([429 => 'rate_limited', 503 => 'server', 400 => 'http'] as $code => $reason) {
         // A client of its own each time: a fake's first catch-all stub would answer every later request.

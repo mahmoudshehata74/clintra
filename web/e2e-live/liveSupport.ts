@@ -310,6 +310,23 @@ export async function walkIn(device: Device, name: string): Promise<void> {
   await expect(rowFor(page, name)).toHaveAttribute("data-visit-status", "arrived");
 }
 
+/** Books a new patient into today's queue from home ("إضافة للدور"): booked, not arrived. */
+export async function bookQueue(device: Device, name: string): Promise<void> {
+  const { page } = device;
+  await page.getByRole("button", { name: S.addToQueueButtonLabel, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByPlaceholder(S.bookingSearchPlaceholder).fill(name);
+  await dialog.getByRole("button", { name: S.newPatientButtonPrefix }).click();
+  await dialog.getByRole("button", { name: S.newPatientSubmitButton, exact: true }).click();
+  const service = dialog.getByRole("button", { name: /^كشف عام ·/ });
+  if (await service.count()) {
+    await service.click();
+  }
+  await dialog.getByRole("button", { name: S.addToQueueConfirmButton, exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(rowFor(page, name)).toHaveAttribute("data-visit-status", "booked");
+}
+
 /** The queue's rows on `device`, top to bottom, as the names among `names` they show. */
 export async function queueOrderOf(device: Device, names: readonly string[]): Promise<string[]> {
   const rows = await device.page.locator("li[data-visit-row-id]").allInnerTexts();

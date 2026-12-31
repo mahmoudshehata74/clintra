@@ -2,11 +2,10 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { resolveConfig } from "vite";
+import { resolveConfig, type ConfigEnv, type UserConfigFnObject } from "vite";
+import viteConfig from "../vite.config";
 
-const configFile = fileURLToPath(new URL("../vite.config.ts", import.meta.url));
 let root: string;
 
 beforeEach(() => {
@@ -19,12 +18,16 @@ afterEach(() => {
   rmSync(root, { recursive: true });
 });
 
-const apiBaseUrl = async (mode: string) =>
-  (await resolveConfig({ configFile, root, mode }, "build", mode)).env.VITE_API_BASE_URL as string | undefined;
+// vite.config.ts is imported once with this file, not bundled and loaded again by Vite in each test: that load (the
+// bundler, a temporary module, the plugins' native binaries) was nearly all of the tests' time, past 5 seconds in a
+// full gate. Vite still resolves the config's own object for each mode, env files and all.
+const apiBaseUrl = async (mode: string) => {
+  const env: ConfigEnv = { command: "build", mode, isSsrBuild: false, isPreview: false };
+  const config = await (viteConfig as UserConfigFnObject)(env);
+  return (await resolveConfig({ ...config, configFile: false, root, mode }, "build", mode)).env.VITE_API_BASE_URL as string | undefined;
+};
 
 test("the e2e build never reads a developer's env files; an ordinary build still does", async () => {
-  // Both configs resolve at once: each bundles vite.config.ts, which under the full parallel run took most of the
-  // test's time when done one after the other.
   const [e2e, production] = await Promise.all([apiBaseUrl("e2e"), apiBaseUrl("production")]);
   expect(e2e).toBeUndefined();
   expect(production).toBe("http://127.0.0.1:8000/api");

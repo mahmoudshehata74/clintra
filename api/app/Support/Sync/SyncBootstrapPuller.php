@@ -122,7 +122,10 @@ class SyncBootstrapPuller
     /** The window's automatic messages (P9): their state, never a body or a phone. */
     private const STAGE_AUTO_MESSAGES = 20;
 
-    private const STAGE_DONE = 21;
+    /** Each branch's live turn settings (TURN.md): a few rows, not windowed. */
+    private const STAGE_TURN_SETTINGS = 21;
+
+    private const STAGE_DONE = 22;
 
     /**
      * @return array{cursor: string, has_more: bool, rows: list<array{entity: string, entity_id: string, rev: int, payload: array<string, mixed>}>}
@@ -224,6 +227,11 @@ class SyncBootstrapPuller
             self::STAGE_MESSAGES => DB::table('messages')
                 ->where('attempted_at', '>=', now()->subDays(SyncWindow::DAYS)->startOfDay()->toIso8601String())
                 ->where('attempted_at', '<', now()->addDays(SyncWindow::DAYS + 1)->startOfDay()->toIso8601String())
+                ->when($afterId !== null, fn ($q) => $q->where('id', '>', $afterId))
+                ->orderBy('id')
+                ->limit(self::PAGE_SIZE + 1)
+                ->get(),
+            self::STAGE_TURN_SETTINGS => DB::table('turn_settings')
                 ->when($afterId !== null, fn ($q) => $q->where('id', '>', $afterId))
                 ->orderBy('id')
                 ->limit(self::PAGE_SIZE + 1)
@@ -386,6 +394,7 @@ class SyncBootstrapPuller
             self::STAGE_VISIT_LINKS => 'visit_links',
             self::STAGE_VISIT_RESPONSES => 'visit_responses',
             self::STAGE_AUTO_MESSAGES => 'auto_messages',
+            self::STAGE_TURN_SETTINGS => 'turn_settings',
         };
     }
 

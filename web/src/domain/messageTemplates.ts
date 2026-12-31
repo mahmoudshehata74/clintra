@@ -18,6 +18,9 @@ export const MessageTemplateKey = {
   CarePlanSessionReminder: "care_plan_session_reminder",
   BalanceReminder: "balance_reminder",
   FollowupDue: "followup_due",
+  /** The live turn (TURN.md): "دورك قرّب" and "الدكتور اتأخر", from the day screen. */
+  TurnNear: "turn_near",
+  DoctorLate: "doctor_late",
   Custom: "custom",
 } as const;
 
@@ -52,7 +55,7 @@ export const MESSAGE_TEMPLATES: readonly MessageTemplateDefinition[] = [
     description: "بعد الحجز",
     kind: MessageTemplateKind.Suggested,
     defaultBody:
-      "مرحباً {{patient_name}}،\nاتأكد حجزك في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nأكّد حضورك أو أجّل من هنا: {{confirm_link}}\nلو محتاج تعدّل أو تلغي، اتصل: {{clinic_phone}}\nشكراً لثقتك.",
+      "مرحباً {{patient_name}}،\nاتأكد حجزك في {{clinic_name}}:\n📅 {{date}} · {{time}}\n👨‍⚕️ {{doctor_name}}\n\nأكّد أو أجّل، وتابع دورك يوم الكشف من هنا: {{confirm_link}}\nلو محتاج تعدّل أو تلغي، اتصل: {{clinic_phone}}\nشكراً لثقتك.",
     editable: true,
   },
   {
@@ -98,6 +101,24 @@ export const MESSAGE_TEMPLATES: readonly MessageTemplateDefinition[] = [
     kind: MessageTemplateKind.Suggested,
     defaultBody:
       "مرحباً {{patient_name}}،\nميعاد متابعتك يوم {{date}} مع {{doctor_name}} في {{clinic_name}}.\nعشان تحجز ميعاد، كلّمنا: {{clinic_phone}}",
+    editable: true,
+  },
+  {
+    key: MessageTemplateKey.TurnNear,
+    name: "دورك قرّب",
+    description: "لما دور المريض يقرّب وهو لسه ماوصلش",
+    kind: MessageTemplateKind.Suggested,
+    defaultBody:
+      "مرحباً {{patient_name}}،\nدورك قرّب عند {{doctor_name}}: قدامك {{turn_ahead}}، ودورك حوالي {{turn_time}}.\nتابع دورك من هنا: {{confirm_link}}\nلو مش هتقدر تيجي، كلّمنا: {{clinic_phone}}",
+    editable: true,
+  },
+  {
+    key: MessageTemplateKey.DoctorLate,
+    name: "الدكتور اتأخر",
+    description: "لما الدكتور يتأخر 15 دقيقة أو أكتر",
+    kind: MessageTemplateKind.Suggested,
+    defaultBody:
+      "مرحباً {{patient_name}}،\nفيه تأخير النهارده حوالي {{delay}} دقيقة عند {{doctor_name}}. دورك بقى حوالي {{turn_time}}، متستعجلش.\nتابع دورك من هنا: {{confirm_link}}",
     editable: true,
   },
   {
@@ -151,6 +172,10 @@ export const TemplatePlaceholder = {
   Balance: "balance",
   /** The message's confirmation link (P9): filled only when the message is opened, never stored. */
   ConfirmLink: "confirm_link",
+  /** The live turn: how many are ahead, about when, and the doctor's delay in minutes. */
+  TurnAhead: "turn_ahead",
+  TurnTime: "turn_time",
+  Delay: "delay",
 } as const;
 
 export type TemplatePlaceholder = (typeof TemplatePlaceholder)[keyof typeof TemplatePlaceholder];
@@ -168,6 +193,9 @@ export const PLACEHOLDER_LABELS: Record<TemplatePlaceholder, string> = {
   [TemplatePlaceholder.SessionLabel]: "الجلسة",
   [TemplatePlaceholder.Balance]: "المبلغ المتبقي",
   [TemplatePlaceholder.ConfirmLink]: "لينك التأكيد",
+  [TemplatePlaceholder.TurnAhead]: "قدامه كام",
+  [TemplatePlaceholder.TurnTime]: "ميعاد دوره",
+  [TemplatePlaceholder.Delay]: "التأخير",
 };
 
 /** What a known placeholder with no value renders as: its label in square brackets, e.g. "[الجلسة]". */
@@ -186,6 +214,10 @@ export interface TemplateValues {
   doctor_name?: string | null;
   session_label?: string | null;
   balance?: Piastres | null;
+  turn_ahead?: number | null;
+  /** "HH:MM"; null when the turn gives no time: its clause is then left out of the text. */
+  turn_time?: ClockTime | null;
+  delay?: number | null;
 }
 
 export interface RenderedTemplate {
@@ -211,12 +243,27 @@ function formattedValue(placeholder: TemplatePlaceholder, values: TemplateValues
     }
     case TemplatePlaceholder.Balance:
       return values.balance == null ? null : formatPiastresForDisplay(values.balance);
+    case TemplatePlaceholder.TurnTime: {
+      // As the patient's page writes it: "7:20 م".
+      const time = textValue(values.turn_time);
+      return time === null ? null : twelveHourTime(time);
+    }
+    case TemplatePlaceholder.TurnAhead:
+      return values.turn_ahead == null ? null : String(values.turn_ahead);
+    case TemplatePlaceholder.Delay:
+      return values.delay == null ? null : String(values.delay);
     case TemplatePlaceholder.ConfirmLink:
       // Never a value of the text: renderTemplate keeps the token for the moment the message is opened.
       return null;
     default:
       return textValue(values[placeholder]);
   }
+}
+
+/** "19:20" as the patient reads it, "7:20 م" (the API's CairoText::time). */
+export function twelveHourTime(time: ClockTime): string {
+  const [hours, minutes] = time.split(":").map(Number);
+  return `${hours % 12 === 0 ? 12 : hours % 12}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "ص" : "م"}`;
 }
 
 const PLACEHOLDER_PATTERN = /\{\{([a-z_]+)\}\}/g;
@@ -233,7 +280,8 @@ const PLACEHOLDER_PATTERN = /\{\{([a-z_]+)\}\}/g;
  */
 export function renderTemplate(body: string, values: TemplateValues, options: { links?: boolean } = {}): RenderedTemplate {
   const missing: TemplatePlaceholder[] = [];
-  const text = withLinkLines(body, options.links ?? false).replace(PLACEHOLDER_PATTERN, (token, name: string) => {
+  const withTime = textValue(values.turn_time) === null ? withoutTimeClauses(body) : body;
+  const text = withLinkLines(withTime, options.links ?? false).replace(PLACEHOLDER_PATTERN, (token, name: string) => {
     if (!KNOWN_PLACEHOLDERS.has(name)) {
       return token;
     }
@@ -252,6 +300,38 @@ export function renderTemplate(body: string, values: TemplateValues, options: { 
     return value;
   });
   return { text, missing };
+}
+
+const TURN_TIME_TOKEN = `{{${TemplatePlaceholder.TurnTime}}}`;
+
+/**
+ * A body with every clause holding {{turn_time}} left out, for when the turn
+ * gives no time (TURN.md: the sentence is written without it, never with an
+ * empty or bracketed value). A clause runs between "،", ".", ":" or a line's
+ * ends; it goes with the mark before it, or, first in its line, with the mark
+ * after it: "قدامك 2، ودورك حوالي {{turn_time}}." reads "قدامك 2.".
+ */
+export function withoutTimeClauses(body: string): string {
+  return body
+    .split("\n")
+    .map((line) => {
+      while (line.includes(TURN_TIME_TOKEN)) {
+        const at = line.indexOf(TURN_TIME_TOKEN);
+        const marks = /[،.:]/g;
+        let start = -1;
+        let end = line.length;
+        for (let match = marks.exec(line); match !== null; match = marks.exec(line)) {
+          if (match.index < at) start = match.index;
+          else if (match.index >= at + TURN_TIME_TOKEN.length) {
+            end = match.index;
+            break;
+          }
+        }
+        line = start >= 0 ? line.slice(0, start) + line.slice(end) : line.slice(end + 1).trimStart();
+      }
+      return line;
+    })
+    .join("\n");
 }
 
 /** The confirmation link's own token, as a body holds it. */

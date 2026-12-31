@@ -86,13 +86,7 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(90)->by('reviews:'.($request->bearerToken() ?? $request->ip()));
         });
 
-        // The patient's link page (P9): by address, and by token so one link cannot be hammered from many.
-        RateLimiter::for('link-address', function (Request $request) {
-            return Limit::perMinute(30)->by('link-address:'.$request->ip());
-        });
-        RateLimiter::for('link-token', function (Request $request) {
-            return Limit::perMinute(10)->by('link-token:'.hash('sha256', (string) $request->route('token')));
-        });
+        // The patient's link page throttles itself (LinkPageController): by token, and by address for unknown links.
 
         // Meta's webhook deliveries (P9): bursts of status updates are normal.
         RateLimiter::for('whatsapp-webhook', function (Request $request) {

@@ -17,6 +17,14 @@ final class FakeMessageProvider implements MessageProvider
         return true;
     }
 
+    /** Kinds a test takes away, as a missing approved template would. */
+    public static array $unsupported = [];
+
+    public function supports(string $kind): bool
+    {
+        return ! in_array($kind, self::$unsupported, true);
+    }
+
     public function send(string $to, string $kind, array $parameters): SendResult
     {
         if (str_ends_with($to, '0000')) {

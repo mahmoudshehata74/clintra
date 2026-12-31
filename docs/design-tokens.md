@@ -117,13 +117,13 @@ one pair under AA is the accepted one (decision 9).
 | Text on surfaces | `muted` | `paper` | body, labels, hints, timestamps, empty states | 5.43 | 8.02 |
 | Text on surfaces | `text` | `paper-2` | body, labels, hints, timestamps, empty states | 15.99 | 15.54 |
 | Text on surfaces | `muted` | `paper-2` | body, labels, hints, timestamps, empty states | 5.79 | 7.71 |
-| Text on surfaces | `text` | `card` | body, labels, hints, timestamps, empty states | 16.81 | 14.83 |
-| Text on surfaces | `muted` | `card` | body, labels, hints, timestamps, empty states | 6.08 | 7.36 |
+| Text on surfaces | `text` | `card` | body, labels, hints, timestamps, empty states, the turn's cards, preview and settings tab | 16.81 | 14.83 |
+| Text on surfaces | `muted` | `card` | body, labels, hints, timestamps, empty states, the turn's cards, preview and settings tab | 6.08 | 7.36 |
 | Text on surfaces | `text` | `field` | body, labels, hints, timestamps, empty states | 15.86 | 13.93 |
-| Text on surfaces | `muted` | `field` | body, labels, hints, timestamps, empty states | 5.74 | 6.91 |
+| Text on surfaces | `muted` | `field` | body, labels, hints, timestamps, empty states, the turn rows' numbers | 5.74 | 6.91 |
 | Text on surfaces | `text` | `copper 12% over card` | the care-plan entry on the visit sheet | 14.62 | 12.42 |
-| Tone text on surfaces | `green` | `card` | links, status words, amounts, the in-room name | 7.93 | 5.09 |
-| Tone text on surfaces | `copper-ink` | `card` | links, status words, amounts, the in-room name | 5.36 | 6.30 |
+| Tone text on surfaces | `green` | `card` | links, status words, amounts, the in-room name, the preview's count | 7.93 | 5.09 |
+| Tone text on surfaces | `copper-ink` | `card` | links, status words, amounts, the in-room name, the preview's near count | 5.36 | 6.30 |
 | Tone text on surfaces | `danger` | `card` | links, status words, amounts, the in-room name | 7.22 | 4.88 |
 | Tone text on surfaces | `warning` | `card` | links, status words, amounts, the in-room name | 5.19 | 7.47 |
 | Tone text on surfaces | `eligible` | `card` | links, status words, amounts, the in-room name | 6.47 | 6.53 |
@@ -134,7 +134,7 @@ one pair under AA is the accepted one (decision 9).
 | Tone text on surfaces | `eligible` | `field` | links, status words, amounts, the in-room name | 6.11 | 6.13 |
 | Tone text on surfaces | `copper-ink` | `copper 12% over card` | the care-plan entry's progress | 4.66 | 5.28 |
 | Tone text on its wash | `green` | `green-wash` | soft badges, secondary and outline buttons, pressed chips | 6.84 | 4.71 |
-| Tone text on its wash | `copper-ink` | `copper-wash` | soft badges, pressed tabs, the in-room row, the next session | 4.69 | 6.11 |
+| Tone text on its wash | `copper-ink` | `copper-wash` | soft badges, pressed tabs, the in-room row, the next session, the near card's nearest numbers | 4.69 | 6.11 |
 | Tone text on its wash | `danger` | `danger-wash` | soft badges, danger buttons, the no-show row | 5.85 | 4.76 |
 | Tone text on its wash | `warning` | `warning-wash` | soft badges, the late notes | 4.49 ✗ | 6.89 |
 | Tone text on its wash | `eligible` | `eligible 18% over card` | a done session's status | 4.95 | 4.82 |
@@ -152,7 +152,7 @@ one pair under AA is the accepted one (decision 9).
 | Chrome (ink) | `danger-on-ink` | `ink-2` | the slab's no-show count | 5.70 | 6.58 |
 | Chrome (ink) | `on-dark` | `glass 25% over ink-2` | on-dark buttons, the PIN pad, the active nav item | 5.70 | 6.17 |
 | Chrome (ink) | `copper-on-ink` | `copper 22% over ink-2` | the on-dark copper button | 4.83 | 4.95 |
-| Text on fills | `on-fill` | `green` | primary buttons, solid badges and pills, numbered circles, the invoice head's status | 7.93 | 5.54 |
+| Text on fills | `on-fill` | `green` | primary buttons, solid badges and pills, numbered circles, the invoice head's status, the preview's filled buttons | 7.93 | 5.54 |
 | Text on fills | `on-fill` | `green-2` | primary buttons, solid badges and pills, numbered circles, the invoice head's status | 5.15 | 7.60 |
 | Text on fills | `on-fill` | `danger` | primary buttons, solid badges and pills, numbered circles, the invoice head's status | 7.22 | 5.32 |
 | Text on fills | `on-fill` | `warning` | primary buttons, solid badges and pills, numbered circles, the invoice head's status | 5.19 | 8.14 |

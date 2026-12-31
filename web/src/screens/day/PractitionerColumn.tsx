@@ -5,7 +5,6 @@ import Ltr from "../../components/Ltr";
 import Badge from "../../components/ui/Badge";
 import Button from "../../components/ui/Button";
 import Card, { CardFooter, CardHead } from "../../components/ui/Card";
-import { countCompletedConsultations } from "../../domain/consultStats";
 import { effectiveScheduleMode, ScheduleMode } from "../../domain/scheduleMode";
 import { clockTimeInCairo, type ClinicDay, type ClockTime } from "../../domain/time";
 import { VisitStatus } from "../../domain/visitStatus";
@@ -14,7 +13,8 @@ import { ACTIVE_VISIT_STATUSES } from "../../domain/scheduleExceptions";
 import { closedDayRows, computeGridRows } from "./dayGrid";
 import { computeEmptySlots } from "./emptySlots";
 import { queueInRoomMeta } from "./queueInRoomMeta";
-import { computeExpectedCallTime, computeQueueSummary } from "./queueSummary";
+import { computeQueueRowEstimate, computeQueueSummary } from "./queueSummary";
+import { DEFAULT_NEAR_AT, sessionStartOf, type TurnContext, type TurnHistory } from "../../domain/turnInput";
 import QueueRow, { type QueueRowKind } from "./QueueRow";
 import { resolveDayScheduleState } from "./scheduleState";
 import SlotRow from "./SlotRow";
@@ -40,8 +40,10 @@ interface PractitionerColumnProps {
   servicesById: ReadonlyMap<string, Service>;
   /** Which of these visits have an invoice, and which — see db/visitCompletion.ts. */
   invoiceIdByVisitId: ReadonlyMap<string, string>;
-  /** day_state.avg_consult_minutes for this practitioner+location+date — queue mode only. */
-  avgConsultMinutes: number | null;
+  /** The doctor's recent median at this branch (domain/turnInput.ts): the queue's expected times before two are done today. */
+  turnHistory?: TurnHistory;
+  /** day_state.delay_minutes: the queue's expected times count from the session's start plus it. */
+  delayMinutes?: number;
   /** Resolved "recorded by" label per visit id — slots mode only for now (queue mode is a separate task). */
   actorLabelByVisitId: ReadonlyMap<string, string>;
   /** Which visits already have a visit_form_data row — see db/visitForm.ts. Drives the completed-row empty-form hint. */
@@ -89,7 +91,8 @@ export default function PractitionerColumn({
   patientsById,
   servicesById,
   invoiceIdByVisitId,
-  avgConsultMinutes,
+  turnHistory = NO_TURN_HISTORY,
+  delayMinutes = 0,
   actorLabelByVisitId,
   formDataVisitIds,
   responseByVisitId,
@@ -158,7 +161,13 @@ export default function PractitionerColumn({
         patientsById={patientsById}
         servicesById={servicesById}
         invoiceIdByVisitId={invoiceIdByVisitId}
-        avgConsultMinutes={avgConsultMinutes}
+        turnContext={{
+          mode: "queue",
+          delayMinutes,
+          sessionStart: sessionStartOf(todaysSchedule, today),
+          history: turnHistory,
+          nearAt: DEFAULT_NEAR_AT,
+        }}
         actorLabelByVisitId={actorLabelByVisitId}
         formDataVisitIds={formDataVisitIds}
         responseByVisitId={responseByVisitId}
@@ -343,7 +352,8 @@ interface QueueColumnProps {
   patientsById: ReadonlyMap<string, Patient>;
   servicesById: ReadonlyMap<string, Service>;
   invoiceIdByVisitId: ReadonlyMap<string, string>;
-  avgConsultMinutes: number | null;
+  /** What the live turn's rule needs beyond the day's visits: the waiting rows' expected times read it. */
+  turnContext: TurnContext;
   actorLabelByVisitId: ReadonlyMap<string, string>;
   formDataVisitIds: ReadonlySet<string>;
   /** Each visit's latest answer to its confirmation link (P9). */
@@ -371,8 +381,7 @@ interface QueueColumnProps {
   today: ClinicDay;
 }
 
-/** Never extrapolated from a single data point — see queueSummary.ts and docs/schema.md. */
-const MINIMUM_COMPLETED_FOR_ESTIMATE = 2;
+const NO_TURN_HISTORY: TurnHistory = { median: null, count: 0 };
 
 function QueueColumn({
   practitionerName,
@@ -381,7 +390,7 @@ function QueueColumn({
   patientsById,
   servicesById,
   invoiceIdByVisitId,
-  avgConsultMinutes,
+  turnContext,
   actorLabelByVisitId,
   formDataVisitIds,
   responseByVisitId,
@@ -407,7 +416,6 @@ function QueueColumn({
   const now = new Date();
   const sortedVisits = [...visits].sort((a, b) => a.position - b.position);
   const summary = computeQueueSummary(sortedVisits);
-  const hasEnoughDataForEstimate = countCompletedConsultations(sortedVisits) >= MINIMUM_COMPLETED_FOR_ESTIMATE;
   const completedCount = sortedVisits.filter((visit) => visit.status === VisitStatus.Completed).length;
   const waitingIds = waitingVisits(sortedVisits).map((visit) => visit.id);
 
@@ -497,21 +505,16 @@ function QueueColumn({
               </>
             );
           } else if (isWaiting) {
-            if (!hasEnoughDataForEstimate || avgConsultMinutes === null || summary.currentTurnPosition === null) {
+            // `.qwait`: "متوقع" over the expected call time, the live turn's rule (the patient's page reads the same).
+            const estimate = computeQueueRowEstimate(sortedVisits, visit.id, turnContext, now);
+            if (estimate === null) {
               waitNode = dayScreenStrings.queueExpectedWaitUnknown;
             } else {
-              // `.qwait`: "متوقع" over the expected call time, a clock time.
-              const callTime = computeExpectedCallTime(
-                visit.position,
-                summary.currentTurnPosition,
-                avgConsultMinutes,
-                now.toISOString(),
-              );
               waitNode = (
                 <>
                   {dayScreenStrings.queueExpectedCallPrefix}
                   <b>
-                    <Ltr>{callTime}</Ltr>
+                    <Ltr>{estimate.from === estimate.to ? estimate.from : `${estimate.from}–${estimate.to}`}</Ltr>
                   </b>
                 </>
               );

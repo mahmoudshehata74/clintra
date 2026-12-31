@@ -38,7 +38,7 @@ function vlLink(array $clinic, array $overrides = []): array
     $token = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
     $row = array_merge([
         'id' => (string) Str::uuid(), 'org_id' => $clinic['orgId'], 'visit_id' => $clinic['visitId'], 'token_hash' => hash('sha256', $token),
-        'expires_at' => Illuminate\Support\Carbon::parse($clinic['day'], 'Africa/Cairo')->endOfDay()->toIso8601String(),
+        'expires_at' => Illuminate\Support\Carbon::parse($clinic['day'], 'Africa/Cairo')->addDay()->setTime(6, 0)->toIso8601String(),
         'created_by' => $clinic['credential']['membershipId'], 'created_at' => now()->toIso8601String(),
     ], $overrides);
 
@@ -73,7 +73,10 @@ function vlResponses(string $visitId): array
 test('a link is made once by a member of the clinic, for a visit still to come, ending with its day, and never changed', function () {
     $clinic = vlClinic();
     [$row] = vlLink($clinic);
+    // A link lives until 06:00 Cairo the morning after its visit's day, not a minute more.
+    $sixOClock = Illuminate\Support\Carbon::parse($clinic['day'], 'Africa/Cairo')->addDay()->setTime(6, 0);
     foreach ([['token_hash' => 'ABC'], ['expires_at' => now()->addDays(3)->toIso8601String()], ['expires_at' => now()->subMinute()->toIso8601String()],
+        ['expires_at' => $sixOClock->copy()->addMinute()->toIso8601String()],
         ['visit_id' => (string) Str::uuid()]] as $broken) {
         expect(vlPush($clinic, array_merge($row, $broken)))->toMatchArray(['status' => 'rejected', 'reason' => 'visit_link_invalid']);
     }
@@ -153,7 +156,8 @@ test('an unknown, malformed or expired link, and a visit passed, cancelled or mo
     }
     expect(vlResponses($clinic['visitId']))->toBe([]);
 
-    $past = vlClinic(['visit_date' => now('Africa/Cairo')->subDay()->toDateString(), 'scheduled_at' => null]);
+    // Two days back: yesterday's visit is still the day until 06:00 (LiveTurnPageTest's past-midnight case).
+    $past = vlClinic(['visit_date' => now('Africa/Cairo')->subDays(2)->toDateString(), 'scheduled_at' => null]);
     [$row, $pastToken] = vlLink($past, ['expires_at' => now()->addHour()->toIso8601String()]);
     DB::connection('pgsql_fixtures')->table('visit_links')->insert($row);
     expect($this->get("/r/{$pastToken}")->getContent())->toContain('اللينك ده خلص');
@@ -163,13 +167,35 @@ test('an unknown, malformed or expired link, and a visit passed, cancelled or mo
     expect($this->get("/r/{$expiredToken}")->getContent())->toContain('اللينك ده خلص');
 });
 
-test('the page is throttled by token', function () {
+test('the page is throttled by token: 20 a minute', function () {
     $clinic = vlClinic();
     $token = vlLinked($clinic);
-    for ($i = 0; $i < 10; $i++) {
+    for ($i = 0; $i < 20; $i++) {
         $this->get("/r/{$token}")->assertOk();
     }
     $this->get("/r/{$token}")->assertStatus(429);
+});
+
+test('unknown links are throttled by address, known ones are not: 300 patients behind one address all get their page', function () {
+    for ($i = 0; $i < 30; $i++) {
+        $this->get('/r/'.str_repeat('A', 21).chr(65 + ($i % 26)))->assertOk();
+    }
+    $this->get('/r/'.str_repeat('B', 22))->assertStatus(429);
+
+    // The same address, already over its limit for unknown links: every known link still answers.
+    $clinic = vlClinic();
+    [$row] = vlLink($clinic);
+    $tokens = [];
+    $rows = [];
+    for ($i = 0; $i < 300; $i++) {
+        $token = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
+        $tokens[] = $token;
+        $rows[] = array_merge($row, ['id' => (string) Str::uuid(), 'token_hash' => hash('sha256', $token)]);
+    }
+    DB::connection('pgsql_fixtures')->table('visit_links')->insert($rows);
+    foreach ($tokens as $token) {
+        expect($this->get("/r/{$token}")->getStatusCode())->toBe(200);
+    }
 });
 
 test('a fresh device gets the window\'s links and answers in its bootstrap', function () {

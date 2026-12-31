@@ -48,13 +48,14 @@ final class TenantMatrix
 
     /** Tables whose primary key is not `id`. */
     private const KEY = ['sync_ledger' => 'op_id', 'sync_ops' => 'op_id', 'member_passwords' => 'membership_id', 'attachment_files' => 'attachment_id',
-        'clinic_review_settings' => 'org_id', 'clinic_message_settings' => 'org_id'];
+        'clinic_review_settings' => 'org_id', 'clinic_message_settings' => 'org_id', 'device_syncs' => 'device_id'];
 
     /** Foreign keys that must name a new parent every time (a unique key on them). */
     private const FRESH = [
         'memberships.user_id', 'member_passwords.membership_id', 'prescriptions.visit_id',
         'visit_form_data.visit_id', 'visit_form_revisions.visit_form_data_id', 'member_credentials.device_id',
         'follow_ups.visit_id', 'patient_clinical_profiles.patient_id', 'attachment_files.attachment_id',
+        'turn_settings.location_id', 'device_syncs.device_id',
     ];
 
     /** Nullable foreign keys a valid row must still fill (a closed follow-up names who closed it). */
@@ -298,6 +299,8 @@ final class TenantMatrix
                 'prompt_version' => 'v1', 'created_at' => $now],
             'visit_review_marks' => ['id' => $id, 'mark' => 'useful', 'marked_at' => $now],
             'visit_links' => ['id' => $id, 'token_hash' => hash('sha256', $id), 'expires_at' => $now, 'created_at' => $now],
+            'turn_settings' => ['id' => $id, 'enabled' => true, 'near_at' => 3, 'updated_at' => $now],
+            'device_syncs' => ['synced_at' => $now],
             'visit_responses' => ['id' => $id, 'response' => 'coming', 'created_at' => $now],
             'prescription_templates' => ['id' => $id, 'name' => "matrix {$n}", 'items' => '[{"name": "x", "instructions": "y", "is_ongoing": false}]',
                 'created_at' => $now],

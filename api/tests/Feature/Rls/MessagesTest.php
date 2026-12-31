@@ -162,6 +162,8 @@ test('the checks, unique key, indexes and non-cascading foreign keys are in plac
         'messages_org_id_index',
         'messages_patient_id_index',
         'messages_pkey',
+        // The live turn's worker looks for the front desk's own message of the same kind (000105).
+        'messages_visit_id_template_key_index',
     ]);
 
     $deleteRules = collect($this->fx()->select(

@@ -2,8 +2,9 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
-import { resolveConfig } from "vite";
+import { resolveConfig, type UserConfigFnObject } from "vite";
 import { contentSecurityPolicy } from "../src/contentSecurityPolicy";
+import viteConfig from "../vite.config";
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
 
@@ -59,8 +60,9 @@ test("the policy runs nothing but the app's own scripts and styles", () => {
 });
 
 test("the browser tests' preview server sends the same policy, reporting violations", async () => {
-  const configFile = fileURLToPath(new URL("../vite.config.ts", import.meta.url));
-  const config = await resolveConfig({ configFile, mode: "e2e" }, "serve", "e2e");
+  // The config module is imported with this file (tests/viteConfig.test.ts says why), then resolved by Vite.
+  const own = await (viteConfig as UserConfigFnObject)({ command: "serve", mode: "e2e", isSsrBuild: false, isPreview: false });
+  const config = await resolveConfig({ ...own, configFile: false, mode: "e2e" }, "serve", "e2e");
   expect(config.preview.headers?.["Content-Security-Policy"]).toBe(
     contentSecurityPolicy({ apiOrigin: null, reportUri: "/__csp-report" }),
   );

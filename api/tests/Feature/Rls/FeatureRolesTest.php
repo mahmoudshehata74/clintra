@@ -81,7 +81,7 @@ test('the worker can execute the review job functions only and holds no table or
           AND has_function_privilege('clintra_worker',p.oid,'EXECUTE') ORDER BY 1
     SQL);
     expect(array_column($reachable, 'name'))->toBe(['public.messages_claim', 'public.messages_enqueue', 'public.messages_finish',
-        'public.review_claim', 'public.review_finish']);
+        'public.messages_link', 'public.review_claim', 'public.review_finish', 'public.turn_candidates', 'public.turn_enqueue']);
 
     $tables = $this->asOwner()->select(<<<'SQL'
         SELECT n.nspname||'.'||c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -123,7 +123,19 @@ function featureRoleExpectations(string $role): array
     };
     if ($role === 'clintra_jobs') {
         return ['functions' => ['public.auto_message_ledger', 'public.messages_claim', 'public.messages_enqueue',
-            'public.messages_finish', 'public.messages_webhook', 'public.review_claim', 'public.review_finish'], 'executes' => [], 'privileges' => $sorted([
+            'public.messages_finish', 'public.messages_link', 'public.messages_webhook', 'public.review_claim', 'public.review_finish',
+            'public.turn_candidates', 'public.turn_day_facts', 'public.turn_enqueue'], 'executes' => [], 'privileges' => $sorted([
+            // The live turn's automatic messages (000105): the day's facts, the front desk's messages, the switch, and
+            // a skip's reason (one skipped for no movement is queued again).
+            'public.auto_messages.reason:SELECT',
+            'public.clinic_message_settings.turn:SELECT',
+            ...$columns('day_state', 'SELECT', ['date', 'delay_minutes', 'location_id', 'practitioner_id']),
+            ...$columns('device_syncs', 'SELECT', ['org_id', 'synced_at']),
+            ...$columns('messages', 'SELECT', ['attempted_at', 'template_key', 'visit_id']),
+            ...$columns('schedule_exceptions', 'SELECT', ['date', 'practitioner_id', 'start_time', 'type']),
+            ...$columns('schedules', 'SELECT', ['location_id', 'practitioner_id', 'start_time', 'weekday']),
+            ...$columns('turn_settings', 'SELECT', ['enabled', 'location_id', 'near_at']),
+            ...$columns('visits', 'SELECT', ['arrived_at', 'ended_at', 'position', 'started_at']),
             // The automatic messages' (000100): the queue, the claim's checks, the link it makes, the webhook's answers.
             ...$columns('auto_messages', 'INSERT', ['booked_at', 'created_at', 'id', 'location_id', 'org_id', 'patient_id', 'status', 'template_key', 'updated_at', 'visit_at', 'visit_id']),
             ...$columns('auto_messages', 'SELECT', ['booked_at', 'claimed_at', 'created_at', 'id', 'org_id', 'patient_id', 'provider_message_id', 'rev', 'sent_at', 'status', 'template_key', 'visit_at', 'visit_id']),
@@ -159,15 +171,22 @@ function featureRoleExpectations(string $role): array
             ...$columns('visit_responses', 'INSERT', ['created_at', 'id', 'link_id', 'org_id', 'response', 'visit_id']),
             ...$columns('visit_responses', 'SELECT', ['created_at', 'id', 'response', 'visit_id']),
             ...$columns('visits', 'SELECT', ['created_at', 'id', 'location_id', 'scheduled_at', 'status', 'visit_date']),
+            // The live turn (000103): the day's anonymous rows, its delay and start, the branch's setting and last sync.
+            ...$columns('day_state', 'SELECT', ['date', 'delay_minutes', 'location_id', 'practitioner_id']),
+            ...$columns('device_syncs', 'SELECT', ['org_id', 'synced_at']),
+            ...$columns('schedule_exceptions', 'SELECT', ['date', 'practitioner_id', 'start_time', 'type']),
+            ...$columns('schedules', 'SELECT', ['location_id', 'practitioner_id', 'start_time', 'weekday']),
+            ...$columns('turn_settings', 'SELECT', ['enabled', 'location_id', 'near_at']),
+            ...$columns('visits', 'SELECT', ['arrived_at', 'ended_at', 'position', 'practitioner_id', 'started_at']),
         ])];
     }
     if ($role === 'clintra_admin_features') {
         return ['functions' => ['platform.admin_set_message_settings', 'platform.admin_set_review_settings'],
             'executes' => ['platform.admin_log_write', 'platform.admin_session_actor'], 'privileges' => $sorted([
                 ...$columns('admin_sessions', 'SELECT', ['id', 'ip', 'user_agent'], 'platform'),
-                ...$columns('clinic_message_settings', 'INSERT', ['confirmation', 'enabled', 'monthly_cap', 'org_id', 'reminder', 'updated_at']),
-                'public.clinic_message_settings.org_id:SELECT',
-                ...$columns('clinic_message_settings', 'UPDATE', ['confirmation', 'enabled', 'monthly_cap', 'reminder', 'updated_at']),
+                ...$columns('clinic_message_settings', 'INSERT', ['confirmation', 'enabled', 'monthly_cap', 'org_id', 'reminder', 'turn', 'updated_at']),
+                ...$columns('clinic_message_settings', 'SELECT', ['org_id', 'turn']),
+                ...$columns('clinic_message_settings', 'UPDATE', ['confirmation', 'enabled', 'monthly_cap', 'reminder', 'turn', 'updated_at']),
                 ...$columns('clinic_review_settings', 'INSERT', ['mode', 'monthly_cap', 'org_id', 'updated_at']),
                 ...$columns('clinic_review_settings', 'SELECT', ['mode', 'org_id']),
                 ...$columns('clinic_review_settings', 'UPDATE', ['mode', 'monthly_cap', 'updated_at']),
@@ -218,7 +237,9 @@ test('the review job functions are executed by the worker only, the link page fu
         'link_page(text)' => 'clintra_app', 'link_respond(text, text)' => 'clintra_app',
         'messages_enqueue(timestamptz)' => 'clintra_worker', 'messages_claim(timestamptz, text)' => 'clintra_worker',
         'messages_finish(uuid, jsonb)' => 'clintra_worker', 'messages_webhook(jsonb)' => 'clintra_app',
-        'platform.admin_set_message_settings(uuid, text, uuid, boolean, boolean, boolean, integer, uuid)' => 'clintra_admin_app',
+        'platform.admin_set_message_settings(uuid, text, uuid, boolean, boolean, boolean, integer, uuid, boolean)' => 'clintra_admin_app',
+        'turn_candidates(timestamptz)' => 'clintra_worker', 'turn_enqueue(timestamptz, uuid, text)' => 'clintra_worker',
+        'messages_link(uuid, text)' => 'clintra_worker',
         'platform.admin_set_review_settings(uuid, text, uuid, text, integer, boolean, uuid)' => 'clintra_admin_app'] as $signature => $grantee) {
         $grantees = array_column($this->asOwner()->select(<<<'SQL'
             SELECT DISTINCT r.rolname FROM pg_roles r WHERE has_function_privilege(r.oid, ?::regprocedure, 'EXECUTE')

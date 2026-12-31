@@ -84,6 +84,8 @@ const TEMPLATE_ICONS: Record<string, string> = {
   balance_reminder: "₤",
   // No prototype glyph (screen 20 of docs/reference/clintra-screens-v2.html): a return arrow.
   followup_due: "↩",
+  turn_near: "⏳",
+  doctor_late: "⏱",
   custom: "✎",
 };
 
@@ -116,7 +118,8 @@ export function templateChipLabel(definition: Pick<MessageTemplateDefinition, "e
 }
 
 export interface VisitMessageSources {
-  visit: Pick<Visit, "visit_date" | "scheduled_at">;
+  /** A queue visit (no time) with its position reads "نمرتك 7" for {{time}}. */
+  visit: Pick<Visit, "visit_date" | "scheduled_at"> & Partial<Pick<Visit, "position">>;
   patient: Pick<Patient, "full_name"> | undefined;
   practitioner: Pick<Practitioner, "full_name"> | undefined;
   organization: Pick<Organization, "name"> | undefined;
@@ -136,6 +139,9 @@ export interface VisitMessageSources {
  * session the visit books. Anything missing is null, so renderTemplate
  * marks and reports it.
  */
+/** A queue visit's {{time}}: "نمرتك 7" (TURN.md: the confirmation reads the patient's number, not "[الوقت]"). */
+const QUEUE_NUMBER_PREFIX = "نمرتك";
+
 export function templateValuesForVisit(sources: VisitMessageSources): TemplateValues {
   const { visit, invoice } = sources;
   const remaining = invoice && invoice.status !== InvoiceStatus.Void ? invoice.total - invoice.paid : 0;
@@ -144,7 +150,7 @@ export function templateValuesForVisit(sources: VisitMessageSources): TemplateVa
     clinic_name: sources.organization?.name ?? null,
     clinic_phone: sources.location?.phone ?? null,
     date: visit.visit_date,
-    time: visit.scheduled_at ? clockTimeInCairo(visit.scheduled_at) : null,
+    time: visit.scheduled_at ? clockTimeInCairo(visit.scheduled_at) : visit.position != null ? `${QUEUE_NUMBER_PREFIX} ${visit.position}` : null,
     doctor_name: sources.practitioner?.full_name ?? null,
     session_label: sources.sessionLabel ?? null,
     balance: remaining > 0 ? (remaining as Piastres) : null,

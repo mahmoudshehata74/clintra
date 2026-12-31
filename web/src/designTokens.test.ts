@@ -199,7 +199,7 @@ interface Pair {
  */
 const PAIRS: readonly Pair[] = [
   ...["paper", "paper-2", "card", "field"].flatMap((background) =>
-    ["text", "muted"].map((text) => ({ group: "Text on surfaces", text, background, use: "body, labels, hints, timestamps, empty states, the follow-ups rows and plain buttons" })),
+    ["text", "muted"].map((text) => ({ group: "Text on surfaces", text, background, use: "body, labels, hints, timestamps, empty states, the follow-ups rows and plain buttons, the turn's cards, the patient's preview and the turn's settings tab" })),
   ),
   { group: "Text on surfaces", text: "text", background: "copper 12% over card", use: "the care-plan entry on the visit sheet" },
   ...["card", "field"].flatMap((background) =>
@@ -207,20 +207,20 @@ const PAIRS: readonly Pair[] = [
       group: "Tone text on surfaces",
       text,
       background,
-      use: "links, status words, amounts, the in-room name, the follow-ups page's days late, the weekly report's differences",
+      use: "links, status words, amounts, the in-room name, the follow-ups page's days late, the weekly report's differences, the preview's count and its outline buttons, the turn settings' save error",
     })),
   ),
   { group: "Tone text on surfaces", text: "copper-ink", background: "copper 12% over card", use: "the care-plan entry's progress" },
   { group: "Tone text on its wash", text: "green", background: "green-wash", use: "soft badges, secondary and outline buttons, pressed chips (the visit's follow-up and duration chips, the book-all weekdays, the specialty forms' choices, the dental chart's findings and surfaces, the builder's doctors), «ضيفها», «كرّر آخر وصفة» and the book-all «فاضي» tag" },
   ...["text", "muted"].map((text) => ({ group: "Text on surfaces", text, background: "green-wash", use: "the dental chart's picked tooth and its editor (screen 26's .t-edit)" })),
-  { group: "Tone text on its wash", text: "copper-ink", background: "copper-wash", use: "soft badges, pressed tabs (the follow-ups and reports pages'), the in-room row, the next session, the morning summary's counts" },
+  { group: "Tone text on its wash", text: "copper-ink", background: "copper-wash", use: "soft badges, pressed tabs (the follow-ups and reports pages'), the in-room row, the next session, the morning summary's counts, the near card's nearest numbers" },
   { group: "Tone text on its wash", text: "danger", background: "danger-wash", use: "soft badges, danger buttons, the no-show row" },
   { group: "Tone text on its wash", text: "warning", background: "warning-wash", use: "soft badges, the late notes" },
   { group: "Tone text on its wash", text: "eligible", background: "eligible 18% over card", use: "a done session's status" },
   ...["ink", "ink-2"].flatMap((background) =>
     [
-      { text: "on-dark", use: "titles, values, buttons, the morning summary's greeting" },
-      { text: "on-dark-dim", use: "labels, sub-lines, inactive nav, the card head's badge, the morning summary's date" },
+      { text: "on-dark", use: "titles, values, buttons, the morning summary's greeting, the preview's clinic name" },
+      { text: "on-dark-dim", use: "labels, sub-lines, inactive nav, the card head's badge, the morning summary's date, the preview's branch" },
       { text: "on-ink", use: "the lock card's and the activation card's brand" },
       { text: "copper-2", use: "the lock card's “tra”, the slab's copper figures" },
       { text: "green-on-ink", use: "the slab's arrived count" },
@@ -233,7 +233,7 @@ const PAIRS: readonly Pair[] = [
     group: "Text on fills",
     text: "on-fill",
     background,
-    use: "primary buttons, solid badges and pills, numbered circles, the invoice head's status, the pain scale's picked number",
+    use: "primary buttons, solid badges and pills, numbered circles, the invoice head's status, the pain scale's picked number, the preview's filled buttons",
   })),
   ...["copper", "copper-2"].map((background) => ({
     group: "Text on fills",

@@ -42,7 +42,8 @@ test('every synced table grants clintra_app UPDATE on exactly the columns device
         'prescription_templates' => '2026_09_12_000092_add_prescription_durations_and_templates.php',
         'patient_clinical_profiles' => '2026_09_12_000093_add_clinical_profiles_and_visit_fields.php',
         'attachments' => '2026_09_12_000096_create_attachments_tables.php',
-        'visit_links' => '2026_09_12_000099_add_visit_links.php'] as $table => $file) {
+        'visit_links' => '2026_09_12_000099_add_visit_links.php',
+        'turn_settings' => '2026_09_12_000103_add_live_turn.php'] as $table => $file) {
         $writable[$table] = (new ReflectionClassConstant(require database_path('migrations/'.$file), 'WRITABLE'))->getValue();
     }
     // Columns added to a table after 000088 join its grant (each migration's own list).

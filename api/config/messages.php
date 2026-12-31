@@ -23,6 +23,10 @@ return [
         'templates' => [
             'booking_confirmation' => env('WHATSAPP_TEMPLATE_CONFIRMATION'),
             'appointment_reminder' => env('WHATSAPP_TEMPLATE_REMINDER'),
+            // The live turn's (TURN.md part 4): a kind without its template is never sent, the others are.
+            'turn_link' => env('WHATSAPP_TEMPLATE_TURN_LINK'),
+            'turn_near' => env('WHATSAPP_TEMPLATE_TURN_NEAR'),
+            'doctor_late' => env('WHATSAPP_TEMPLATE_DOCTOR_LATE'),
         ],
     ],
 ];

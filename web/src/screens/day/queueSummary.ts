@@ -1,5 +1,6 @@
 import type { Visit } from "../../db/types";
 import { clockTimeInCairo, type ClockTime, type Instant } from "../../domain/time";
+import { turnOfVisit, type TurnContext } from "../../domain/turnInput";
 import { VisitStatus } from "../../domain/visitStatus";
 
 export interface QueueSummary {
@@ -51,8 +52,10 @@ export function computeExpectedWaitMinutes(
 }
 
 /**
- * The clock time a waiting visit is expected to be called (the queue row's
- * `.qwait` "متوقع 13:15"): `now` plus computeExpectedWaitMinutes.
+ * The clock time a waiting visit was once expected to be called: `now` plus
+ * computeExpectedWaitMinutes. It subtracts positions, so a cancelled or missed
+ * visit in between reads as a turn still ahead; the queue row now reads
+ * computeQueueRowEstimate instead.
  */
 export function computeExpectedCallTime(
   position: number,
@@ -120,4 +123,23 @@ export function computeQueueExpectedFinishTime(
   }
   const finishInstant = new Date(new Date(now).getTime() + remainingTurns * avgConsultMinutes * 60_000).toISOString();
   return clockTimeInCairo(finishInstant);
+}
+
+/**
+ * The queue row's `.qwait` "متوقع 13:15" for a waiting visit: the live turn's
+ * rule (domain/turn.ts), the same the patient's page reads, so the front desk
+ * and the patient never read different numbers. A range when the rule gives
+ * one ("13:05–13:25"); null when it gives no time (no median yet).
+ */
+export function computeQueueRowEstimate(
+  dayVisits: readonly Visit[],
+  visitId: string,
+  context: TurnContext,
+  now: Date,
+): { from: ClockTime; to: ClockTime } | null {
+  const turn = turnOfVisit(dayVisits, visitId, context, now);
+  if (turn === null || turn.from === null || turn.to === null) {
+    return null;
+  }
+  return { from: clockTimeInCairo(turn.from), to: clockTimeInCairo(turn.to) };
 }

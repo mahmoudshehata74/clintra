@@ -87,7 +87,7 @@ final class Clinic extends Page
         $reviews = $platform->orgReviewUsage(Auth::guard('platform')->id(), $org);
         $this->reviewUsage = $reviews['ok'] ? array_intersect_key($reviews, array_flip(['mode', 'monthly_cap', 'month_count', 'month_tokens'])) : null;
         $messages = $platform->orgMessageUsage(Auth::guard('platform')->id(), $org);
-        $this->messageUsage = $messages['ok'] ? array_intersect_key($messages, array_flip(['enabled', 'confirmation', 'reminder', 'monthly_cap', 'month_sent'])) : null;
+        $this->messageUsage = $messages['ok'] ? array_intersect_key($messages, array_flip(['enabled', 'confirmation', 'reminder', 'turn', 'monthly_cap', 'month_sent'])) : null;
     }
 
     public function getHeading(): string

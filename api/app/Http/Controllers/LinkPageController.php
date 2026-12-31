@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Support\CairoText;
+use App\Support\Turn\TurnPage;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -17,6 +19,13 @@ use Symfony\Component\HttpFoundation\Response;
  * cancelled or moved — reads "اللينك ده خلص" with the clinic's phone when
  * known. No script, no cookie, a strict CSP, `noindex` and `no-referrer`.
  * Only the token's sha256 reaches the database, and nothing here logs.
+ *
+ * On the visit's day, with the branch's turn on (TURN.md, part 2; screen 33),
+ * the same link follows the turn: how many are ahead and about when, "أنا في
+ * الطريق" (on_way), "عايز أأجّل" / "مش هلحق" (postpone), reloading itself by
+ * a meta refresh. Throttled per token (20 a minute) for every link and, for
+ * links that are unknown, also per address (30 a minute): one carrier address
+ * often stands for a whole neighbourhood's phones.
  */
 class LinkPageController extends Controller
 {
@@ -24,9 +33,9 @@ class LinkPageController extends Controller
     public const TOKEN_PATTERN = '/^[A-Za-z0-9_-]{22}$/';
 
     private const STYLE = ':root{--paper:#eff3f1;--card:#fff;--ink:#0b211d;--ink2:#14332c;--text:#0b211d;--muted:#55665f;--rule:#d9e0dd;'
-        .'--green:#1d5b4a;--on-dark:#f2f7f5;--dim:#87a29a}'
+        .'--green:#1d5b4a;--on-dark:#f2f7f5;--dim:#87a29a;--copper:#8e6222}'
         .'@media (prefers-color-scheme:dark){:root{--paper:#081311;--card:#0f1d1a;--ink:#040e0c;--ink2:#0f2722;--text:#e7efec;'
-        .'--muted:#9aada7;--rule:#22332e;--green:#2e9c7c;--on-dark:#eaf3f0;--dim:#7a948d}}'
+        .'--muted:#9aada7;--rule:#22332e;--green:#2e9c7c;--on-dark:#eaf3f0;--dim:#7a948d;--copper:#c79247}}'
         .'*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:24px 16px;background:var(--paper);color:var(--text);'
         .'font-family:system-ui,"Segoe UI",Tahoma,sans-serif;line-height:1.6}'
         .'.phone{max-width:340px;margin:0 auto;border:1px solid var(--rule);border-radius:26px;background:var(--card);overflow:hidden}'
@@ -36,20 +45,67 @@ class LinkPageController extends Controller
         .'.when{margin:4px 0 6px;font-size:20px;font-weight:700;line-height:1.5}.was{margin:12px 0 0;font-size:13px;color:var(--muted)}'
         .'form{margin:0}.big{display:block;width:100%;appearance:none;font:inherit;font-size:15px;font-weight:700;border-radius:12px;'
         .'padding:13px;margin-top:10px;cursor:pointer;border:1.5px solid var(--green);background:var(--green);color:#fff}'
-        .'.big.o{background:var(--card);color:var(--green)}';
+        .'.big.o{background:var(--card);color:var(--green)}'
+        // Screen 33: the live turn.
+        .'.ahead{display:flex;flex-direction:column;align-items:center;line-height:1.1}.ahead span{font-size:14px;font-weight:700;color:var(--muted)}'
+        .'.ahead b{font-size:76px;font-weight:700;letter-spacing:-.02em;color:var(--green)}.ahead.near b,.big2.near{color:var(--copper)}'
+        .'.big2{font-size:27px;font-weight:700;line-height:1.4;margin:14px 0 10px}.big2.go{color:var(--green)}'
+        .'.line{display:flex;justify-content:center;align-items:flex-end;gap:7px;margin:12px 0 14px}'
+        .'.line i{width:13px;height:13px;border-radius:50%;background:var(--rule)}.line i:first-child:not(.me){background:var(--green)}'
+        .'.line i.me{width:22px;height:22px;background:var(--card);border:5px solid var(--copper)}'
+        .'.eta{font-size:16px;font-weight:700;margin:0}.fresh{margin:14px 0 0;padding-top:10px;border-top:1px dashed var(--rule);font-size:11.5px;color:var(--muted)}'
+        .'.fresh a{color:var(--green);font-weight:700;margin-inline-start:6px}.num{font-variant-numeric:tabular-nums}bdi{white-space:nowrap}';
 
-    public function show(string $token): Response
+    /** Per token, for every link: one link cannot be hammered from many addresses. */
+    public const TOKEN_LIMIT = 20;
+
+    /** Per address, for unknown links only: a guessing address is stopped, a crowded one is not. */
+    public const UNKNOWN_ADDRESS_LIMIT = 30;
+
+    public function show(Request $request, string $token): Response
     {
-        return $this->page($this->call('link_page', [$this->hashOf($token)]));
+        return $this->throttled($request, $token) ?? $this->answer($request, $this->call('link_page', [$this->hashOf($token)]));
     }
 
     public function respond(Request $request, string $token): Response
     {
+        if ($refused = $this->throttled($request, $token)) {
+            return $refused;
+        }
         $answer = $request->input('response');
         $page = $this->call('link_respond', [$this->hashOf($token), is_string($answer) ? $answer : null]);
 
         // Answered with the page as it is now: a reload shows the same, and no second post is needed.
-        return $this->page($page, ($page['invalid'] ?? false) ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK);
+        return $this->answer($request, $page, ($page['invalid'] ?? false) ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK);
+    }
+
+    /** The per-token limit, before the database is asked. */
+    private function throttled(Request $request, string $token): ?Response
+    {
+        $key = 'link-token:'.hash('sha256', $token);
+        if (RateLimiter::tooManyAttempts($key, self::TOKEN_LIMIT)) {
+            return response('', Response::HTTP_TOO_MANY_REQUESTS, ['Retry-After' => (string) RateLimiter::availableIn($key)]);
+        }
+        RateLimiter::hit($key, 60);
+        // The per-address limit is applied after the lookup, to unknown links only (answer()): known links from a
+        // crowded address keep working, and the lookup is one indexed read.
+        $request->attributes->set('link_address_key', 'link-address:'.$request->ip());
+
+        return null;
+    }
+
+    /** The per-address limit, for an unknown link only (no clinic found behind it). */
+    private function answer(Request $request, array $page, int $status = Response::HTTP_OK): Response
+    {
+        if (($page['clinic_name'] ?? null) === null) {
+            $key = (string) $request->attributes->get('link_address_key');
+            if (RateLimiter::tooManyAttempts($key, self::UNKNOWN_ADDRESS_LIMIT)) {
+                return response('', Response::HTTP_TOO_MANY_REQUESTS, ['Retry-After' => (string) RateLimiter::availableIn($key)]);
+            }
+            RateLimiter::hit($key, 60);
+        }
+
+        return $this->page($page, $status);
     }
 
     /** A malformed token is hashed like any other and finds nothing: the page cannot tell them apart. */
@@ -69,13 +125,21 @@ class LinkPageController extends Controller
     {
         $day = isset($page['visit_date']) ? CairoText::day($page['visit_date']) : '';
         $time = CairoText::time($page['scheduled_at'] ?? null);
+        $phone = self::phone($page['clinic_phone'] ?? null);
+        // The visit's day with the branch's turn on; a postponing patient keeps the answer's own page.
+        $turn = $page['state'] === 'ok' && is_array($page['turn'] ?? null) && ($page['response'] ?? null) !== 'postpone'
+            ? TurnPage::view($page['turn'], $page['response'] ?? null, $phone, (string) ($page['clinic_name'] ?? ''), now()->toIso8601String())
+            : null;
         $html = view('link', [
             'page' => $page + ['response' => null],
+            'turn' => $turn,
             'style' => self::STYLE,
             'day' => $day,
             'time' => $time,
             'when' => $time === null ? $day : "{$day}، {$time}",
-            'phone' => self::phone($page['clinic_phone'] ?? null),
+            'phone' => $phone,
+            // The page's own address: the meta refresh and "حدّث" reload it with a GET, also after a POST.
+            'self' => request()->getPathInfo(),
         ])->render();
 
         return response($html, $status, [

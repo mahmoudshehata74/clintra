@@ -167,6 +167,11 @@ export default function SlotRow({
             {dayScreenStrings.responseComingBadge}
           </Badge>
         )}
+        {response === "on_way" && (
+          <Badge appearance="soft" tone="green" className="me-1.5 inline-block align-middle leading-none">
+            {dayScreenStrings.responseOnWayBadge}
+          </Badge>
+        )}
         {response === "postpone" && !onPostponeMove && (
           <Badge appearance="soft" tone="copper" className="me-1.5 inline-block align-middle leading-none">
             {dayScreenStrings.responsePostponeBadge}

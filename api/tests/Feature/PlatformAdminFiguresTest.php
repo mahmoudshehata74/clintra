@@ -227,7 +227,7 @@ test('stats has only the declared columns on every public table and no write or 
         // The review assistant's line (000098): the clinic's mode and cap, and the month's count and tokens, never content.
         'clinic_review_settings' => ['org_id', 'mode', 'monthly_cap'], 'visit_reviews' => ['org_id', 'created_at', 'input_tokens', 'output_tokens'],
         // The automatic messages' line (000100): the switches, the cap and the month's sent count.
-        'clinic_message_settings' => ['org_id', 'enabled', 'confirmation', 'reminder', 'monthly_cap'], 'auto_messages' => ['org_id', 'sent_at'],
+        'clinic_message_settings' => ['org_id', 'enabled', 'confirmation', 'reminder', 'monthly_cap', 'turn'], 'auto_messages' => ['org_id', 'sent_at'],
     ];
     $rows = $this->asOwner()->select(<<<'SQL'
         SELECT c.relname,a.attname,privilege,has_column_privilege('clintra_admin_stats',c.oid,a.attnum,privilege) AS allowed

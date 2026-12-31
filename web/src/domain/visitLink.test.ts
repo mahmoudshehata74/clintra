@@ -12,7 +12,10 @@ describe("the confirmation link", () => {
   });
 
   it("ends with its visit's day in Cairo", () => {
-    expect(linkExpiry("2026-12-28")).toBe("2026-12-28T21:59:59.999Z");
+    // Evening clinics run late: 06:00 Cairo the next morning.
+    expect(linkExpiry("2026-12-28")).toBe("2026-12-29T04:00:00.000Z");
+    // Summer time (UTC+3) on both sides.
+    expect(linkExpiry("2026-07-01")).toBe("2026-07-02T03:00:00.000Z");
   });
 
   it("is made under a configured https address only", () => {

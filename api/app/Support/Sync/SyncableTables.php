@@ -26,7 +26,7 @@ class SyncableTables
         'message_templates', 'messages', 'patient_clinical_profiles', 'patients', 'payments',
         'practitioner_locations', 'practitioners', 'prescription_items', 'prescription_templates', 'prescriptions',
         'schedule_exceptions', 'schedules',
-        'service_price_overrides', 'services', 'visit_form_data', 'visit_form_revisions', 'visit_links', 'visits',
+        'service_price_overrides', 'services', 'turn_settings', 'visit_form_data', 'visit_form_revisions', 'visit_links', 'visits',
     ];
 
     /**
@@ -50,7 +50,7 @@ class SyncableTables
      * etc.) and surfaces as a generic `failed` — see
      * SyncPushController::isRlsRefusal().
      */
-    public const DIRECT_ORG_ID_TABLES = ['attachments', 'care_plans', 'follow_ups', 'invoices', 'memberships', 'message_templates', 'messages', 'patient_clinical_profiles', 'patients', 'practitioners', 'prescription_templates', 'prescriptions', 'services', 'visit_form_revisions', 'visit_links', 'visits'];
+    public const DIRECT_ORG_ID_TABLES = ['attachments', 'care_plans', 'follow_ups', 'invoices', 'memberships', 'message_templates', 'messages', 'patient_clinical_profiles', 'patients', 'practitioners', 'prescription_templates', 'prescriptions', 'services', 'turn_settings', 'visit_form_revisions', 'visit_links', 'visits'];
 
     /**
      * table => the payload column naming the acting membership: the person
@@ -65,6 +65,7 @@ class SyncableTables
     public const ACTOR_COLUMNS = [
         'cash_close' => 'closed_by',
         'message_templates' => 'updated_by',
+        'turn_settings' => 'updated_by',
         'messages' => 'created_by',
         'patient_clinical_profiles' => 'updated_by',
         'payments' => 'created_by',
@@ -210,13 +211,13 @@ class SyncableTables
     /** Every template key a message may be written from (web/src/domain/messageTemplates.ts). */
     public const MESSAGE_TEMPLATE_KEYS = [
         'booking_confirmation', 'appointment_reminder', 'post_visit_followup',
-        'care_plan_session_reminder', 'balance_reminder', 'followup_due', 'custom',
+        'care_plan_session_reminder', 'balance_reminder', 'followup_due', 'turn_near', 'doctor_late', 'custom',
     ];
 
     /** The template keys an organization may override (message_templates.key): every key but "custom". */
     public const EDITABLE_TEMPLATE_KEYS = [
         'booking_confirmation', 'appointment_reminder', 'post_visit_followup',
-        'care_plan_session_reminder', 'balance_reminder', 'followup_due',
+        'care_plan_session_reminder', 'balance_reminder', 'followup_due', 'turn_near', 'doctor_late',
     ];
 
     /** Why a follow-up was closed (follow_ups.closed_reason, docs/design-phase-2-4.md's P1). */

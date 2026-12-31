@@ -70,7 +70,9 @@ class Work extends Command
         $functions = $db->selectOne($queue === 'reviews'
             ? "SELECT has_function_privilege('review_claim()', 'EXECUTE') AND has_function_privilege('review_finish(uuid, jsonb)', 'EXECUTE') AS ok"
             : "SELECT has_function_privilege('messages_enqueue(timestamptz)', 'EXECUTE') AND has_function_privilege('messages_claim(timestamptz, text)', 'EXECUTE')"
-                ." AND has_function_privilege('messages_finish(uuid, jsonb)', 'EXECUTE') AS ok"
+                ." AND has_function_privilege('messages_finish(uuid, jsonb)', 'EXECUTE')"
+                ." AND has_function_privilege('turn_candidates(timestamptz)', 'EXECUTE') AND has_function_privilege('turn_enqueue(timestamptz, uuid, text)', 'EXECUTE')"
+                ." AND has_function_privilege('messages_link(uuid, text)', 'EXECUTE') AS ok"
         )->ok;
         if ($user !== 'clintra_worker' || ! $functions) {
             $this->error('Worker selftest failed');

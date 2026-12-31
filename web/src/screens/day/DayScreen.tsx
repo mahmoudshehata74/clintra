@@ -44,6 +44,7 @@ import { undoMostRecentVisitMutation } from "../../db/visitUndo";
 import type { Piastres } from "../../domain/money";
 import { effectiveScheduleMode, ScheduleMode } from "../../domain/scheduleMode";
 import { addDaysToClinicDay, clockTimeInCairo, todayInCairo, type ClockTime } from "../../domain/time";
+import { sessionStartOf, TURN_HISTORY_DAYS, turnHistory, type TurnContext, type TurnHistory } from "../../domain/turnInput";
 import { VisitStatus } from "../../domain/visitStatus";
 import { formatActorName } from "./actorLabel";
 import {
@@ -68,7 +69,13 @@ import DayTiles from "./DayTiles";
 import DaySheet from "./DaySheet";
 import DelayControl from "./DelayControl";
 import InvoiceSheet from "./InvoiceSheet";
-import SendMessageSheet from "../messages/SendMessageSheet";
+import SendMessageSheet, { type SendMessageStart } from "../messages/SendMessageSheet";
+import { CONFIRM_LINK_TOKEN, renderTemplate } from "../../domain/messageTemplates";
+import PatientPreview from "../turn/PatientPreview";
+import { seedTurnDemo } from "../../db/demoTurn";
+import TurnDesk from "../turn/TurnDesk";
+import { buildLateList, buildNearList, lateStepReachedAt } from "../turn/turnDeskModel";
+import { useTurnDeskExtras } from "../turn/useTurnDesk";
 import PatientProfileSheet from "../patient/PatientProfileSheet";
 import MoveVisitSheet from "./MoveVisitSheet";
 import PaymentSheet from "./PaymentSheet";
@@ -113,6 +120,8 @@ interface DynamicData {
   invoicesAtLocationToday: Invoice[];
   /** Each visit's latest answer to its confirmation link (P9; domain/visitResponses.ts). */
   responseByVisitId: Map<string, VisitResponseKind>;
+  /** Each shown practitioner's median at the selected location over the last 30 days (domain/turnInput.ts). */
+  turnHistoryByPractitionerId: Map<string, TurnHistory>;
 }
 
 const NO_EXCEPTIONS: ScheduleException[] = [];
@@ -127,6 +136,7 @@ const EMPTY_DYNAMIC_DATA: DynamicData = {
   formDataVisitIds: new Set(),
   invoicesAtLocationToday: [],
   responseByVisitId: new Map(),
+  turnHistoryByPractitionerId: new Map(),
 };
 
 // The undo action stays available for five minutes after any of the writes
@@ -226,6 +236,10 @@ export default function DayScreen({
   const [receiptToPrintPaymentId, setReceiptToPrintPaymentId] = useState<string | null>(null);
   // The visit whose patient the send sheet is open for (VisitMenu's "ابعت رسالة").
   const [sendMessageVisitId, setSendMessageVisitId] = useState<string | null>(null);
+  // The send sheet's start when the live turn's cards open it on their template (screen 34).
+  const [sendMessageStart, setSendMessageStart] = useState<SendMessageStart | undefined>(undefined);
+  // "شوف اللي المريض بيشوفه": the visit the preview opens on, or undefined when closed.
+  const [previewVisitId, setPreviewVisitId] = useState<string | null | undefined>(undefined);
   // The patient whose profile is open (VisitMenu's "ملف المريض").
   const [profilePatientId, setProfilePatientId] = useState<string | null>(null);
   const [paymentSheetInvoiceId, setPaymentSheetInvoiceId] = useState<string | null>(null);
@@ -307,7 +321,10 @@ export default function DayScreen({
         // The demo clinic's phase 2 and 4 rows, only on a ?demo=1 demo that was
         // just seeded: ?seedDay=1 reads its pinned day from a stored visit,
         // which must stay one of the seed's own.
-        if (seeded && isDemoModeRequested() && !isSeedDayPinned) await seedPhaseTwoDemo(db);
+        if (seeded && isDemoModeRequested() && !isSeedDayPinned) {
+          await seedPhaseTwoDemo(db);
+          await seedTurnDemo(db);
+        }
       }
       // Registration is transparent (Layer 1): right after the seed, this
       // writes the device row (migrating any pre-v8 localStorage id) and primes
@@ -452,6 +469,18 @@ export default function DayScreen({
         (invoice) => todayInCairo(new Date(invoice.issued_at)) === today,
       );
 
+      const turnHistoryByPractitionerId = new Map<string, TurnHistory>();
+      const historyStart = addDaysToClinicDay(today, -TURN_HISTORY_DAYS);
+      await Promise.all(
+        practitionersToShow.map(async (practitioner) => {
+          const recent = await db.visits
+            .where("[practitioner_id+visit_date]")
+            .between([practitioner.id, historyStart], [practitioner.id, today])
+            .toArray();
+          turnHistoryByPractitionerId.set(practitioner.id, turnHistory(recent, practitioner.id, selectedLocationId, today));
+        }),
+      );
+
       const dayStateByPractitionerId = new Map<string, DayState>();
       dayStateRows.forEach((dayStateRow, index) => {
         if (dayStateRow) {
@@ -482,6 +511,7 @@ export default function DayScreen({
         formDataVisitIds,
         invoicesAtLocationToday,
         responseByVisitId,
+        turnHistoryByPractitionerId,
       };
     }, [staticData, practitionersToShow, today, selectedLocationId]) ?? EMPTY_DYNAMIC_DATA;
 
@@ -503,6 +533,7 @@ export default function DayScreen({
   }, [currentPractitionerId, selectedLocationId, today]);
   const delayMinutes = dayStateRow?.delay_minutes ?? 0;
   const avgConsultMinutes = dayStateRow?.avg_consult_minutes ?? null;
+  const turnExtras = useTurnDeskExtras(currentPractitioner?.org_id ?? null, selectedLocationId ?? null, today, dayStateRow?.id ?? null);
 
   useEffect(() => {
     if (!toastState) {
@@ -781,6 +812,7 @@ export default function DayScreen({
 
   function handleSendMessage(visit: Visit) {
     setOpenMenuVisitId(null);
+    setSendMessageStart(undefined);
     setSendMessageVisitId(visit.id);
   }
 
@@ -872,6 +904,27 @@ export default function DayScreen({
     (visit) => visit.practitioner_id === currentPractitionerId,
   );
   const advancingVisitIds = new Set(Object.keys(advanceCooldown));
+
+  // The live turn (TURN.md, part 3): who is close and not here yet, and the late doctor's list, for the current
+  // doctor on the real day only, with the branch's turn on. The same rule as the patient's page.
+  const turnContext: TurnContext = {
+    mode: isQueueMode ? "queue" : "slots",
+    delayMinutes,
+    sessionStart: sessionStartOf(currentPractitionerSchedule, today),
+    history: dynamicData.turnHistoryByPractitionerId.get(currentPractitionerId ?? "") ?? { median: null, count: 0 },
+    nearAt: turnExtras.settings.nearAt,
+  };
+  const turnDeskSources = {
+    dayVisits: currentPractitionerVisits,
+    context: turnContext,
+    now: new Date(),
+    patientsById: dynamicData.patientsById,
+    responseByVisitId: dynamicData.responseByVisitId,
+    sentByVisitId: turnExtras.sentByVisitId,
+  };
+  const turnDeskOn = turnExtras.settings.enabled && today === todayInCairo() && currentPractitionerScheduleState.kind === "scheduled";
+  const turnNearRows = turnDeskOn ? buildNearList(turnDeskSources) : [];
+  const turnLateRows = turnDeskOn ? buildLateList(turnDeskSources, lateStepReachedAt(turnExtras.delayChanges, delayMinutes)) : [];
   const activeServices = allServices.filter((service) => service.is_active);
   const defaultService = activeServices[0] ?? null;
 
@@ -1097,6 +1150,50 @@ export default function DayScreen({
         </div>
       )}
 
+      {currentPractitioner && (
+        <TurnDesk
+          practitionerName={currentPractitioner.full_name}
+          delayMinutes={delayMinutes}
+          nearRows={turnNearRows}
+          lateRows={turnLateRows}
+          notArrivedCount={currentPractitionerVisits.filter((visit) => visit.status === VisitStatus.Booked || visit.status === VisitStatus.Confirmed).length}
+          onMoveLater={isQueueMode && canReorderQueue(actingMembership?.role) ? (visit) => void handleMoveWaiting(visit, "down") : undefined}
+          onSend={
+            canMessage
+              ? (visit, templateKey, values) => {
+                  setSendMessageStart({ templateKey, values });
+                  setSendMessageVisitId(visit.id);
+                }
+              : undefined
+          }
+          onPreview={(visitId) => setPreviewVisitId(visitId)}
+          latePreview={
+            turnLateRows[0]
+              ? renderTemplate(turnExtras.lateBody, {
+                  patient_name: turnLateRows[0].name,
+                  doctor_name: currentPractitioner.full_name,
+                  delay: delayMinutes,
+                  turn_time: turnLateRows[0].from === turnLateRows[0].to ? turnLateRows[0].from : null,
+                }, { links: true }).text.replace(CONFIRM_LINK_TOKEN, "…/r/…")
+              : null
+          }
+        />
+      )}
+
+      {previewVisitId !== undefined && (
+        <PatientPreview
+          clinicName={turnExtras.clinicName}
+          branchName={turnExtras.branchName}
+          branchPhone={turnExtras.branchPhone}
+          dayVisits={currentPractitionerVisits}
+          context={turnContext}
+          names={new Map(currentPractitionerVisits.map((visit) => [visit.id, dynamicData.patientsById.get(visit.patient_id)?.full_name ?? ""]))}
+          responseByVisitId={dynamicData.responseByVisitId}
+          initialVisitId={previewVisitId}
+          onDismiss={() => setPreviewVisitId(undefined)}
+        />
+      )}
+
       <div className="mt-6 flex flex-col gap-6">
         {practitionersToShow.map((practitioner) => {
           const practitionerSchedules = schedulesForSelectedLocation.filter(
@@ -1125,7 +1222,8 @@ export default function DayScreen({
               patientsById={dynamicData.patientsById}
               servicesById={dynamicData.servicesById}
               invoiceIdByVisitId={dynamicData.invoiceIdByVisitId}
-              avgConsultMinutes={dynamicData.dayStateByPractitionerId.get(practitioner.id)?.avg_consult_minutes ?? null}
+              turnHistory={dynamicData.turnHistoryByPractitionerId.get(practitioner.id)}
+              delayMinutes={dynamicData.dayStateByPractitionerId.get(practitioner.id)?.delay_minutes ?? 0}
               actorLabelByVisitId={dynamicData.actorLabelByVisitId}
               formDataVisitIds={dynamicData.formDataVisitIds}
               responseByVisitId={dynamicData.responseByVisitId}
@@ -1215,8 +1313,9 @@ export default function DayScreen({
       )}
 
       {canMessage && sendMessageVisitId && (
-        <SendMessageSheet visitId={sendMessageVisitId} onDismiss={() => setSendMessageVisitId(null)} />
+        <SendMessageSheet visitId={sendMessageVisitId} start={sendMessageStart} onDismiss={() => setSendMessageVisitId(null)} />
       )}
+
 
       {profilePatientId && <PatientProfileSheet patientId={profilePatientId} onDismiss={() => setProfilePatientId(null)} />}
 
