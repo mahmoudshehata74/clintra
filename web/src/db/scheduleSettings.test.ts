@@ -209,6 +209,40 @@ describe("addWorkingDay / removeWorkingDay", () => {
     });
   });
 
+  it("takes hours that pass midnight up to 06:00, refuses an end equal to the start, and runs the slots past midnight", async () => {
+    await seedDatabase(db);
+    const scope = await slotsPractitionerScope();
+    const weekday = (weekdayOf(clinicDay()) + 2) % 7;
+    await removeWorkingDay(db, { ...scope, weekday });
+
+    expect(await addWorkingDay(db, { ...scope, weekday, startTime: "20:00", endTime: "20:00" })).toEqual({ ok: false, reason: "end_before_start" });
+    expect(await addWorkingDay(db, { ...scope, weekday, startTime: "20:00", endTime: "07:00" })).toEqual({ ok: false, reason: "end_before_start" });
+    expect((await addWorkingDay(db, { ...scope, weekday, startTime: "20:00", endTime: "01:00" })).ok).toBe(true);
+
+    const evening = (await schedulesForSlotsPractitioner()).find((s) => s.weekday === weekday)!;
+    expect(generateSlotTimes({ ...evening, slot_minutes: 30 }).slice(-3)).toEqual(["23:30", "00:00", "00:30"]);
+    expect(await updateWorkingHours(db, evening.id, { startTime: "20:00", endTime: "06:00", slotMinutes: evening.slot_minutes, maxCapacity: null })).toEqual({ ok: true });
+  });
+
+  it("refuses hours that overlap the doctor's session at another branch, across midnight too", async () => {
+    await seedDatabase(db);
+    const scope = await slotsPractitionerScope();
+    const weekday = (weekdayOf(clinicDay()) + 2) % 7;
+    await removeWorkingDay(db, { ...scope, weekday });
+    // Another branch's evening, 20:00 to 01:00 on that weekday.
+    await db.schedules.add({ ...scheduleRow(weekday, "20:00", "01:00"), id: "other-branch", practitioner_id: scope.practitionerId, location_id: "branch-2" });
+
+    expect(await addWorkingDay(db, { ...scope, weekday, startTime: "00:30", endTime: "03:00" })).toEqual({ ok: false, reason: "overlaps_other_session" });
+    expect(await addWorkingDay(db, { ...scope, weekday, startTime: "18:00", endTime: "20:30" })).toEqual({ ok: false, reason: "overlaps_other_session" });
+    const added = await addWorkingDay(db, { ...scope, weekday, startTime: "01:00", endTime: "03:00" });
+    expect(added.ok).toBe(true);
+    const id = added.ok ? added.scheduleId : "";
+    expect(await updateWorkingHours(db, id, { startTime: "00:45", endTime: "03:00", slotMinutes: 30, maxCapacity: null })).toEqual({
+      ok: false,
+      reason: "overlaps_other_session",
+    });
+  });
+
   it("refuses to remove a day off, and a day with a booked visit today or later; a past visit does not block", async () => {
     await seedDatabase(db);
     const scope = await slotsPractitionerScope();
