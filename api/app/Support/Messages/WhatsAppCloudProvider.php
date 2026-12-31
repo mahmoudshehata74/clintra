@@ -82,8 +82,11 @@ final class WhatsAppCloudProvider implements MessageProvider
         if ($response->status() >= 500) {
             return SendResult::failed('server');
         }
+        if (! $response->successful()) {
+            return SendResult::failed('http');
+        }
         $id = $response->json('messages.0.id');
 
-        return $response->successful() && is_string($id) && $id !== '' ? new SendResult(true, $id) : SendResult::failed('http');
+        return is_string($id) && $id !== '' ? new SendResult(true, $id) : SendResult::failed('unknown');
     }
 }

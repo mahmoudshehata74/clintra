@@ -122,7 +122,7 @@ function featureRoleExpectations(string $role): array
         return [...$tables, ...$cols];
     };
     if ($role === 'clintra_jobs') {
-        return ['functions' => ['public.auto_message_ledger', 'public.messages_claim', 'public.messages_enqueue',
+        return ['functions' => ['public.auto_message_ledger', 'public.booking_link_blocker', 'public.messages_claim', 'public.messages_enqueue',
             'public.messages_finish', 'public.messages_link', 'public.messages_webhook', 'public.review_claim', 'public.review_finish',
             'public.turn_candidates', 'public.turn_day_facts', 'public.turn_enqueue', 'public.turn_session_running'],
             // The clinic day (000106): its functions call clinic_day() and clinic_time().
@@ -130,6 +130,9 @@ function featureRoleExpectations(string $role): array
             // Whether a visit's session still runs after 01:00 (000106): the hours' ends.
             'public.schedule_exceptions.end_time:SELECT',
             'public.schedules.end_time:SELECT',
+            // A manual confirmation counts only for the current booking and when it was marked sent (000107).
+            ...$columns('messages', 'SELECT', ['marked_sent_at', 'patient_id']),
+            'public.device_syncs.location_id:SELECT',
             // The live turn's automatic messages (000105): the day's facts, the front desk's messages, the switch, and
             // a skip's reason (one skipped for no movement is queued again).
             'public.auto_messages.reason:SELECT',
@@ -237,7 +240,7 @@ test('the function roles own, execute and hold only what a migration gave them',
     }
 });
 
-test('the review job functions are executed by the worker only, the link page functions by the app, and the settings function by the panel only', function () {
+test('job, link page and settings functions execute only under the roles that need them', function () {
     foreach (['review_claim()' => 'clintra_worker', 'review_finish(uuid, jsonb)' => 'clintra_worker',
         'link_page(text)' => 'clintra_app', 'link_respond(text, text)' => 'clintra_app',
         'messages_enqueue(timestamptz)' => 'clintra_worker', 'messages_claim(timestamptz, text)' => 'clintra_worker',
@@ -245,12 +248,13 @@ test('the review job functions are executed by the worker only, the link page fu
         'platform.admin_set_message_settings(uuid, text, uuid, boolean, boolean, boolean, integer, uuid, boolean)' => 'clintra_admin_app',
         'turn_candidates(timestamptz)' => 'clintra_worker', 'turn_enqueue(timestamptz, uuid, text)' => 'clintra_worker',
         'messages_link(uuid, text)' => 'clintra_worker',
+        'booking_link_blocker(uuid, uuid, timestamptz, timestamptz, timestamptz, text, boolean)' => null,
         'platform.admin_set_review_settings(uuid, text, uuid, text, integer, boolean, uuid)' => 'clintra_admin_app'] as $signature => $grantee) {
         $grantees = array_column($this->asOwner()->select(<<<'SQL'
             SELECT DISTINCT r.rolname FROM pg_roles r WHERE has_function_privilege(r.oid, ?::regprocedure, 'EXECUTE')
               AND r.rolname NOT IN ('clintra_jobs', 'clintra_links', 'clintra_admin_features', 'clintra_owner') AND NOT r.rolsuper ORDER BY 1
         SQL, [$signature]), 'rolname');
-        expect($grantees)->toBe([$grantee], $signature);
+        expect($grantees)->toBe($grantee === null ? [] : [$grantee], $signature);
     }
 });
 

@@ -86,6 +86,17 @@ function tmRun(array $clinic, int $minutes = 0): bool
     return app(MessageWorker::class)->runOnce();
 }
 
+/** A sync from another branch does not refresh this visit's branch. */
+function tmSyncSiblingBranch(array $credential, Carbon $at): void
+{
+    $test = test();
+    $orgId = $credential['orgId'];
+    $locationId = $test->makeLocation($orgId, 'Another branch');
+    $deviceId = $test->makeDevice($orgId, $locationId, $credential['membershipId']);
+    $test->fx()->table('device_syncs')->insert(['device_id' => $deviceId, 'org_id' => $orgId,
+        'location_id' => $locationId, 'synced_at' => $at->toIso8601String()]);
+}
+
 test('off for every clinic until the panel turns it on', function () {
     $clinic = tmClinic(settings: ['turn' => false]);
     $ran = tmRun($clinic);
@@ -172,6 +183,36 @@ test('a queue that has not moved for 40 minutes queues no "دورك قرّب", a
     tmRun($clinic);
     expect(collect(tmRows($clinic))->where('template_key', 'turn_near')->pluck('status')->all())->toBe(['sent']);
     expect(collect(FakeMessageProvider::$sent)->pluck('kind')->all())->toContain('turn_near');
+});
+
+test('near and delay messages skipped as stale can go once after a fresh sync', function () {
+    $clinic = tmClinic(1);
+    $this->makeDayState($clinic['doctor'], $clinic['credential']['locationId'], '2026-12-29', ['delay_minutes' => 40]);
+    foreach (['turn_near', 'doctor_late'] as $kind) {
+        expect((bool) Illuminate\Support\Facades\DB::connection('pgsql_worker')->selectOne(
+            'SELECT turn_enqueue(?::timestamptz, ?::uuid, ?) AS ok', [$clinic['now']->toIso8601String(), $clinic['ids'][0], $kind])->ok)->toBeTrue();
+    }
+
+    expect(tmRun($clinic, 3))->toBeFalse();
+    $stale = collect(tmRows($clinic))->keyBy('template_key');
+    expect($stale['turn_near'])->toMatchArray(['status' => 'skipped', 'reason' => 'stale']);
+    expect($stale['doctor_late'])->toMatchArray(['status' => 'skipped', 'reason' => 'stale']);
+    tmSyncSiblingBranch($clinic['credential'], $clinic['now']->copy()->addMinutes(4));
+    expect(tmRun($clinic, 4))->toBeFalse();
+    expect(collect(tmRows($clinic))->keyBy('template_key')->all())->toBe($stale->all());
+    expect(FakeMessageProvider::$sent)->toBe([]);
+
+    $this->fx()->table('device_syncs')->where('org_id', $clinic['orgId'])
+        ->update(['synced_at' => $clinic['now']->copy()->addMinutes(5)->toIso8601String()]);
+    tmRun($clinic, 5);
+    tmRun($clinic, 6);
+    expect(tmRun($clinic, 7))->toBeFalse();
+
+    $sent = collect(tmRows($clinic))->keyBy('template_key');
+    expect($sent)->toHaveCount(2);
+    expect($sent['turn_near'])->toMatchArray(['id' => $stale['turn_near']['id'], 'status' => 'sent', 'reason' => null]);
+    expect($sent['doctor_late'])->toMatchArray(['id' => $stale['doctor_late']['id'], 'status' => 'sent', 'reason' => null]);
+    expect(array_column(FakeMessageProvider::$sent, 'kind'))->toBe(['turn_near', 'doctor_late']);
 });
 
 test('"فيه تأخير" from a 15-minute delay, skipped when the delay is taken back before it goes', function () {

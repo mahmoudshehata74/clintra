@@ -59,12 +59,18 @@ and the branch turn on, a still-booked visit can get a `turn_link` on its
 clinic day if its confirmation cannot go in time. A confirmation marked as
 sent by the front desk counts for that booking. The link follows the turn's
 quiet hours and can go out from two hours before the doctor's start.
+A booking link waits for a fresh sync from the visit's branch while the visit
+is still booked and the clinic day is open. For a slot, the wait also ends at
+its time. Near-turn and delay messages skipped for stale data can be queued
+again once a fresh sync confirms the patient is still near or the doctor is
+still delayed. An uncertain send, such as a missing provider response, blocks
+a second booking link because the first may have arrived.
 
 ## Words after midnight
 
 For a visit at 00:30 on Friday, the patient reads "الجمعة 12:30 بعد نص الليل
 (ليلة الخميس على الجمعة)". The phrase in parentheses names the clinic day's
-weekday followed by the real date's weekday. The booking sheet, the confirmation,
-the reminder, the patient's page and the message previews use these words
-for times from 00:00 to 05:59 (`afterMidnightText` /
+weekday followed by the real date's weekday. The booking sheet, confirmation,
+reminder, booking link message, patient page and message previews use these
+words for times from 00:00 to 05:59 (`afterMidnightText` /
 `CairoText::afterMidnight`, `CairoText::visitDayAndTime`).

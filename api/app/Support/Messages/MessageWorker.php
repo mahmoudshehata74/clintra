@@ -173,7 +173,9 @@ class MessageWorker
         $time = CairoText::time($claimed['scheduled_at'] ?? null) ?? 'نمرتك '.((int) ($claimed['position'] ?? 0));
         switch ($claimed['template_key']) {
             case 'turn_link':
-                return [(string) ($claimed['clinic_name'] ?? ''), (string) ($claimed['doctor_name'] ?? ''), $time, $phone, $link];
+                $turnLinkTime = CairoText::afterMidnightTime($claimed['scheduled_at'] ?? null) ?? $time;
+
+                return [(string) ($claimed['clinic_name'] ?? ''), (string) ($claimed['doctor_name'] ?? ''), $turnLinkTime, $phone, $link];
             case 'turn_near':
             case 'doctor_late':
                 $mine = (int) array_search($claimed['visit_id'], array_column($claimed['turn']['visits'] ?? [], 'id'), true);

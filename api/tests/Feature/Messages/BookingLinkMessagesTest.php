@@ -32,11 +32,13 @@ function blClinic(string $bookedAt, string $mode = 'slots'): array
     return $clinic;
 }
 
-function blRun(array $clinic, string $time): void
+function blRun(array $clinic, string $time, bool $fresh = true): void
 {
     $at = Carbon::parse($time, 'Africa/Cairo');
     test()->travelTo($at);
-    test()->fx()->table('device_syncs')->where('org_id', $clinic['orgId'])->update(['synced_at' => $at->toIso8601String()]);
+    if ($fresh) {
+        test()->fx()->table('device_syncs')->where('org_id', $clinic['orgId'])->update(['synced_at' => $at->toIso8601String()]);
+    }
     app(MessageWorker::class)->runOnce();
 }
 
@@ -197,4 +199,115 @@ test('a booking at 00:30 gets its turn link for the evening still running', func
 
     expect(array_column(FakeMessageProvider::$sent, 'kind'))->toBe(['turn_link']);
     expect(amRows($clinic)[0])->toMatchArray(['visit_id' => $clinic['ids'][0], 'template_key' => 'turn_link', 'status' => 'sent']);
+});
+
+test('an offline turn link waits for a fresh sync and is sent once before the visit', function () {
+    $clinic = blClinic('2026-12-28 22:00');
+    blRun($clinic, '2026-12-29 09:00', fresh: false);
+    $row = amRows($clinic)[0];
+    expect($row)->toMatchArray(['template_key' => 'turn_link', 'status' => 'queued', 'claimed_at' => null, 'reason' => null]);
+    expect(FakeMessageProvider::$sent)->toBe([]);
+
+    blRun($clinic, '2026-12-29 09:12');
+    blRun($clinic, '2026-12-29 09:13');
+    expect(amRows($clinic))->toHaveCount(1);
+    expect(amRows($clinic)[0])->toMatchArray(['id' => $row['id'], 'status' => 'sent']);
+    expect(array_column(FakeMessageProvider::$sent, 'kind'))->toBe(['turn_link']);
+});
+
+test('a turn link waits for its own branch to sync', function () {
+    $clinic = blClinic('2026-12-28 22:00', 'queue');
+    tmSyncSiblingBranch($clinic['credential'], Carbon::parse('2026-12-29 09:00', 'Africa/Cairo'));
+    blRun($clinic, '2026-12-29 09:00', fresh: false);
+    expect(amRows($clinic)[0])->toMatchArray(['status' => 'queued', 'claimed_at' => null]);
+    expect(FakeMessageProvider::$sent)->toBe([]);
+
+    blRun($clinic, '2026-12-29 09:01');
+    blRun($clinic, '2026-12-29 09:02');
+    expect(amRows($clinic))->toHaveCount(1);
+    expect(amRows($clinic)[0])->toMatchArray(['status' => 'sent']);
+    expect(array_column(FakeMessageProvider::$sent, 'kind'))->toBe(['turn_link']);
+});
+
+test('the fallback depends on whether the confirmation could have reached the patient', function (string $reason, array $expected) {
+    $clinic = blClinic('2026-12-28 14:00', 'queue');
+    amEnqueue('2026-12-28 14:03');
+    $this->fx()->table('auto_messages')->where('visit_id', $clinic['visit'])->update(['status' => 'failed', 'reason' => $reason]);
+    blRun($clinic, '2026-12-29 09:00');
+    blRun($clinic, '2026-12-29 09:01');
+
+    expect(array_column(FakeMessageProvider::$sent, 'kind'))->toBe($expected);
+    expect(array_column(amRows($clinic), 'template_key'))->toBe(['booking_confirmation', ...$expected]);
+})->with([
+    'lost response' => ['timeout', []],
+    'claim interrupted' => ['unknown', []],
+    'provider server error' => ['server', []],
+    'worker error during send' => ['worker_error', []],
+    'provider refused' => ['http', ['turn_link']],
+]);
+
+test('an offline turn link expires when a clinic comes back after the slot time', function () {
+    $clinic = blClinic('2026-12-28 22:00');
+    blRun($clinic, '2026-12-29 09:00', fresh: false);
+    blRun($clinic, '2026-12-29 11:01');
+    blRun($clinic, '2026-12-29 11:02');
+
+    expect(amRows($clinic))->toHaveCount(1);
+    expect(amRows($clinic)[0])->toMatchArray(['template_key' => 'turn_link', 'status' => 'skipped', 'reason' => 'too_late']);
+    expect(FakeMessageProvider::$sent)->toBe([]);
+});
+
+test('an offline queue turn link expires at the clinic day boundary if the device never comes back', function () {
+    $clinic = blClinic('2026-12-28 22:00', 'queue');
+    blRun($clinic, '2026-12-29 09:00', fresh: false);
+    blRun($clinic, '2026-12-30 05:59', fresh: false);
+    expect(amRows($clinic)[0])->toMatchArray(['status' => 'queued', 'claimed_at' => null]);
+
+    blRun($clinic, '2026-12-30 06:00', fresh: false);
+    expect(amRows($clinic)[0])->toMatchArray(['status' => 'skipped', 'reason' => 'visit_changed']);
+    blRun($clinic, '2026-12-30 08:00', fresh: false);
+    expect(amRows($clinic))->toHaveCount(1);
+    expect(amRows($clinic)[0])->toMatchArray(['status' => 'skipped', 'reason' => 'visit_changed']);
+    expect(FakeMessageProvider::$sent)->toBe([]);
+});
+
+test('an offline turn link stops waiting when the visit is cancelled', function () {
+    $clinic = blClinic('2026-12-28 22:00', 'queue');
+    blRun($clinic, '2026-12-29 09:00', fresh: false);
+    $this->fx()->table('visits')->where('id', $clinic['visit'])->update(['status' => 'cancelled', 'cancel_reason' => 'patient']);
+    blRun($clinic, '2026-12-29 09:12', fresh: false);
+    blRun($clinic, '2026-12-29 09:13');
+
+    expect(amRows($clinic))->toHaveCount(1);
+    expect(amRows($clinic)[0])->toMatchArray(['status' => 'skipped', 'reason' => 'visit_changed']);
+    expect(FakeMessageProvider::$sent)->toBe([]);
+});
+
+test('a waiting offline turn link never holds back another clinic', function () {
+    $offline = blClinic('2026-12-28 22:00', 'queue');
+    blRun($offline, '2026-12-29 09:00', fresh: false);
+    $online = blClinic('2026-12-28 22:00', 'queue');
+    blRun($online, '2026-12-29 09:01');
+
+    expect(amRows($online)[0])->toMatchArray(['status' => 'sent']);
+    expect(amRows($offline)[0])->toMatchArray(['status' => 'queued', 'claimed_at' => null]);
+    expect(array_column(FakeMessageProvider::$sent, 'kind'))->toBe(['turn_link']);
+
+    blRun($offline, '2026-12-29 09:02');
+    blRun($online, '2026-12-29 09:03');
+    expect(amRows($offline))->toHaveCount(1);
+    expect(amRows($online))->toHaveCount(1);
+    expect(amRows($offline)[0])->toMatchArray(['status' => 'sent']);
+    expect(array_column(FakeMessageProvider::$sent, 'kind'))->toBe(['turn_link', 'turn_link']);
+});
+
+test('the turn link for a 00:30 slot spells out both days of the night', function () {
+    $clinic = cdEvening('2026-12-31T21:50:00Z', [['booked', '2026-12-31T21:45:00Z', '2026-12-31T22:30:00Z']]);
+    $this->fx()->table('schedules')->where('practitioner_id', $clinic['doctor'])->update(['mode' => 'slots']);
+    FakeMessageProvider::$unsupported = [];
+    app(MessageWorker::class)->runOnce();
+    app(MessageWorker::class)->runOnce();
+
+    expect(array_column(FakeMessageProvider::$sent, 'kind'))->toBe(['turn_link']);
+    expect(FakeMessageProvider::$sent[0]['parameters'][2])->toBe('12:30 بعد نص الليل (ليلة الخميس على الجمعة)');
 });
