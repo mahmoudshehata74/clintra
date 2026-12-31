@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 
 /**
  * A queue day at 19:00 Cairo on 29 December 2026: two done (10 minutes each), one in the room for 4 minutes, then
- * `$waiting` more booked the day before (positions from 4), each with a phone; the turn's messages on; a device
+ * `$waiting` more booked and confirmed by the front desk the day before (positions from 4); the turn's messages on; a device
  * synced a minute ago. Returns the waiting visits' ids.
  */
 function tmClinic(int $waiting = 3, array $settings = []): array
@@ -58,7 +58,15 @@ function tmClinic(int $waiting = 3, array $settings = []): array
     $visit(3, 'in_room', 4);
     $ids = [];
     for ($i = 0; $i < $waiting; $i++) {
-        $ids[] = $visit(4 + $i, 'booked');
+        $visitId = $visit(4 + $i, 'booked');
+        $ids[] = $visitId;
+        $patient = $test->fx()->table('visits')->where('id', $visitId)->value('patient_id');
+        $confirmedAt = $now->copy()->subDay()->addMinutes(5)->toIso8601String();
+        $test->fx()->table('messages')->insert(['id' => (string) Str::uuid(), 'org_id' => $orgId,
+            'location_id' => $credential['locationId'], 'patient_id' => $patient, 'visit_id' => $visitId,
+            'template_key' => 'booking_confirmation', 'channel' => 'whatsapp',
+            'phone' => '+2010055501'.str_pad((string) (4 + $i), 2, '0', STR_PAD_LEFT), 'body' => 'تأكيد حجز تجريبي',
+            'created_by' => $credential['membershipId'], 'attempted_at' => $confirmedAt, 'marked_sent_at' => $confirmedAt, 'created_at' => $confirmedAt]);
     }
 
     return compact('credential', 'orgId', 'doctor', 'ids', 'now', 'visit');

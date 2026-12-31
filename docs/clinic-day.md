@@ -51,6 +51,15 @@ turn's session start is the first of the clinic day. The turn's automatic
 messages keep their quiet hours (01:00 to 08:00), except before 06:00 for a
 visit whose session is still running.
 
+## Booking links
+
+The confirmation sends the booking link when it can go out at least three
+hours before the visit. With automatic turn messages enabled for the clinic
+and the branch turn on, a still-booked visit can get a `turn_link` on its
+clinic day if its confirmation cannot go in time. A confirmation marked as
+sent by the front desk counts for that booking. The link follows the turn's
+quiet hours and can go out from two hours before the doctor's start.
+
 ## Words after midnight
 
 For a visit at 00:30 on Friday, the patient reads "الجمعة 12:30 بعد نص الليل
