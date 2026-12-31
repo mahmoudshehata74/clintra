@@ -10,7 +10,7 @@ import {
   type DraftItemsProblem,
   type InvoiceItemEditRefusal,
 } from "../domain/invoiceItemEdit";
-import { todayInCairo } from "../domain/time";
+import { clinicDay } from "../domain/time";
 import { resolveActingMembership } from "./actingMembership";
 import type { ClintraDatabase } from "./database";
 import { runAtomicMutations } from "./mutate";
@@ -24,7 +24,7 @@ export type SaveInvoiceItemsResult =
 export async function isInvoiceDayClosed(db: ClintraDatabase, invoice: Pick<Invoice, "location_id" | "issued_at">): Promise<boolean> {
   const close = await db.cash_close
     .where("[location_id+date]")
-    .equals([invoice.location_id, todayInCairo(new Date(invoice.issued_at))])
+    .equals([invoice.location_id, clinicDay(new Date(invoice.issued_at))])
     .first();
   return close !== undefined;
 }

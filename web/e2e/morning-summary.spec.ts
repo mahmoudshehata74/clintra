@@ -4,7 +4,7 @@ import { owedReportRange } from "../src/screens/doctor/morningSummaryModel";
 import { followUpsStrings as FU } from "../src/screens/followUps/strings";
 import { reportsStrings as R, weeklyStrings as W } from "../src/screens/reports/strings";
 import { withDoctorPrefix } from "../src/screens/day/doctorName";
-import { addDaysToClinicDay, cairoInstant, todayInCairo, type ClinicDay } from "../src/domain/time";
+import { addDaysToClinicDay, cairoInstant, clinicDay, type ClinicDay } from "../src/domain/time";
 import { gotoRealDay, OWNER_NAME, OWNER_PIN, putRows, QUEUE_DR, readStore, reloadAs, sidebar, SIDEBAR, syncSettled } from "./support";
 
 // The morning summary (screen 22, docs/design-phase-2-4.md's P2): the first
@@ -18,7 +18,7 @@ const OWNER = { name: OWNER_NAME, pin: OWNER_PIN };
 
 /** The next Monday after today, at 08:00 in Cairo. */
 function nextMonday(): ClinicDay {
-  const today = todayInCairo();
+  const today = clinicDay();
   const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
   return addDaysToClinicDay(today, ((8 - weekday) % 7) || 7);
 }
@@ -106,7 +106,7 @@ test("invoices owed for more than a week open the unpaid-invoices report on the 
   // as the unpaid-invoices report it opens lists every doctor's for the owner.
   const doctors = await readStore<{ id: string; full_name: string }>(page, "practitioners");
   const owedOf = async (doctorId: string) => (await readStore<{ id: string; practitioner_id: string; patient_id: string; issued_at: string }>(page, "invoices"))
-    .find((row) => row.practitioner_id === doctorId && todayInCairo(new Date(row.issued_at)) < addDaysToClinicDay(monday, -7))!;
+    .find((row) => row.practitioner_id === doctorId && clinicDay(new Date(row.issued_at)) < addDaysToClinicDay(monday, -7))!;
   const mine = await owedOf(doctors.find((row) => row.full_name === OWNER_NAME)!.id);
   const theirs = await owedOf(doctors.find((row) => row.full_name === QUEUE_DR)!.id);
   await putRows(page, [mine, theirs].map((invoice) => ({ store: "invoices", value: { ...invoice, paid: 0, status: "unpaid" } })));

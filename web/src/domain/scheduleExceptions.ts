@@ -1,5 +1,5 @@
 import { ScheduleExceptionType, type Schedule, type ScheduleException, type Visit } from "../db/types";
-import { clockTimeInCairo, weekdayOf, type ClinicDay } from "./time";
+import { clinicMinutes, clockTimeInCairo, sessionMinutes, weekdayOf, type ClinicDay } from "./time";
 import { VisitStatus } from "./visitStatus";
 
 /**
@@ -96,6 +96,8 @@ export function isOutsideWorkingHours(visit: Visit, schedule: Schedule | undefin
   if (!visit.scheduled_at) {
     return false;
   }
-  const time = clockTimeInCairo(visit.scheduled_at);
-  return time < schedule.start_time || time >= schedule.end_time;
+  // On the clinic day's clock: a 00:30 visit is inside a session from 20:00 to 01:00.
+  const span = sessionMinutes(schedule.start_time, schedule.end_time);
+  const minute = clinicMinutes(clockTimeInCairo(visit.scheduled_at));
+  return span === null || minute < span.start || minute >= span.end;
 }

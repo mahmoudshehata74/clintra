@@ -2,7 +2,7 @@ import { id } from "../domain/id";
 import { orderedWrites } from "../domain/queueReorder";
 import { addMinutesToClockTime } from "../domain/schedule";
 import { effectiveScheduleMode, foldScheduleMode, ScheduleMode } from "../domain/scheduleMode";
-import { addDaysToClinicDay, cairoInstant, todayInCairo, weekdayOf, type ClinicDay } from "../domain/time";
+import { addDaysToClinicDay, clinicDay, clinicInstant, compareClinicTimes, weekdayOf, type ClinicDay } from "../domain/time";
 import { resolveActingMembership } from "./actingMembership";
 import type { ClintraDatabase } from "./database";
 import { runAtomicMutations } from "./mutate";
@@ -90,7 +90,7 @@ function planConversion(
     } else {
       for (const visit of visitsForDay) {
         const time = addMinutesToClockTime(schedule.start_time, (visit.position - 1) * schedule.slot_minutes!);
-        const scheduledAt = cairoInstant(visit.visit_date, time);
+        const scheduledAt = clinicInstant(visit.visit_date, time);
         const after: Visit = { ...visit, scheduled_at: scheduledAt, unique_scheduled_at: scheduledAt };
         if (visit.is_overbooked) {
           delete after.unique_scheduled_at;
@@ -201,7 +201,7 @@ export type SwitchModeFromTomorrowResult = { ok: true } | { ok: false; reason: "
  * earliest weekday's row; the switch keeps every row alike.
  */
 export function modeFromTomorrow(schedules: readonly Schedule[], today: ClinicDay): ScheduleMode | null {
-  const first = [...schedules].sort((a, b) => a.weekday - b.weekday || a.start_time.localeCompare(b.start_time))[0];
+  const first = [...schedules].sort((a, b) => a.weekday - b.weekday || compareClinicTimes(a.start_time, b.start_time))[0];
   return first ? effectiveScheduleMode(first, addDaysToClinicDay(today, 1)) : null;
 }
 
@@ -230,7 +230,7 @@ export async function switchModeFromTomorrow(
   input: { practitionerId: string; locationId: string; newMode: ScheduleMode },
 ): Promise<SwitchModeFromTomorrowResult> {
   const actor = await resolveActingMembership(db);
-  const today = todayInCairo();
+  const today = clinicDay();
   const tomorrow = addDaysToClinicDay(today, 1);
 
   return runAtomicMutations(db, [db.schedules, db.visits, db.practitioners], async (write) => {
@@ -240,7 +240,7 @@ export async function switchModeFromTomorrow(
     }
     const rows = (await db.schedules.toArray())
       .filter((schedule) => schedule.practitioner_id === input.practitionerId && schedule.location_id === input.locationId)
-      .sort((a, b) => a.weekday - b.weekday || a.start_time.localeCompare(b.start_time));
+      .sort((a, b) => a.weekday - b.weekday || compareClinicTimes(a.start_time, b.start_time));
     if (rows.length === 0) {
       return { ok: false, reason: "schedule_not_found" };
     }

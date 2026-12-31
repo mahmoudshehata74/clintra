@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 import { readStore, S, selectPractitioner, sidebar, SIDEBAR } from "../e2e/support";
 import { bookNew, eventually, firstEmptySlotTime, openDevice, pushed, setUpClinic, type Device } from "./liveSupport";
 import { ADMIN_PORT, provisionOrg, removeLiveOrgs, startAdmin, startApi, stopAdmin, stopApi } from "./liveServer";
-import { todayInCairo, weekdayOf } from "../src/domain/time";
+import { clinicDay, weekdayOf } from "../src/domain/time";
 
 const api = fileURLToPath(new URL("../../api/", import.meta.url));
 function fixtureCommand(command: string, id = "", extra = "") {
@@ -64,7 +64,7 @@ test("both clinic devices pull a doctor added, stopped and restarted by the pane
       await selectPractitioner(a.page, doctor);
       await sidebar(a.page).getByRole("button", { name: SIDEBAR.navSettings, exact: true }).click();
       const settings = a.page.getByRole("dialog");
-      const weekday = S.weekdayNames[weekdayOf(todayInCairo())];
+      const weekday = S.weekdayNames[weekdayOf(clinicDay())];
       const today = settings.getByRole("listitem").filter({ hasText: weekday });
       await today.getByRole("button", { name: S.hoursEditAction, exact: true }).click();
       await today.getByRole("button", { name: S.hoursAddWorkingDayAction, exact: true }).click();

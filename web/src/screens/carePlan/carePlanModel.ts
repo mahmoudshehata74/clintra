@@ -14,7 +14,7 @@ import {
   type CarePlanSession,
 } from "../../domain/carePlan";
 import type { Piastres } from "../../domain/money";
-import { addDaysToClinicDay, clockTimeInCairo, todayInCairo, type ClinicDay, type Instant } from "../../domain/time";
+import { addDaysToClinicDay, clockTimeInCairo, clinicDay, type ClinicDay, type Instant } from "../../domain/time";
 import { CarePlanStatus } from "../../db/types";
 import { formatSlashDate, formatSlashDayMonth } from "../../domain/slashDate";
 import { VisitStatus } from "../../domain/visitStatus";
@@ -138,7 +138,7 @@ export interface CarePlanSheetModel {
 }
 
 function cairoDay(instant: Instant): ClinicDay {
-  return todayInCairo(new Date(instant));
+  return clinicDay(new Date(instant));
 }
 
 function servicesById(services: readonly Service[]): Map<string, Service> {

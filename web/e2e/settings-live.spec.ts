@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { todayInCairo, weekdayOf } from "../src/domain/time";
+import { clinicDay, weekdayOf } from "../src/domain/time";
 import { emptySlotTiles, gotoRealDay, OWNER_NAME, OWNER_PIN, S, selectPractitioner, sidebar, SIDEBAR, SLOTS_DR } from "./support";
 
 // Settings written on this device reach the day screen at once. The day
@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
 
 test("today made a day off, then a working day again, shows on the day screen without a reload", async ({ page }) => {
   const settings = page.getByRole("dialog");
-  const today = settings.getByRole("listitem").filter({ hasText: S.weekdayNames[weekdayOf(todayInCairo())] });
+  const today = settings.getByRole("listitem").filter({ hasText: S.weekdayNames[weekdayOf(clinicDay())] });
   await today.getByRole("button", { name: S.hoursEditAction, exact: true }).click();
   await today.getByRole("button", { name: S.hoursMakeDayOffAction, exact: true }).click();
   await expect(today).toContainText(S.hoursModeDayOff);

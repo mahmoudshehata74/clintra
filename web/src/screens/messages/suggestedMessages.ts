@@ -9,7 +9,7 @@ import {
 } from "../../domain/followUps";
 import type { Piastres } from "../../domain/money";
 import { normalizeEgyptianPhone } from "../../domain/phone";
-import { addDaysToClinicDay, clockTimeInCairo, todayInCairo, type ClinicDay } from "../../domain/time";
+import { addDaysToClinicDay, clockTimeInCairo, clinicDay, type ClinicDay } from "../../domain/time";
 import { VisitStatus } from "../../domain/visitStatus";
 import { formatMoneyAmount } from "../money";
 import { isMessageVisible, type MessageAccess } from "./messagesModel";
@@ -112,7 +112,7 @@ const KIND_ORDER: Record<SuggestedTemplateKey, number> = {
  * come first by time, then follow-ups, then balances, each by name.
  */
 export function suggestedMessages(sources: SuggestionSources): SuggestedMessage[] {
-  const today = todayInCairo(sources.now);
+  const today = clinicDay(sources.now);
   const tomorrow = addDaysToClinicDay(today, 1);
   const followupDay = addDaysToClinicDay(today, -FOLLOWUP_AFTER_DAYS);
   const balanceSince = addDaysToClinicDay(today, -(BALANCE_REMINDER_DAYS - 1));
@@ -131,7 +131,7 @@ export function suggestedMessages(sources: SuggestionSources): SuggestedMessage[
       .filter(
         (message) =>
           message.template_key === SuggestedTemplateKey.BalanceReminder &&
-          todayInCairo(new Date(message.attempted_at)) >= balanceSince,
+          clinicDay(new Date(message.attempted_at)) >= balanceSince,
       )
       .map((message) => message.patient_id),
   );
@@ -218,7 +218,7 @@ export function suggestedMessages(sources: SuggestionSources): SuggestedMessage[
       invoice.status === InvoiceStatus.Void ||
       invoice.visit_id === null ||
       invoice.total - invoice.paid <= 0 ||
-      daysBetween(todayInCairo(new Date(invoice.issued_at)), today) < BALANCE_REMINDER_DAYS ||
+      daysBetween(clinicDay(new Date(invoice.issued_at)), today) < BALANCE_REMINDER_DAYS ||
       balanceSentRecently.has(invoice.patient_id)
     ) {
       continue;
@@ -230,7 +230,7 @@ export function suggestedMessages(sources: SuggestionSources): SuggestedMessage[
   }
   for (const invoice of oldestOwedByPatient.values()) {
     const owed = formatMoneyAmount((invoice.total - invoice.paid) as Piastres);
-    const age = weeksAgoPhrase(daysBetween(todayInCairo(new Date(invoice.issued_at)), today));
+    const age = weeksAgoPhrase(daysBetween(clinicDay(new Date(invoice.issued_at)), today));
     pushRow(
       SuggestedTemplateKey.BalanceReminder,
       invoice.patient_id,

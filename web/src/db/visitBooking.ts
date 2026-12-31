@@ -1,7 +1,7 @@
 import Dexie from "dexie";
 import { id } from "../domain/id";
 import { generateSlotTimes } from "../domain/schedule";
-import { cairoInstant, type ClinicDay, type ClockTime } from "../domain/time";
+import { clinicInstant, type ClinicDay, type ClockTime } from "../domain/time";
 import { VisitSource } from "../domain/visitSource";
 import { occupiesSlot, VisitStatus } from "../domain/visitStatus";
 import { resolveActingMembership } from "./actingMembership";
@@ -70,7 +70,7 @@ export async function bookExistingPatientVisit(
   db: ClintraDatabase,
   input: BookExistingPatientVisitInput,
 ): Promise<BookVisitResult> {
-  const scheduledAt = cairoInstant(input.visitDate, input.time);
+  const scheduledAt = clinicInstant(input.visitDate, input.time);
   const actor = await resolveActingMembership(db);
   const now = new Date().toISOString();
   const status = input.status ?? VisitStatus.Booked;

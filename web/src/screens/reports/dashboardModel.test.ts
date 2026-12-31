@@ -55,9 +55,14 @@ describe("owner dashboard", () => {
     expect(thirtyDays.to).toBe("2026-11-30");
     expect(buildDashboard(data, "org", "2026-11-30", "last_6_months").to).toBe("2026-11-30");
   });
-  it("covers Cairo period edges, labels, and daily versus monthly points", () => {
+  it("covers clinic-day period edges, labels, and daily versus monthly points", () => {
     const data = empty();
-    data.payments = [payment("i1", 200, "2026-11-30T22:30:00Z"), payment("i1", 300, "2026-11-30T21:30:00Z")];
+    // 06:00 Cairo on 1 December is December's; 00:30 and 23:30 the night before are November's (the clinic day ends at 06:00).
+    data.payments = [
+      payment("i1", 200, "2026-12-01T04:00:00Z"),
+      payment("i1", 300, "2026-11-30T21:30:00Z"),
+      payment("i1", 150, "2026-11-30T22:30:00Z"),
+    ];
     data.invoices = [invoice("i1", "d1", 500, 0, "2026-11-30T21:00:00Z")];
     const current = buildDashboard(data, "org", "2026-12-02");
     expect(current.from).toBe("2026-12-01");
@@ -66,7 +71,7 @@ describe("owner dashboard", () => {
     expect(current.buckets).toHaveLength(2);
     const last = buildDashboard(data, "org", "2026-12-02", "last_month");
     expect(last.to).toBe("2026-11-30");
-    expect(last.collected).toBe(300);
+    expect(last.collected).toBe(450);
     expect(last.buckets).toHaveLength(30);
     expect(buildDashboard(data, "org", "2026-12-02", "last_30_days").buckets).toHaveLength(30);
     const months = buildDashboard(data, "org", "2026-02-02", "last_6_months");

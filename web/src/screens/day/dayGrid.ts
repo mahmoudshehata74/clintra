@@ -1,6 +1,6 @@
 import { generateSlotTimes } from "../../domain/schedule";
 import { isOutsideWorkingHours } from "../../domain/scheduleExceptions";
-import { clockTimeInCairo, type ClockTime } from "../../domain/time";
+import { clockTimeInCairo, compareClinicTimes, type ClockTime } from "../../domain/time";
 import type { Schedule, Visit } from "../../db/types";
 
 export interface GridRow {
@@ -76,7 +76,7 @@ function mergeByTime(rows: readonly GridRow[], extra: readonly GridRow[]): GridR
   const merged: GridRow[] = [];
   let next = 0;
   for (const row of rows) {
-    while (next < extra.length && extra[next].time < row.time) {
+    while (next < extra.length && compareClinicTimes(extra[next].time, row.time) < 0) {
       merged.push(extra[next++]);
     }
     merged.push(row);

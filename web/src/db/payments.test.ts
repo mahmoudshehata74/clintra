@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { todayInCairo } from "../domain/time";
+import { clinicDay } from "../domain/time";
 import { ClintraDatabase } from "./database";
 import { InvoiceStatus, PaymentMethod } from "./types";
 import { markVisitArrived, markVisitInRoom } from "./visitAttendance";
@@ -165,7 +165,7 @@ describe("recordPayment", () => {
     // recordPayment checks for a close on today's Cairo day at write time,
     // regardless of the invoice's own issued_at — matched here directly
     // rather than depending on the wall clock some other way.
-    const today = todayInCairo();
+    const today = clinicDay();
     await db.cash_close.add({
       id: "close-1",
       location_id: invoice.location_id,

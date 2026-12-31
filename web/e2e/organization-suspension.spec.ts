@@ -2,7 +2,7 @@ import { shotDirectory } from "./browserArtifacts";
 import { expect, test, type Page } from "@playwright/test";
 import { registrationStrings as activation } from "../src/auth/registrationStrings";
 import { suspensionStrings } from "../src/sync/organizationSuspension";
-import { cairoInstant, todayInCairo, weekdayOf } from "../src/domain/time";
+import { cairoInstant, clinicDay, weekdayOf } from "../src/domain/time";
 import { bookFirstOpenSlot, lockOverlay, readStore, SIDEBAR, AUTH, enterPin } from "./support";
 
 async function expectSuspensionInFlow(page: Page) {
@@ -27,7 +27,7 @@ test("a suspended clinic keeps local bookings and resumes on reconnect", async (
   const practitioner_id = crypto.randomUUID();
   const member = { id: crypto.randomUUID(), user_id: crypto.randomUUID(), org_id, role: "owner", practitioner_id,
     display_name: "منى الشريف", is_active: true, location_scope: "all", practitioner_scope: "all", rev: 1 };
-  const today = todayInCairo();
+  const today = clinicDay();
   const at = cairoInstant(today, "08:30");
   await page.clock.install({ time: new Date(at) });
   const payloads = [

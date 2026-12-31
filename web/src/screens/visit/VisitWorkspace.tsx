@@ -36,7 +36,7 @@ import { asksPregnancy } from "../../domain/clinicalProfile";
 import { readVitals, type VisitVitals } from "../../domain/vitals";
 import { DURATION_CHIPS, durationChipOf } from "../../domain/rxDuration";
 import { formatSlashDayMonth } from "../../domain/slashDate";
-import { todayInCairo } from "../../domain/time";
+import { calendarDayInCairo, clinicDay } from "../../domain/time";
 import { itemValuesOf, pickLastPrescription, repeatLastPrescription } from "../../db/prescriptions";
 import { saveTemplate } from "../../db/prescriptionTemplates";
 import PrescriptionTemplatesSheet from "./PrescriptionTemplatesSheet";
@@ -401,7 +401,7 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
             key={visit.id}
             visitId={visit.id}
             stored={data.values}
-            asksPregnancy={asksPregnancy(data.patient, todayInCairo(now))}
+            asksPregnancy={asksPregnancy(data.patient, calendarDayInCairo(now))}
             vitals={data.vitals}
             showVitals={completed}
             revisionCount={data.revisionCount}
@@ -413,7 +413,7 @@ export default function VisitWorkspace({ visitId, layout, onClose, completion }:
             key={visit.id}
             visitId={visit.id}
             stored={data.values}
-            asksPregnancy={asksPregnancy(data.patient, todayInCairo(now))}
+            asksPregnancy={asksPregnancy(data.patient, calendarDayInCairo(now))}
             pendingSaves={pendingSaves}
           />
         )}
@@ -681,7 +681,7 @@ function RxSection({ visitId, patientId, practitionerId, canSave, items, canEdit
       db.visits.bulkGet(candidates.map((candidate) => candidate.visit_id)),
     ]);
     const last = pickLastPrescription(candidates, candidateVisits, candidateItems);
-    return last ? (last.visitDate ?? todayInCairo(new Date(last.prescription.created_at))) : null;
+    return last ? (last.visitDate ?? clinicDay(new Date(last.prescription.created_at))) : null;
   }, [visitId]);
 
   async function repeatLast() {

@@ -15,7 +15,7 @@ import { resolveServicePrice } from "../../domain/pricing";
 import { generateTimeChoices } from "../../domain/schedule";
 import { effectiveScheduleMode, ScheduleMode } from "../../domain/scheduleMode";
 import type { ClinicDay, ClockTime } from "../../domain/time";
-import { addDaysToClinicDay, clockTimeInCairo, formatCairoDisplayDateParts, todayInCairo } from "../../domain/time";
+import { addDaysToClinicDay, clockTimeInCairo, formatCairoDisplayDateParts, clinicDay } from "../../domain/time";
 import { VisitSource } from "../../domain/visitSource";
 import { VisitStatus } from "../../domain/visitStatus";
 import {
@@ -432,7 +432,7 @@ export default function BookingSheet({
                     <span className="text-[13.5px] font-semibold text-text">{patient.full_name}</span>
                     <span className="mt-px text-[11px] text-muted">
                       {lastVisitDate
-                        ? `${dayScreenStrings.bookingLastVisitPrefix} ${formatRelativeVisitTime(lastVisitDate, todayInCairo())}`
+                        ? `${dayScreenStrings.bookingLastVisitPrefix} ${formatRelativeVisitTime(lastVisitDate, clinicDay())}`
                         : dayScreenStrings.bookingFirstVisit}
                       {patient.phone && (
                         <>

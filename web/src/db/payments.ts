@@ -1,6 +1,6 @@
 import { id } from "../domain/id";
 import type { Piastres } from "../domain/money";
-import { todayInCairo } from "../domain/time";
+import { clinicDay } from "../domain/time";
 import { resolveActingMembership } from "./actingMembership";
 import type { ClintraDatabase } from "./database";
 import { getMintingSeries, numberMarkKey, reserveNextNumber } from "./deviceRegistration";
@@ -67,7 +67,7 @@ export async function recordPayment(db: ClintraDatabase, input: RecordPaymentInp
     }
 
     const now = new Date().toISOString();
-    const today = todayInCairo(new Date(now));
+    const today = clinicDay(new Date(now));
     const closedForToday = await db.cash_close
       .where("[location_id+date]")
       .equals([invoice.location_id, today])

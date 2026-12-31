@@ -18,7 +18,7 @@ import {
   sidebar,
   SIDEBAR,
 } from "../e2e/support";
-import { addDaysToClinicDay, cairoInstant, todayInCairo, weekdayOf } from "../src/domain/time";
+import { addDaysToClinicDay, cairoInstant, clinicDay, weekdayOf } from "../src/domain/time";
 import { accountSignIn, bookDirect, bookNew, eventually, giveStaffAccount, linkOwnerToDoctor, firstEmptySlotTime, firstPullLanded, nudge, queueOrderOf, queueToday, walkIn, openDevice, pushed, rowCount, rowStatus, seriesLetter, setUpClinic, type Device } from "./liveSupport";
 import { CORRECTION_STALE_LABEL, MODE_SWITCH_REFUSED_LABEL, QUEUE_REORDER_REFUSED_LABEL } from "../src/sync/reviewSummary";
 import { provisionOrg, removeLiveOrgs, startApi, stopApi, type LiveOrg } from "./liveServer";
@@ -482,7 +482,7 @@ async function openHours(device: Device) {
 }
 
 test("the owner's switch to queue on A reaches B from tomorrow, today unchanged", async ({ browser }) => {
-  const today = todayInCairo();
+  const today = clinicDay();
   const tomorrow = addDaysToClinicDay(today, 1);
   const todayName = S.weekdayNames[weekdayOf(today)];
   const tomorrowName = S.weekdayNames[weekdayOf(tomorrow)];
@@ -752,7 +752,7 @@ async function visitsOn(device: Device, ids: readonly string[]): Promise<string[
 let tomorrowVisits: { late: string; early: string };
 
 test("a switch to queue renumbers tomorrow's visits by time and is applied whole: B gets A's order", async ({ browser }) => {
-  const tomorrow = addDaysToClinicDay(todayInCairo(), 1);
+  const tomorrow = addDaysToClinicDay(clinicDay(), 1);
   const [a, b] = await twoDevices(browser);
   await eventually([a], () => firstPullLanded(a), true, "A's first pull lands");
   // Scenario 11 left the doctor in queue from tomorrow: back to slots first, so tomorrow's bookings have times.
@@ -775,7 +775,7 @@ test("a switch to queue renumbers tomorrow's visits by time and is applied whole
 });
 
 test("both offline switch the doctor: the later one is put back whole, asked to review once, and shows the first one's day", async ({ browser }) => {
-  const tomorrow = addDaysToClinicDay(todayInCairo(), 1);
+  const tomorrow = addDaysToClinicDay(clinicDay(), 1);
   const { late, early } = tomorrowVisits;
   const [a, b] = await twoDevices(browser);
   await eventually([a, b], async () => (await visitsOn(a, [early, late])).join() === "1 null,2 null" && (await visitsOn(b, [early, late])).join() === "1 null,2 null", true);
@@ -819,7 +819,7 @@ async function openExceptions(device: Device) {
 }
 
 test("A closes today with a reason: B gets the closure and its reason, its queue stays flagged and it can add no one; A removes it and B can again", async ({ browser }) => {
-  const today = todayInCairo();
+  const today = clinicDay();
   const [a, b] = await twoDevices(browser);
   await eventually([a, b], async () => b.page.getByRole("button", { name: S.walkInButtonLabel, exact: true }).count(), 1, "B can add to today's queue");
 

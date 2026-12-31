@@ -6,7 +6,7 @@ import type { VisitFormFieldValues } from "../../db/visitForm";
 import { vitalSummary, type VisitVitals } from "../../domain/vitals";
 import { arabicCount, type ArabicCountForms } from "../../domain/arabicText";
 import { formatEgyptianPhoneForDisplay } from "../../domain/phone";
-import { todayInCairo } from "../../domain/time";
+import { clinicDay } from "../../domain/time";
 import { VisitStatus } from "../../domain/visitStatus";
 import { dayScreenStrings } from "../day/strings";
 import { computeAge, formatRelativeVisitTime } from "../doctor/doctorDay";
@@ -109,7 +109,7 @@ export function summarizePatient(patient: Patient | undefined, prior: readonly V
     age: computeAge(patient?.birth_year ?? null, now),
     phone: patient?.phone ? formatEgyptianPhoneForDisplay(patient.phone) : null,
     visitCount: prior.length > 0 ? countPhrase(prior.length, VISIT_COUNT_FORMS) : null,
-    lastVisitRelative: last ? formatRelativeVisitTime(last.visit_date, todayInCairo(now)) : null,
+    lastVisitRelative: last ? formatRelativeVisitTime(last.visit_date, clinicDay(now)) : null,
   };
 }
 

@@ -1,6 +1,6 @@
 import type { Schedule } from "../../db/types";
 import { effectiveScheduleMode, ScheduleMode } from "../../domain/scheduleMode";
-import { addDaysToClinicDay, weekdayOf, type ClinicDay } from "../../domain/time";
+import { addDaysToClinicDay, compareClinicTimes, weekdayOf, type ClinicDay } from "../../domain/time";
 import type { UpdateWorkingHoursResult } from "../../db/scheduleSettings";
 
 export type WorkingHoursMode =
@@ -36,7 +36,7 @@ export function buildWorkingHoursRows(schedules: readonly Schedule[], today: Cli
     const nextDate = addDaysToClinicDay(today, (weekday - weekdayOf(today) + 7) % 7);
     const forDay = schedules
       .filter((schedule) => schedule.weekday === weekday)
-      .sort((a, b) => a.start_time.localeCompare(b.start_time));
+      .sort((a, b) => compareClinicTimes(a.start_time, b.start_time));
     if (forDay.length === 0) {
       rows.push({ key: `off-${weekday}`, weekday, schedule: undefined, hours: DAY_OFF_HOURS, mode: { kind: "day_off" } });
       continue;
@@ -89,6 +89,7 @@ type RefusalReason = Exclude<UpdateWorkingHoursResult, { ok: true }>["reason"];
 export function workingHoursErrorField(reason: RefusalReason): WorkingHoursField {
   switch (reason) {
     case "end_before_start":
+    case "overlaps_other_session":
       return "end";
     case "invalid_capacity":
       return "capacity";

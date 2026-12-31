@@ -13,7 +13,7 @@ import { useLiveQuery } from "../../db/useLiveQuery";
 import { arabicCount } from "../../domain/arabicText";
 import { daysAgoPhrase, dueDayPhrase, FOLLOW_UP_TEMPLATE_KEY } from "../../domain/followUps";
 import { formatEgyptianPhoneForDisplay } from "../../domain/phone";
-import { todayInCairo, type ClinicDay } from "../../domain/time";
+import { calendarDayInCairo, type ClinicDay } from "../../domain/time";
 import DayTiles from "../day/DayTiles";
 import { withDoctorPrefix } from "../day/doctorName";
 import CarePlanBookingSheet from "../carePlan/CarePlanBookingSheet";
@@ -111,7 +111,7 @@ export default function FollowUpsScreen({ membership, today: currentDay, initial
     });
   }, [membership.id, membership.org_id, membership.location_scope, membership.practitioner_scope, membership.practitioner_id, currentDay]);
 
-  const today = todayInCairo();
+  const today = calendarDayInCairo();
   // No counters until the lists are read: a "0" while loading would be wrong.
   const counts: Record<FollowUpsTab, number | undefined> = model
     ? { overdue: model.overdue.length, week: model.week.length, stalled: model.stalled.length, lapsed: model.lapsed.length }
@@ -270,7 +270,7 @@ function FollowUpRowView({
   if (row.lastReminderAt !== null) {
     parts.push(
       <span key="reminded">
-        {`${row.female ? T.remindedHer : T.remindedHim} ${dueDayPhrase(todayInCairo(new Date(row.lastReminderAt)), today)}`}
+        {`${row.female ? T.remindedHer : T.remindedHim} ${dueDayPhrase(calendarDayInCairo(row.lastReminderAt), today)}`}
       </span>,
     );
   }

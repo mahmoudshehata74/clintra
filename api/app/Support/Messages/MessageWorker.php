@@ -190,8 +190,11 @@ class MessageWorker
                     : [(string) ($claimed['clinic_name'] ?? ''), (string) ($claimed['doctor_name'] ?? ''), (string) $turn['late_minutes'], $about, $link];
         }
 
-        // A queue visit's time is its number ("نمرتك 7"), as the device's {{time}} reads it.
-        return [(string) ($claimed['clinic_name'] ?? ''), CairoText::day((string) $claimed['visit_date']), $time,
+        // A queue visit's time is its number ("نمرتك 7"), as the device's {{time}} reads it. After midnight the day is
+        // the real date and the time says which night (CairoText::visitDayAndTime), so nobody comes a day late.
+        [$day, $visitTime] = CairoText::visitDayAndTime((string) $claimed['visit_date'], $claimed['scheduled_at'] ?? null);
+
+        return [(string) ($claimed['clinic_name'] ?? ''), $day, $visitTime ?? $time,
             (string) ($claimed['doctor_name'] ?? ''), $phone, $link];
     }
 

@@ -224,7 +224,7 @@ function BrandLogo() {
  * (sr-only) rather than removed, so exactly one page heading always exists.
  *
  * `today` is screen-supplied too, the same as `title` — this bar never calls
- * todayInCairo() itself, so its date block can never disagree with whatever
+ * clinicDay() itself, so its date block can never disagree with whatever
  * day the screen below it is actually showing (a dev-only affordance can pin
  * that away from the real current day).
  */

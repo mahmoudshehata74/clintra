@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ClintraDatabase } from "../db/database";
 import { getDeviceId } from "../db/deviceRegistration";
 import { AuditAction, type AuditLog, type RemoteAuditLog } from "../db/types";
-import { addDaysToClinicDay, cairoInstant, todayInCairo } from "../domain/time";
+import { addDaysToClinicDay, cairoInstant, clinicDay } from "../domain/time";
 import {
   AUDIT_PUSH_BATCH,
   pruneRemoteAuditRows,
@@ -234,7 +234,7 @@ describe("runAuditPull and storePulledAuditRows", () => {
   });
 
   it("keeps no pulled row older than 60 Cairo days, and the prune removes only pulled rows", async () => {
-    const today = todayInCairo();
+    const today = clinicDay();
     const oldest = cairoInstant(addDaysToClinicDay(today, -59), "00:00");
     const tooOld = new Date(new Date(oldest).getTime() - 1).toISOString();
     const kept = pulledRow({ at: oldest });
@@ -297,7 +297,7 @@ describe("two devices through FakeTransport", () => {
   it("a first pull from the fake server starts 14 Cairo days back", async () => {
     const serverName = `clintra-audit-sync-server-${crypto.randomUUID()}`;
     const asA = new FakeTransport(serverName, () => "device-a");
-    const windowStart = cairoInstant(addDaysToClinicDay(todayInCairo(), -13), "00:00");
+    const windowStart = cairoInstant(addDaysToClinicDay(clinicDay(), -13), "00:00");
     const old = toWireAuditRow(auditRow(1, { at: new Date(new Date(windowStart).getTime() - 1).toISOString() }), new Map());
     const recent = toWireAuditRow(auditRow(2, { at: windowStart }), new Map());
     await asA.pushAuditRows([old, recent]);

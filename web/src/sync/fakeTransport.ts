@@ -6,7 +6,7 @@ import { AuditAction, type RemoteAuditLog, type SyncOp } from "../db/types";
 import { id } from "../domain/id";
 import type { AddStaffRequest, AddStaffResponse } from "./staffServer";
 import { SYNCABLE_TABLES } from "./syncableTables";
-import { addDaysToClinicDay, cairoInstant, todayInCairo } from "../domain/time";
+import { addDaysToClinicDay, cairoInstant, calendarDayInCairo } from "../domain/time";
 import type {
   AuditTransport,
   PullAuditResult,
@@ -337,7 +337,7 @@ export class FakeTransport implements SyncTransport, AuditTransport {
   async pullAuditSince(cursor: string | null): Promise<PullAuditResult> {
     const deviceId = this.callerDeviceId();
     const all = ((await this.db.remote_audit_log.toArray()) as StoredAuditRow[]).sort((a, b) => a.seq - b.seq);
-    const windowStart = cairoInstant(addDaysToClinicDay(todayInCairo(), -(AUDIT_FIRST_PULL_DAYS - 1)), "00:00");
+    const windowStart = cairoInstant(addDaysToClinicDay(calendarDayInCairo(), -(AUDIT_FIRST_PULL_DAYS - 1)), "00:00");
     const since = cursor !== null ? Number(cursor) : (all.find((row) => row.at >= windowStart)?.seq ?? all.length + 1) - 1;
     const rows = all.filter((row) => row.seq > since && row.device_id !== deviceId);
     return {

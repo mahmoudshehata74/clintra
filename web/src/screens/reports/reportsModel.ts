@@ -2,7 +2,7 @@ import { csvFlag, csvMoney, csvNumber, csvText, writeCsv, type CsvCell } from ".
 import type { Piastres } from "../../domain/money";
 import { Role } from "../../domain/role";
 import { staffName } from "../../domain/staffName";
-import { addDaysToClinicDay, todayInCairo, type ClinicDay } from "../../domain/time";
+import { addDaysToClinicDay, clinicDay, isValidDay, type ClinicDay } from "../../domain/time";
 import { CancelReason, VisitStatus } from "../../domain/visitStatus";
 import {
   InvoiceStatus,
@@ -96,14 +96,9 @@ export const MAX_RANGE_DAYS = 366;
 
 export type RangeProblem = "invalid" | "reversed" | "too_long";
 
-const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 function isClinicDay(value: string): value is ClinicDay {
-  if (!DAY_PATTERN.test(value)) {
-    return false;
-  }
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  return isValidDay(value);
 }
 
 /** Why a typed range cannot be reported on, or null when it can. */
@@ -207,7 +202,7 @@ class Context {
   }
 
   instantInRange(instant: string): boolean {
-    return this.inRange(todayInCairo(new Date(instant)));
+    return this.inRange(clinicDay(new Date(instant)));
   }
 
   ofDoctor(practitionerId: string): boolean {

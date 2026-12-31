@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { carePlanStrings as PLAN_T, bookAllStrings as B } from "../src/screens/carePlan/strings";
 import { followUpsStrings as FU } from "../src/screens/followUps/strings";
-import { addDaysToClinicDay, cairoInstant, todayInCairo, weekdayOf } from "../src/domain/time";
+import { addDaysToClinicDay, cairoInstant, clinicDay, weekdayOf } from "../src/domain/time";
 import { formatSlashDayMonth } from "../src/domain/slashDate";
 import { gotoRealDay, OWNER_NAME, OWNER_PIN, putRows, readStore, reloadAs, sidebar, SIDEBAR, syncSettled } from "./support";
 
@@ -11,7 +11,7 @@ import { gotoRealDay, OWNER_NAME, OWNER_PIN, putRows, readStore, reloadAs, sideb
 
 const OWNER = { name: OWNER_NAME, pin: OWNER_PIN };
 const YASSER = "ياسر محمد";
-const TOMORROW = addDaysToClinicDay(todayInCairo(), 1);
+const TOMORROW = addDaysToClinicDay(clinicDay(), 1);
 type Stored = Record<string, unknown> & { id: string };
 
 async function openBookAll(page: Page): Promise<Locator> {
@@ -43,7 +43,7 @@ const results = (sheet: Locator) => sheet.getByRole("list", { name: B.resultsLab
 const week = (weeks: number) => addDaysToClinicDay(TOMORROW, 7 * weeks);
 
 test("books every suggested session a week apart, offline, linked to the plan, and kept after a reload", async ({ page }) => {
-  await page.clock.install({ time: new Date(cairoInstant(todayInCairo(), "08:00")) });
+  await page.clock.install({ time: new Date(cairoInstant(clinicDay(), "08:00")) });
   await gotoRealDay(page, OWNER);
   const sheet = await openBookAll(page);
   await startTomorrow(sheet);
@@ -82,7 +82,7 @@ test("books every suggested session a week apart, offline, linked to the plan, a
 });
 
 test("a taken time moves to the nearest free slot, a closed day says why, and a session can be left out or changed", async ({ page }) => {
-  await page.clock.install({ time: new Date(cairoInstant(todayInCairo(), "08:00")) });
+  await page.clock.install({ time: new Date(cairoInstant(clinicDay(), "08:00")) });
   await gotoRealDay(page, OWNER);
   await syncSettled(page);
   // Tomorrow's 9:00 taken by another patient; the week after closed for a conference.

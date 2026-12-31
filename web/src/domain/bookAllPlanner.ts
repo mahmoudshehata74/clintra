@@ -2,7 +2,7 @@ import type { Schedule, ScheduleException, Visit } from "../db/types";
 import { generateSlotTimes } from "./schedule";
 import { closureOn, scheduleOnDate } from "./scheduleExceptions";
 import { effectiveScheduleMode, ScheduleMode } from "./scheduleMode";
-import { addDaysToClinicDay, clockTimeInCairo, weekdayOf, type ClinicDay, type ClockTime } from "./time";
+import { addDaysToClinicDay, clinicMinutes, clockTimeInCairo, compareClinicTimes, weekdayOf, type ClinicDay, type ClockTime } from "./time";
 import { occupiesSlot } from "./visitStatus";
 
 /**
@@ -82,10 +82,8 @@ export function isBookable(proposal: Pick<Proposal, "status">): boolean {
   return proposal.status === ProposalStatus.Free || proposal.status === ProposalStatus.Moved;
 }
 
-function minutesOf(time: ClockTime): number {
-  const [hour, minute] = time.split(":").map(Number);
-  return hour * 60 + minute;
-}
+/** Minutes on the clinic day's clock, so a 00:30 slot is after 23:30 (domain/time.ts). */
+const minutesOf = clinicMinutes;
 
 /** The first chosen weekday on or after `day`, or null when none is chosen. */
 function nextChosenDay(day: ClinicDay, weekdays: ReadonlySet<number>): ClinicDay | null {
@@ -155,7 +153,7 @@ export function proposeOnDay(
   const length = schedule.slot_minutes ?? 0;
   const busy = new Set(taken.slots.get(day) ?? []);
   const held = holding.filter((visit) => visit.scheduled_at !== null).map((visit) => minutesOf(clockTimeInCairo(visit.scheduled_at!)));
-  const past = (slot: ClockTime) => input.now !== undefined && day === input.now.day && slot <= input.now.time;
+  const past = (slot: ClockTime) => input.now !== undefined && day === input.now.day && compareClinicTimes(slot, input.now.time) <= 0;
   const isFree = (slot: ClockTime) =>
     !past(slot) && !busy.has(slot) && !held.some((start) => Math.abs(start - minutesOf(slot)) < length);
   const wanted = time ?? times[0] ?? null;
@@ -170,7 +168,7 @@ export function proposeOnDay(
   const nearest = free.reduce((best, slot) => {
     const distance = Math.abs(minutesOf(slot) - target);
     const bestDistance = Math.abs(minutesOf(best) - target);
-    return distance < bestDistance || (distance === bestDistance && slot > best) ? slot : best;
+    return distance < bestDistance || (distance === bestDistance && compareClinicTimes(slot, best) > 0) ? slot : best;
   });
   return { ...base, time: nearest, status: ProposalStatus.Moved, requestedTime: wanted, mode: ScheduleMode.Slots };
 }

@@ -14,7 +14,7 @@ import { saveFailedStrings, sidebarStrings, timeFieldStrings } from "../src/comp
 // load without a "type: json" attribute. seededVisitsDate() itself is just
 // these two calls (see its own doc comment) — reproduced here against the
 // same pure domain/time.ts helpers rather than against the db module.
-import { addDaysToClinicDay, cairoInstant, mostRecentWeekdayOnOrBefore, todayInCairo, type ClinicDay, type ClockTime } from "../src/domain/time";
+import { addDaysToClinicDay, cairoInstant, mostRecentWeekdayOnOrBefore, clinicDay, type ClinicDay, type ClockTime } from "../src/domain/time";
 import { carePlanStrings } from "../src/screens/carePlan/strings";
 import { dayScreenStrings } from "../src/screens/day/strings";
 import { doctorDayStrings } from "../src/screens/doctor/strings";
@@ -41,7 +41,7 @@ export { DEV_SEED_PINS };
 // whenever this test process started), and what the app bar's date block
 // (AppShell.tsx) must show while that pin is active — see gotoSeededDay.
 const SEEDED_VISITS_WEEKDAY = 1; // Monday
-export const SEEDED_DAY = mostRecentWeekdayOnOrBefore(addDaysToClinicDay(todayInCairo(), -1), SEEDED_VISITS_WEEKDAY);
+export const SEEDED_DAY = mostRecentWeekdayOnOrBefore(addDaysToClinicDay(clinicDay(), -1), SEEDED_VISITS_WEEKDAY);
 export const SEEDED_APP_BAR_DATE = formatAppBarDate(SEEDED_DAY);
 
 // Display labels the lock-screen picker shows (formatActorLabel = "name (role)").
@@ -308,7 +308,7 @@ export async function labeledRowValue(scope: Locator, label: string): Promise<st
 // prescription print and audit specs.
 
 /** A clock time today, on the real day, as an instant for page.clock. */
-export const todayAt = (time: ClockTime) => new Date(cairoInstant(todayInCairo(), time));
+export const todayAt = (time: ClockTime) => new Date(cairoInstant(clinicDay(), time));
 
 export type Drug = { name: string; form?: string; instructions: string; duration?: string; note?: string };
 
@@ -320,7 +320,7 @@ export type Drug = { name: string; form?: string; instructions: string; duration
 export async function karimInRoom(
   page: Page,
   as: { name: string; pin: string } = { name: OWNER_NAME, pin: OWNER_PIN },
-  day: ClinicDay = todayInCairo(),
+  day: ClinicDay = clinicDay(),
 ): Promise<void> {
   // Resolve the day once: the host can cross Cairo midnight between these steps.
   const at = (time: ClockTime) => new Date(cairoInstant(day, time));
@@ -871,7 +871,7 @@ export async function fillVisitForm(page: Page, patientName: string, complaint: 
 
 export const KARIM_BIRTH_YEAR = 1992;
 export const KARIM_PHONE = "+201001234567";
-export const KARIM_AGE = Number(todayInCairo().slice(0, 4)) - KARIM_BIRTH_YEAR;
+export const KARIM_AGE = Number(clinicDay().slice(0, 4)) - KARIM_BIRTH_YEAR;
 
 /**
  * Fixture data the app has no screen for yet (a patient's birth year and
@@ -954,7 +954,7 @@ async function adjustKarimFixture(page: Page): Promise<{ patients: number; visit
 // given two drugs. Every service and patient is picked by name and the
 // clock is pinned, so desktop and mobile render the same data.
 export async function karimWorkspaceWithHistory(page: Page): Promise<void> {
-  const day = todayInCairo();
+  const day = clinicDay();
   const at = (time: ClockTime) => new Date(cairoInstant(day, time));
   await page.clock.install({ time: at("08:30") });
 
@@ -1082,7 +1082,7 @@ export const MESSAGE_PATIENTS = [
 ] as const;
 
 export async function bookMessagePatients(page: Page): Promise<(time: ClockTime) => Date> {
-  const day = todayInCairo();
+  const day = clinicDay();
   const at = (time: ClockTime) => new Date(cairoInstant(day, time));
   await recordWindowOpen(page);
   await page.clock.install({ time: at("08:30") });
@@ -1148,7 +1148,7 @@ export async function karimWorkspaceOnPlanDay(page: Page): Promise<ReturnType<Pa
 // the alert line, ياسمين called in at 09:28, كريم arrived 09:33 (the short
 // waiter, and next), هدى booked for later.
 export async function doctorDayFixture(page: Page): Promise<void> {
-  const day = todayInCairo();
+  const day = clinicDay();
   const at = (time: ClockTime) => new Date(cairoInstant(day, time));
   const service = "كشف عام";
   await page.clock.install({ time: at("08:30") });

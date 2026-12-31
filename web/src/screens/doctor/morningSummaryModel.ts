@@ -4,7 +4,7 @@ import { arabicCount, type ArabicCountForms } from "../../domain/arabicText";
 import { formatWeekdayDayMonth } from "../../domain/displayDate";
 import { daysAgoPhrase, daysSince } from "../../domain/followUps";
 import type { Piastres } from "../../domain/money";
-import { addDaysToClinicDay, clockTimeInCairo, todayInCairo, type ClinicDay, type Instant } from "../../domain/time";
+import { addDaysToClinicDay, clockTimeInCairo, clinicDay, type ClinicDay, type Instant } from "../../domain/time";
 import { occupiesSlot, VisitStatus } from "../../domain/visitStatus";
 import { formatMoneyAmount } from "../money";
 import type { FollowUpsModel } from "../followUps/followUpsModel";
@@ -116,7 +116,7 @@ function dayPhrase(day: ClinicDay, today: ClinicDay): string {
 }
 
 export function buildMorningSummary(sources: MorningSources): MorningSummary {
-  const today = todayInCairo(sources.now);
+  const today = clinicDay(sources.now);
   const { access, data, orgId } = sources;
   const mine = (visit: Pick<Visit, "org_id" | "practitioner_id">) =>
     visit.org_id === orgId && (access.practitionerId === null || visit.practitioner_id === access.practitionerId);
@@ -183,7 +183,7 @@ export function buildMorningSummary(sources: MorningSources): MorningSummary {
   if (access.money) {
     const range = owedReportRange(today);
     const owed = data.invoices.filter((invoice: Invoice) => {
-      const issued = todayInCairo(new Date(invoice.issued_at));
+      const issued = clinicDay(new Date(invoice.issued_at));
       return (
         invoice.org_id === orgId &&
         (access.reportPractitionerId === null || invoice.practitioner_id === access.reportPractitionerId) &&

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Piastres } from "../domain/money";
-import { todayInCairo } from "../domain/time";
+import { clinicDay } from "../domain/time";
 import { ClintraDatabase } from "./database";
 import { PaymentMethod } from "./types";
 import { markVisitInRoom } from "./visitAttendance";
@@ -60,7 +60,7 @@ describe("closeCashForDay", () => {
 
   it("records a close matching the actual expected total and the given collected amount", async () => {
     const invoice = await seedPaidInvoice();
-    const today = todayInCairo(new Date(invoice.issued_at));
+    const today = clinicDay(new Date(invoice.issued_at));
 
     const result = await closeCashForDay(db, {
       locationId: invoice.location_id,
@@ -80,7 +80,7 @@ describe("closeCashForDay", () => {
 
   it("records a non-zero difference along with its note", async () => {
     const invoice = await seedPaidInvoice();
-    const today = todayInCairo(new Date(invoice.issued_at));
+    const today = clinicDay(new Date(invoice.issued_at));
     const shortfall = (invoice.total - 50) as Piastres;
 
     const result = await closeCashForDay(db, {
@@ -100,7 +100,7 @@ describe("closeCashForDay", () => {
 
   it("adds the opening float to the expected total and stores it; the difference is counted minus that", async () => {
     const invoice = await seedPaidInvoice();
-    const today = todayInCairo(new Date(invoice.issued_at));
+    const today = clinicDay(new Date(invoice.issued_at));
 
     const result = await closeCashForDay(db, {
       locationId: invoice.location_id,
@@ -120,7 +120,7 @@ describe("closeCashForDay", () => {
 
   it("rejects a second close for the same location and date", async () => {
     const invoice = await seedPaidInvoice();
-    const today = todayInCairo(new Date(invoice.issued_at));
+    const today = clinicDay(new Date(invoice.issued_at));
 
     const first = await closeCashForDay(db, {
       locationId: invoice.location_id,
@@ -146,7 +146,7 @@ describe("closeCashForDay", () => {
 
   it("allows a close for the same location on a different date", async () => {
     const invoice = await seedPaidInvoice();
-    const today = todayInCairo(new Date(invoice.issued_at));
+    const today = clinicDay(new Date(invoice.issued_at));
 
     const first = await closeCashForDay(db, {
       locationId: invoice.location_id,

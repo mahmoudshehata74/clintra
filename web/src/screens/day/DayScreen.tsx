@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { canReorderQueue } from "../../domain/queueReorder";
 import PageMain from "../../components/PageMain";
 import Ltr from "../../components/Ltr";
+import { useClinicDay } from "../../components/useClinicDay";
 import Button from "../../components/ui/Button";
 import ToggleGroup from "../../components/ui/ToggleGroup";
 import { db } from "../../db/database";
@@ -43,7 +44,7 @@ import { moveWaitingVisit, sendVisitToEndOfQueue, undoSendVisitToEndOfQueue } fr
 import { undoMostRecentVisitMutation } from "../../db/visitUndo";
 import type { Piastres } from "../../domain/money";
 import { effectiveScheduleMode, ScheduleMode } from "../../domain/scheduleMode";
-import { addDaysToClinicDay, clockTimeInCairo, todayInCairo, type ClockTime } from "../../domain/time";
+import { addDaysToClinicDay, clockTimeInCairo, clinicDay, type ClockTime } from "../../domain/time";
 import { sessionStartOf, TURN_HISTORY_DAYS, turnHistory, type TurnContext, type TurnHistory } from "../../domain/turnInput";
 import { VisitStatus } from "../../domain/visitStatus";
 import { formatActorName } from "./actorLabel";
@@ -264,7 +265,8 @@ export default function DayScreen({
   const canSettings = access.allows("staff.manage", isOwner) || access.allows("services.manage", false) || access.allows("schedules.manage", false);
 
   const isSeedDayPinned = new URLSearchParams(window.location.search).get(SEED_DAY_QUERY_PARAM) === "1";
-  const today = isSeedDayPinned && staticData?.seededDay ? staticData.seededDay : todayInCairo();
+  const liveToday = useClinicDay();
+  const today = isSeedDayPinned && staticData?.seededDay ? staticData.seededDay : liveToday;
 
   // Hoisted above the loading guard below (with null-safe fallbacks) so the
   // title effect — which must run unconditionally, like every hook — can
@@ -466,7 +468,7 @@ export default function DayScreen({
       const responseByVisitId = latestResponses(await db.visit_responses.where("visit_id").anyOf(visits.map((visit) => visit.id)).toArray(),
         new Map(visits.map((visit) => [visit.id, visit.created_at])));
       const invoicesAtLocationToday = invoicesAtLocation.filter(
-        (invoice) => todayInCairo(new Date(invoice.issued_at)) === today,
+        (invoice) => clinicDay(new Date(invoice.issued_at)) === today,
       );
 
       const turnHistoryByPractitionerId = new Map<string, TurnHistory>();
@@ -922,7 +924,7 @@ export default function DayScreen({
     responseByVisitId: dynamicData.responseByVisitId,
     sentByVisitId: turnExtras.sentByVisitId,
   };
-  const turnDeskOn = turnExtras.settings.enabled && today === todayInCairo() && currentPractitionerScheduleState.kind === "scheduled";
+  const turnDeskOn = turnExtras.settings.enabled && today === liveToday && currentPractitionerScheduleState.kind === "scheduled";
   const turnNearRows = turnDeskOn ? buildNearList(turnDeskSources) : [];
   const turnLateRows = turnDeskOn ? buildLateList(turnDeskSources, lateStepReachedAt(turnExtras.delayChanges, delayMinutes)) : [];
   const activeServices = allServices.filter((service) => service.is_active);

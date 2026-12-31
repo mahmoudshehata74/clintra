@@ -1,7 +1,7 @@
 import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { registrationStrings } from "../src/auth/registrationStrings";
-import { cairoInstant, todayInCairo, weekdayOf, type ClinicDay } from "../src/domain/time";
+import { cairoInstant, clinicDay, weekdayOf, type ClinicDay } from "../src/domain/time";
 import { lockOverlay, login, putRows, readStore, rowFor, S, sidebar, SIDEBAR } from "../e2e/support";
 import { mintCode, type LiveOrg } from "./liveServer";
 
@@ -196,7 +196,7 @@ export async function setUpClinic(device: Device): Promise<void> {
   const { page } = device;
   await sidebar(page).getByRole("button", { name: SIDEBAR.navSettings, exact: true }).click();
   const settings = page.getByRole("dialog");
-  const weekday = S.weekdayNames[weekdayOf(todayInCairo())];
+  const weekday = S.weekdayNames[weekdayOf(clinicDay())];
   const today = settings.getByRole("listitem").filter({ hasText: weekday });
   await today.getByRole("button", { name: S.hoursEditAction, exact: true }).click();
   await today.getByRole("button", { name: S.hoursAddWorkingDayAction, exact: true }).click();
@@ -254,7 +254,7 @@ export async function firstEmptySlotTime(device: Device): Promise<string> {
  * Every other device receives them by pull.
  */
 export async function queueToday(device: Device, org: LiveOrg): Promise<void> {
-  const weekday = weekdayOf(todayInCairo());
+  const weekday = weekdayOf(clinicDay());
   const [deviceRow] = await readStore<{ id: string; membership_id: string }>(device.page, "device");
   const schedules = (await readStore<Record<string, unknown> & { id: string; weekday: number; rev: number }>(device.page, "schedules")).filter(
     (row) => row.weekday === weekday,
@@ -344,7 +344,7 @@ export async function queueOrderOf(device: Device, names: readonly string[]): Pr
 export async function bookDirect(device: Device, org: LiveOrg, date: ClinicDay, times: readonly string[]): Promise<string[]> {
   const [deviceRow] = await readStore<{ id: string; membership_id: string }>(device.page, "device");
   const visits = await readStore<Record<string, unknown> & { id: string; visit_date: string; practitioner_id: string; position: number }>(device.page, "visits");
-  const template = visits.find((visit) => visit.visit_date === todayInCairo());
+  const template = visits.find((visit) => visit.visit_date === clinicDay());
   expect(template, "a visit today to copy").toBeDefined();
   const taken = visits.filter((visit) => visit.visit_date === date && visit.practitioner_id === template!.practitioner_id);
   const firstPosition = taken.reduce((max, visit) => Math.max(max, visit.position), 0) + 1;

@@ -1,5 +1,5 @@
 import type { Prescription, PrescriptionItem } from "../db/types";
-import { addDaysToClinicDay, todayInCairo, type ClinicDay } from "./time";
+import { addDaysToClinicDay, clinicDay, type ClinicDay } from "./time";
 
 /** A drug's name as two lines are compared: trimmed, lower case, single spaces ("Amlodipine 5mg" = " amlodipine  5MG"). */
 export function normaliseDrugName(name: string): string {
@@ -37,7 +37,7 @@ export function runOutItems(
     if (prescription.printed_at === null) {
       return;
     }
-    const printedDay = todayInCairo(new Date(prescription.printed_at));
+    const printedDay = clinicDay(new Date(prescription.printed_at));
     const laterNames = new Set(own.slice(index + 1).flatMap((later) => itemsOf(later).map((item) => normaliseDrugName(item.name))));
     for (const item of itemsOf(prescription)) {
       const days = item.duration_days ?? null;

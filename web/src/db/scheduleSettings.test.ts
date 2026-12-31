@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { generateSlotTimes } from "../domain/schedule";
 import { ScheduleMode } from "../domain/scheduleMode";
-import { addDaysToClinicDay, todayInCairo, weekdayOf } from "../domain/time";
+import { addDaysToClinicDay, clinicDay, weekdayOf } from "../domain/time";
 import { VisitStatus } from "../domain/visitStatus";
 import { ClintraDatabase } from "./database";
 import { addWorkingDay, removeWorkingDay, updateWorkingHours, workingDayTemplate } from "./scheduleSettings";
@@ -165,7 +165,7 @@ describe("addWorkingDay / removeWorkingDay", () => {
   it("turns a working day off and back on, with the most common hours and the same mode, audited and queued", async () => {
     await seedDatabase(db);
     const scope = await slotsPractitionerScope();
-    const weekday = (weekdayOf(todayInCairo()) + 3) % 7;
+    const weekday = (weekdayOf(clinicDay()) + 3) % 7;
 
     expect(await removeWorkingDay(db, { ...scope, weekday })).toEqual({ ok: true });
     expect((await schedulesForSlotsPractitioner()).some((s) => s.weekday === weekday)).toBe(false);
@@ -196,7 +196,7 @@ describe("addWorkingDay / removeWorkingDay", () => {
   it("refuses to add a working day that already is one, or hours that end before they start", async () => {
     await seedDatabase(db);
     const scope = await slotsPractitionerScope();
-    const weekday = weekdayOf(todayInCairo());
+    const weekday = weekdayOf(clinicDay());
 
     expect(await addWorkingDay(db, { ...scope, weekday, startTime: "09:00", endTime: "17:00" })).toEqual({
       ok: false,
@@ -219,7 +219,7 @@ describe("addWorkingDay / removeWorkingDay", () => {
     expect(await removeWorkingDay(db, { ...scope, weekday: seededWeekday })).toEqual({ ok: false, reason: "not_working_day" });
 
     // A day next week on another weekday than the one just turned off.
-    const nextWeek = addDaysToClinicDay(todayInCairo(), weekdayOf(todayInCairo()) === seededWeekday ? 8 : 7);
+    const nextWeek = addDaysToClinicDay(clinicDay(), weekdayOf(clinicDay()) === seededWeekday ? 8 : 7);
     const [seeded] = (await db.visits.toArray()).filter((visit) => visit.practitioner_id === scope.practitionerId);
     await db.visits.put({ ...seeded, id: "upcoming-visit", visit_date: nextWeek, status: VisitStatus.Booked, position: 99 });
     const upcomingWeekday = weekdayOf(nextWeek);

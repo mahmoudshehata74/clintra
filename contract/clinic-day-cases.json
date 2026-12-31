@@ -1,0 +1,67 @@
+{
+  "description": "The clinic's day (START-5): it ends at 06:00 on the Cairo wall clock, so 00:00 to 05:59 belong to the evening before. One rule, run by web/src/domain/time.test.ts, api/tests/Unit/ClinicDayTest.php and the SQL clinic_day() function. Instants are UTC. Cairo is UTC+2, and UTC+3 from 00:00 on the last Friday of April to 24:00 on the last Thursday of October (2026: 24 April, 29 October).",
+  "day_ends_at": "06:00",
+  "day_of": [
+    { "name": "23:59 on Thursday is Thursday", "instant": "2026-12-31T21:59:00Z", "clinic_day": "2026-12-31", "calendar_day": "2026-12-31" },
+    { "name": "00:00 on Friday is still Thursday's clinic day", "instant": "2026-12-31T22:00:00Z", "clinic_day": "2026-12-31", "calendar_day": "2027-01-01" },
+    { "name": "00:40 on the 1st belongs to the last day of the month before", "instant": "2026-12-31T22:40:00Z", "clinic_day": "2026-12-31", "calendar_day": "2027-01-01" },
+    { "name": "05:59 is still the evening before", "instant": "2027-01-01T03:59:00Z", "clinic_day": "2026-12-31", "calendar_day": "2027-01-01" },
+    { "name": "05:59:59 is still the evening before", "instant": "2027-01-01T03:59:59Z", "clinic_day": "2026-12-31", "calendar_day": "2027-01-01" },
+    { "name": "06:00 starts the new day", "instant": "2027-01-01T04:00:00Z", "clinic_day": "2027-01-01", "calendar_day": "2027-01-01" },
+    { "name": "noon is the same day", "instant": "2027-01-01T10:00:00Z", "clinic_day": "2027-01-01", "calendar_day": "2027-01-01" },
+    { "name": "spring forward: 23:59 before the jump", "instant": "2026-04-23T21:59:00Z", "clinic_day": "2026-04-23", "calendar_day": "2026-04-23" },
+    { "name": "spring forward: 01:00 just after the jump is the evening before", "instant": "2026-04-23T22:00:00Z", "clinic_day": "2026-04-23", "calendar_day": "2026-04-24" },
+    { "name": "spring forward: 05:59 summer time is the evening before", "instant": "2026-04-24T02:59:00Z", "clinic_day": "2026-04-23", "calendar_day": "2026-04-24" },
+    { "name": "spring forward: 06:00 summer time starts the new day (not 07:00)", "instant": "2026-04-24T03:00:00Z", "clinic_day": "2026-04-24", "calendar_day": "2026-04-24" },
+    { "name": "spring forward: 06:30 summer time is the new day", "instant": "2026-04-24T03:30:00Z", "clinic_day": "2026-04-24", "calendar_day": "2026-04-24" },
+    { "name": "fall back: the first 23:30", "instant": "2026-10-29T20:30:00Z", "clinic_day": "2026-10-29", "calendar_day": "2026-10-29" },
+    { "name": "fall back: the second 23:30", "instant": "2026-10-29T21:30:00Z", "clinic_day": "2026-10-29", "calendar_day": "2026-10-29" },
+    { "name": "fall back: 00:00 winter time is the evening before", "instant": "2026-10-29T22:00:00Z", "clinic_day": "2026-10-29", "calendar_day": "2026-10-30" },
+    { "name": "fall back: 05:59 winter time is the evening before", "instant": "2026-10-30T03:59:00Z", "clinic_day": "2026-10-29", "calendar_day": "2026-10-30" },
+    { "name": "fall back: 06:00 winter time starts the new day (not 05:00)", "instant": "2026-10-30T04:00:00Z", "clinic_day": "2026-10-30", "calendar_day": "2026-10-30" },
+    { "name": "fall back: 05:00 winter time is still the evening before", "instant": "2026-10-30T03:00:00Z", "clinic_day": "2026-10-29", "calendar_day": "2026-10-30" }
+  ],
+  "instant_of": [
+    { "name": "an evening time is on the clinic day's own date", "day": "2026-12-31", "time": "20:00", "instant": "2026-12-31T18:00:00.000Z" },
+    { "name": "23:30 is on the clinic day's own date", "day": "2026-12-31", "time": "23:30", "instant": "2026-12-31T21:30:00.000Z" },
+    { "name": "00:30 is the next morning", "day": "2026-12-31", "time": "00:30", "instant": "2026-12-31T22:30:00.000Z" },
+    { "name": "05:59 is the next morning", "day": "2026-12-31", "time": "05:59", "instant": "2027-01-01T03:59:00.000Z" },
+    { "name": "06:00 is the clinic day's start", "day": "2026-12-31", "time": "06:00", "instant": "2026-12-31T04:00:00.000Z" },
+    { "name": "spring forward: 22:30 the evening before the jump is winter time", "day": "2026-04-23", "time": "22:30", "instant": "2026-04-23T20:30:00.000Z" },
+    { "name": "spring forward: 00:30 does not exist and reads as 01:30 summer time", "day": "2026-04-23", "time": "00:30", "instant": "2026-04-23T22:30:00.000Z" },
+    { "name": "spring forward: 02:00 after the jump is summer time", "day": "2026-04-23", "time": "02:00", "instant": "2026-04-23T23:00:00.000Z" },
+    { "name": "spring forward: 06:00 the next day is summer time", "day": "2026-04-24", "time": "06:00", "instant": "2026-04-24T03:00:00.000Z" },
+    { "name": "fall back: 22:30 is still summer time", "day": "2026-10-29", "time": "22:30", "instant": "2026-10-29T19:30:00.000Z" },
+    { "name": "fall back: 23:30 happens twice and reads as the second, winter time", "day": "2026-10-29", "time": "23:30", "instant": "2026-10-29T21:30:00.000Z" },
+    { "name": "fall back: 00:30 after the change is winter time", "day": "2026-10-29", "time": "00:30", "instant": "2026-10-29T22:30:00.000Z" }
+  ],
+  "sessions": [
+    { "name": "a morning session", "start": "09:00", "end": "17:00", "valid": true, "start_minute": 180, "end_minute": 660 },
+    { "name": "an evening session to 01:00 ends the next morning", "start": "20:00", "end": "01:00", "valid": true, "start_minute": 840, "end_minute": 1140 },
+    { "name": "an evening session may end at 06:00", "start": "20:00", "end": "06:00", "valid": true, "start_minute": 840, "end_minute": 1440 },
+    { "name": "an evening session may not end past 06:00", "start": "20:00", "end": "07:00", "valid": false },
+    { "name": "an end equal to the start is refused", "start": "20:00", "end": "20:00", "valid": false },
+    { "name": "an end of 09:00 after a 17:00 start would be the next day's morning", "start": "17:00", "end": "09:00", "valid": false },
+    { "name": "a whole clinic day", "start": "06:00", "end": "05:59", "valid": true, "start_minute": 0, "end_minute": 1439 },
+    { "name": "a session that starts after midnight belongs to the evening before", "start": "00:30", "end": "03:00", "valid": true, "start_minute": 1110, "end_minute": 1260 },
+    { "name": "a session may not cross 06:00", "start": "05:00", "end": "07:00", "valid": false },
+    { "name": "a session to midnight", "start": "23:00", "end": "00:00", "valid": true, "start_minute": 1020, "end_minute": 1080 },
+    { "name": "a session after midnight may not end before its start", "start": "02:00", "end": "01:00", "valid": false }
+  ],
+  "overlaps": [
+    { "name": "touching sessions do not overlap", "a": ["16:00", "20:00"], "b": ["20:00", "23:00"], "overlap": false },
+    { "name": "an evening session to 01:00 overlaps one at 00:30", "a": ["20:00", "01:00"], "b": ["00:30", "03:00"], "overlap": true },
+    { "name": "an evening session to 01:00 and one from 01:00", "a": ["20:00", "01:00"], "b": ["01:00", "03:00"], "overlap": false },
+    { "name": "a morning session and an evening session", "a": ["09:00", "13:00"], "b": ["18:00", "02:00"], "overlap": false },
+    { "name": "an evening session to 02:00 overlaps one from 23:00 to 00:00", "a": ["20:00", "02:00"], "b": ["23:00", "00:00"], "overlap": true }
+  ],
+  "words": [
+    { "name": "00:30 on Friday is Thursday night", "instant": "2026-12-31T22:30:00Z", "text": "الجمعة 12:30 بعد نص الليل (ليلة الجمعة)" },
+    { "name": "00:00 is 12:00 after midnight", "instant": "2026-12-31T22:00:00Z", "text": "الجمعة 12:00 بعد نص الليل (ليلة الجمعة)" },
+    { "name": "05:59 is still after midnight", "instant": "2027-01-01T03:59:00Z", "text": "الجمعة 5:59 بعد نص الليل (ليلة الجمعة)" },
+    { "name": "01:15 on Thursday is Wednesday night", "instant": "2026-12-30T23:15:00Z", "text": "الخميس 1:15 بعد نص الليل (ليلة الخميس)" },
+    { "name": "06:00 is a morning time", "instant": "2027-01-01T04:00:00Z", "text": null },
+    { "name": "23:59 is an evening time", "instant": "2026-12-31T21:59:00Z", "text": null },
+    { "name": "a time is read on the Cairo clock in summer", "instant": "2026-07-01T21:30:00Z", "text": "الخميس 12:30 بعد نص الليل (ليلة الخميس)" }
+  ]
+}

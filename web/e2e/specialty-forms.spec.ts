@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { addDaysToClinicDay, cairoInstant, todayInCairo } from "../src/domain/time";
+import { addDaysToClinicDay, cairoInstant, clinicDay } from "../src/domain/time";
 import { formBuilderStrings as B } from "../src/screens/day/formBuilderStrings";
 import { specialtyFormStrings as F } from "../src/screens/visit/strings";
 import {
@@ -93,14 +93,14 @@ test("the physiotherapy form reads the patient's earlier sessions beside today's
   const visits = await readStore<Record<string, unknown> & { id: string; patient_id: string; visit_date: string }>(page, "visits");
   const patients = await readStore<{ id: string; full_name: string }>(page, "patients");
   const karim = patients.find((row) => row.full_name === PATIENTS.karim)!;
-  const today = visits.find((row) => row.patient_id === karim.id && row.visit_date === todayInCairo())!;
+  const today = visits.find((row) => row.patient_id === karim.id && row.visit_date === clinicDay())!;
   const definitions = await readStore<{ id: string; template_id: string; is_current: boolean; schema: { fields: { key: string }[] } }>(page, "form_definitions");
   const physio = definitions.find((row) => row.is_current && row.schema.fields.some((field) => field.key === "range_of_motion"))!;
   const earlier = [
     { days: 14, pain: 7, bend: 85 },
     { days: 7, pain: 5, bend: 95 },
   ].flatMap(({ days, pain, bend }, index) => {
-    const day = addDaysToClinicDay(todayInCairo(), -days);
+    const day = addDaysToClinicDay(clinicDay(), -days);
     const { unique_scheduled_at: _slot, ...base } = today;
     void _slot;
     const visit = { ...base, id: crypto.randomUUID(), visit_date: day, position: 90 + index, scheduled_at: null, status: "completed",

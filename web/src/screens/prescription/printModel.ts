@@ -4,7 +4,7 @@ import type { VisitFormFieldValues } from "../../db/visitForm";
 import { formatPrescriptionNumber } from "../../domain/numberSeries";
 import { practitionerTitleOf, syndicateNumberOf } from "../../domain/practitionerProfile";
 import { formatSlashDate } from "../../domain/slashDate";
-import { todayInCairo } from "../../domain/time";
+import { calendarDayInCairo, compareClinicTimes } from "../../domain/time";
 import type { PrintClinicLines } from "../day/printClinic";
 import { dayScreenStrings } from "../day/strings";
 import { computeAge } from "../doctor/doctorDay";
@@ -106,7 +106,7 @@ export function buildRxPrintModel(input: RxPrintInput): RxPrintModel {
     clinic: input.clinic,
     hours: buildRxHoursGroups(input.schedules),
     number: formatPrescriptionNumber(prescription),
-    date: formatSlashDate(todayInCairo(issuedAt)),
+    date: formatSlashDate(calendarDayInCairo(issuedAt)),
     patientName: patient?.full_name ?? "",
     age: computeAge(patient?.birth_year ?? null, issuedAt),
     diagnosis:
@@ -142,7 +142,7 @@ export function buildRxHoursGroups(
   for (const weekday of PAPER_WEEK) {
     const ranges = schedules
       .filter((schedule) => schedule.weekday === weekday)
-      .sort((a, b) => a.start_time.localeCompare(b.start_time))
+      .sort((a, b) => compareClinicTimes(a.start_time, b.start_time))
       .map((schedule) => `${schedule.start_time}–${schedule.end_time}`);
     const key = ranges.length === 0 ? null : ranges.join(" ");
     const last = runs.at(-1);

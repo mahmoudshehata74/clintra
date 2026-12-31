@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { followUpsStrings as FU } from "../src/screens/followUps/strings";
-import { addDaysToClinicDay, formatCairoDisplayDate, todayInCairo } from "../src/domain/time";
+import { addDaysToClinicDay, formatCairoDisplayDate, clinicDay } from "../src/domain/time";
 import { formatSlashDayMonth } from "../src/domain/slashDate";
 import { withDoctorPrefix } from "../src/screens/day/doctorName";
 import {
@@ -55,7 +55,7 @@ test("the doctor sets a follow-up in the visit, offline, and it is still there a
   let workspace = await openVisitSheet(page);
   const section = followUpSection(workspace);
   await expect(section).toBeVisible();
-  const visitDay = todayInCairo();
+  const visitDay = clinicDay();
 
   await page.context().setOffline(true);
   await section.getByRole("button", { name: VISIT.followUpTwoWeeks, exact: true }).click();
@@ -102,7 +102,7 @@ test("the front desk sees only what the doctor set, and cannot set it", async ({
   await reloadAs(page, DESK);
   const asDesk = await openVisitSheet(page);
   await expect(followUpSection(asDesk)).toHaveCount(0);
-  await expect(asDesk.getByText(`${VISIT.followUpHeading}:`)).toContainText(formatSlashDayMonth(addDaysToClinicDay(todayInCairo(), 7)));
+  await expect(asDesk.getByText(`${VISIT.followUpHeading}:`)).toContainText(formatSlashDayMonth(addDaysToClinicDay(clinicDay(), 7)));
 });
 
 test("the follow-ups page lists each group with its count and the doctor and reminder on a row", async ({ page }) => {
@@ -145,7 +145,7 @@ test("the owner sees the stalled plans' value; a reminder opens WhatsApp with th
   await tab(page, FU.tabOverdue).click();
   await row(page, DEMO.overdue[0]).getByRole("button", { name: FU.sendReminder, exact: true }).click();
   const sheet = sendSheet(page);
-  const due = addDaysToClinicDay(todayInCairo(), -20);
+  const due = addDaysToClinicDay(clinicDay(), -20);
   expect(await sheet.getByLabel(MSG.sendBodyLabel, { exact: true }).inputValue()).toContain(`ميعاد متابعتك يوم ${formatCairoDisplayDate(due)}`);
   await sheet.getByRole("button", { name: MSG.openWhatsApp, exact: true }).click();
   await expect(sheet).toBeHidden();
@@ -220,8 +220,8 @@ test("مقترح النهارده suggests a follow-up due today, once", async (
   await gotoRealDay(page);
   await syncSettled(page);
   const followUps = await readStore<StoredFollowUp>(page, "follow_ups");
-  const week = followUps.find((followUp) => followUp.due_date > todayInCairo())!;
-  await putRows(page, [{ store: "follow_ups", value: { ...week, due_date: todayInCairo() } }]);
+  const week = followUps.find((followUp) => followUp.due_date > clinicDay())!;
+  await putRows(page, [{ store: "follow_ups", value: { ...week, due_date: clinicDay() } }]);
   await reloadAs(page, DESK);
 
   await openMessagesPage(page);

@@ -1,6 +1,6 @@
 import type { Schedule, Visit } from "../db/types";
 import { computeRoundedMedian } from "./consultStats";
-import { addDaysToClinicDay, cairoInstant, type ClinicDay } from "./time";
+import { addDaysToClinicDay, clinicInstant, type ClinicDay } from "./time";
 import { computeTurn, type TurnInput, type TurnMode, type TurnResult, type TurnVisit } from "./turn";
 import { VisitStatus } from "./visitStatus";
 
@@ -65,7 +65,7 @@ export function turnHistory(
 
 /** The session's start on `day`: the day's hours (an exception already folded in), as an instant. */
 export function sessionStartOf(schedule: Pick<Schedule, "start_time"> | undefined, day: ClinicDay): string | null {
-  return schedule ? cairoInstant(day, schedule.start_time) : null;
+  return schedule ? clinicInstant(day, schedule.start_time) : null;
 }
 
 /**

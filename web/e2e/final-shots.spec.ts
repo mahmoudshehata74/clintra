@@ -10,7 +10,7 @@ import { weeklyStrings as W } from "../src/screens/reports/strings";
 import { visitWorkspaceStrings as V } from "../src/screens/visit/strings";
 import { reviewStrings as R } from "../src/visitReview/reviewModel";
 import { morningStrings as M } from "../src/screens/doctor/strings";
-import { addDaysToClinicDay, cairoInstant, todayInCairo } from "../src/domain/time";
+import { addDaysToClinicDay, cairoInstant, clinicDay } from "../src/domain/time";
 import { closeSheet, gotoRealDay, karimInRoom, openDoctorDay, openProfileFromSearch, openVisitSheet, OWNER_NAME, OWNER_PIN, S, sidebar, SIDEBAR, SLOTS_DR } from "./support";
 
 // The final screenshots of phases 2 and 4 (local/build/START.md, REPORT item 5): each new screen of the running demo
@@ -50,7 +50,7 @@ test("@screenshot s21 weekly report", async ({ page }, info) => {
 
 test("@screenshot s22 morning summary", async ({ page }, info) => {
   // The card is a morning's (e2e/morning-summary.spec.ts): the next Monday at 08:00, so the demo's lines all show.
-  const today = todayInCairo();
+  const today = clinicDay();
   const monday = addDaysToClinicDay(today, ((8 - new Date(`${today}T00:00:00Z`).getUTCDay()) % 7) || 7);
   await page.clock.install({ time: new Date(cairoInstant(monday, "08:00")) });
   await gotoRealDay(page, OWNER);

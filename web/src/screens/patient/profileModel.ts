@@ -25,7 +25,7 @@ import { carePlanStalledDays, carePlanStalledLabel, deriveCarePlanSessions, isCa
 import { MESSAGE_TEMPLATES } from "../../domain/messageTemplates";
 import type { Piastres } from "../../domain/money";
 import { formatEgyptianPhoneForDisplay } from "../../domain/phone";
-import { todayInCairo, type ClinicDay, type Instant } from "../../domain/time";
+import { calendarDayInCairo, clinicDay, type ClinicDay, type Instant } from "../../domain/time";
 import { VisitStatus } from "../../domain/visitStatus";
 import { followUpProgress, followUpStands } from "../../domain/followUps";
 import { formatShortClock } from "../carePlan/carePlanModel";
@@ -156,7 +156,7 @@ export function buildProfileHero(source: PatientProfileSource, now: Date): Profi
         ? T.planStopped
         : T.planOngoing;
     planStat = { planId: plan.id, label };
-    const stalledDays = carePlanStalledDays(plan, sessions, todayInCairo(now));
+    const stalledDays = carePlanStalledDays(plan, sessions, clinicDay(now));
     stalledLine = stalledDays === null ? null : carePlanStalledLabel(stalledDays);
   }
   return {
@@ -396,7 +396,7 @@ function prescriptionEvents(
         {
           key: `rx:${prescription.id}`,
           kind: "rx",
-          day: todayInCairo(new Date(prescription.created_at)),
+          day: clinicDay(new Date(prescription.created_at)),
           at: prescription.created_at,
           time: clock(prescription.created_at),
           title: T.rxTitle,
@@ -414,7 +414,7 @@ function prescriptionEvents(
       {
         key: `rx:${prescription.id}`,
         kind: "rx",
-        day: todayInCairo(new Date(prescription.created_at)),
+        day: clinicDay(new Date(prescription.created_at)),
         at: prescription.created_at,
         time: clock(prescription.created_at),
         title: `${T.rxTitle} · ${countPhrase(items.length, RX_COUNT_FORMS)}`,
@@ -439,7 +439,7 @@ function messageEvents(source: PatientProfileSource): ProfileEvent[] {
     return {
       key: `msg:${message.id}`,
       kind: "msg",
-      day: todayInCairo(new Date(message.attempted_at)),
+      day: clinicDay(new Date(message.attempted_at)),
       at: message.attempted_at,
       time: clock(message.attempted_at),
       title: `${name} · ${channel}`,
@@ -472,7 +472,7 @@ function paymentEvents(source: PatientProfileSource): ProfileEvent[] {
       {
         key: `pay:${payment.id}`,
         kind: "pay",
-        day: todayInCairo(new Date(payment.created_at)),
+        day: clinicDay(new Date(payment.created_at)),
         at: payment.created_at,
         time: clock(payment.created_at),
         title: `${T.payTitle} · ${formatMoneyAmount(payment.amount)} ${T.currencyUnit} ${method}`,
@@ -540,7 +540,7 @@ function followUpEvents(source: PatientProfileSource, today: ClinicDay): Profile
     return [{
       key: `fu:${followUp.id}`,
       kind: "fu" as const,
-      day: closed ? todayInCairo(new Date(followUp.closed_at!)) : followUp.due_date,
+      day: closed ? clinicDay(new Date(followUp.closed_at!)) : followUp.due_date,
       at: closed ? followUp.closed_at : null,
       time: null,
       title: closed ? T.followUpClosedTitle : T.followUpTitle,
@@ -572,7 +572,7 @@ export function buildProfileEvents(source: PatientProfileSource, clinical = true
     ...messageEvents(source),
     ...paymentEvents(source),
     ...attachmentEvents(source, clinical),
-    ...followUpEvents(source, todayInCairo()),
+    ...followUpEvents(source, calendarDayInCairo()),
   ].sort(
     (a, b) =>
       b.day.localeCompare(a.day) ||
@@ -672,7 +672,7 @@ export function profileDayHeading(day: ClinicDay, today: ClinicDay, planStartDay
 
 /** The Cairo days the patient's plans started on. */
 export function planStartDays(plans: readonly Pick<CarePlan, "started_at">[]): Set<ClinicDay> {
-  return new Set(plans.map((plan) => todayInCairo(new Date(plan.started_at))));
+  return new Set(plans.map((plan) => clinicDay(new Date(plan.started_at))));
 }
 
 /** Events (already newest first) grouped by day, in the same order, each day with its heading. */

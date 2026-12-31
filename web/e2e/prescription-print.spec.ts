@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { todayInCairo } from "../src/domain/time";
+import { clinicDay } from "../src/domain/time";
 import {
   addDrug,
   advanceRowTo,
@@ -35,7 +35,7 @@ import {
 // asserted to open the dialog exactly once and the print target stays
 // mounted for inspection. The page clock is pinned to a morning before the
 // seeded slots schedule opens (karimInRoom), as in visit-workspace.spec.ts.
-const [YEAR, MONTH, DAY] = todayInCairo().split("-").map(Number);
+const [YEAR, MONTH, DAY] = clinicDay().split("-").map(Number);
 const TODAY_ON_PAPER = `${DAY} / ${MONTH} / ${YEAR}`;
 // domain/auditVerb.ts's verb for the first print.
 const PRINT_VERB = "طبع الوصفة";

@@ -2,6 +2,7 @@
 
 namespace App\Support\Sync;
 
+use App\Support\ClinicDay;
 use App\Support\Forms\FormSchema;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -214,6 +215,12 @@ class SyncOpApplier
 
         if ($attachmentRule !== null) {
             return $attachmentRule;
+        }
+
+        $scheduleRule = $this->applyScheduleRule($op, $table);
+
+        if ($scheduleRule !== null) {
+            return $scheduleRule;
         }
 
         $turnSettingsRule = $this->applyTurnSettingsRule($op, $table, $currentOrgId);
@@ -1393,6 +1400,46 @@ class SyncOpApplier
      *
      * @return array{op_id: string, status: string, reason: string}|null
      */
+    /**
+     * A doctor's weekly hours (START-5): an end before the start is the next morning, up to 06:00, and an end equal to
+     * the start is refused (`schedule_invalid`); two sessions of one doctor on one weekday may not overlap, in any
+     * branch, read on the clinic day's clock (`schedule_overlap`). App\Support\ClinicDay, as the device's
+     * web/src/db/scheduleSettings.ts. Only a create or a change of the hours is checked: a row already stored as it is
+     * stays writable for its other columns.
+     */
+    private function applyScheduleRule(array $op, string $table): ?array
+    {
+        if ($table !== 'schedules' || $op['action'] === 'delete') {
+            return null;
+        }
+        $payload = is_array($op['payload'] ?? null) ? $op['payload'] : [];
+        $stored = $op['action'] === 'update' ? DB::table('schedules')->where('id', $op['entity_id'])->first() : null;
+        if ($op['action'] === 'update' && ($stored === null || (! array_key_exists('start_time', $payload) && ! array_key_exists('end_time', $payload)))) {
+            return null;
+        }
+        $row = array_merge($stored === null ? [] : (array) $stored, $payload);
+        $start = $row['start_time'] ?? null;
+        $end = $row['end_time'] ?? null;
+        $clock = '/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/';
+        if (! is_string($start) || ! is_string($end) || preg_match($clock, $start) !== 1 || preg_match($clock, $end) !== 1
+            || ClinicDay::session($start, $end) === null) {
+            return $this->rejected($op, 'schedule_invalid');
+        }
+        if (! is_string($row['practitioner_id'] ?? null) || ! Str::isUuid($row['practitioner_id']) || ! is_int($row['weekday'] ?? null)) {
+            return null;
+        }
+        // Every branch's rows of that doctor and weekday the clinic can read (schedules are org-wide).
+        $others = DB::table('schedules')->where('practitioner_id', $row['practitioner_id'])->where('weekday', $row['weekday'])
+            ->where('id', '<>', $op['entity_id'])->get(['start_time', 'end_time']);
+        foreach ($others as $other) {
+            if (ClinicDay::overlap($start, $end, (string) $other->start_time, (string) $other->end_time)) {
+                return $this->rejected($op, 'schedule_overlap');
+            }
+        }
+
+        return null;
+    }
+
     private function applyTurnSettingsRule(array $op, string $table, string $orgId): ?array
     {
         if ($table !== 'turn_settings') {
@@ -1650,7 +1697,7 @@ class SyncOpApplier
         $valid = $visit !== null && in_array($visit->status, ['booked', 'confirmed'], true)
             && is_string($row['token_hash'] ?? null) && preg_match('/^[0-9a-f]{64}$/', $row['token_hash']) === 1
             && $this->isTimestamp($row['expires_at'] ?? null) && $this->isTimestamp($row['created_at'] ?? null)
-            && Carbon::parse($row['expires_at'])->lte(Carbon::parse($visit->visit_date, 'Africa/Cairo')->addDay()->setTime(6, 0))
+            && Carbon::parse($row['expires_at'])->lte(ClinicDay::end((string) $visit->visit_date))
             && Carbon::parse($row['expires_at'])->gt(Carbon::parse($row['created_at']));
         if (! $valid) {
             return $this->rejected($op, 'visit_link_invalid');

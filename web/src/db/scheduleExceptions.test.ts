@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { addDaysToClinicDay, cairoInstant, todayInCairo, type ClinicDay } from "../domain/time";
+import { addDaysToClinicDay, cairoInstant, clinicDay, type ClinicDay } from "../domain/time";
 import { VisitStatus } from "../domain/visitStatus";
 import { runSyncCycle } from "../sync/engine";
 import { FakeTransport } from "../sync/fakeTransport";
@@ -11,7 +11,7 @@ import { ScheduleExceptionType, type ScheduleException, type Visit } from "./typ
 let db: ClintraDatabase;
 let practitionerId: string;
 const NOW = new Date();
-const TODAY = todayInCairo(NOW);
+const TODAY = clinicDay(NOW);
 const LATER = addDaysToClinicDay(TODAY, 10) as ClinicDay;
 
 beforeEach(async () => {

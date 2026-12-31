@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ClinicDay;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -33,7 +34,8 @@ function ltClinic(): array
     $test->fx()->table('organizations')->where('id', $orgId)->update(['name' => 'عيادة النور التجريبية']);
     $test->fx()->table('locations')->where('id', $locationId)->update(['name' => 'فرع التجربة', 'phone' => '+20221234567']);
     $doctor = $test->makePractitioner($orgId, $test->makeSpecialtyTemplate(null), 'د. منير التجريبي');
-    $today = now('Africa/Cairo')->toDateString();
+    // The clinic's day, not the calendar's: past midnight the evening's queue is still today's.
+    $today = ClinicDay::today();
     $test->fx()->table('turn_settings')->insert(['id' => (string) Str::uuid(), 'org_id' => $orgId, 'location_id' => $locationId,
         'enabled' => true, 'near_at' => 3, 'updated_by' => $credential['membershipId'], 'updated_at' => now()->toIso8601String()]);
     ltSynced($credential, now()->subMinute());
@@ -178,7 +180,7 @@ test('before the doctor starts: the start, the number, and a refresh every 5 min
     $clinic = ltClinic();
     $ids = ltQueue($clinic, [['booked', null, null], ['booked', null, null], ['booked', null, null]]);
     $this->fx()->table('schedules')->insert(['id' => (string) Str::uuid(), 'practitioner_id' => $clinic['doctor'], 'location_id' => $clinic['locationId'],
-        'weekday' => now('Africa/Cairo')->dayOfWeek, 'start_time' => '23:59', 'end_time' => '23:59', 'mode' => 'queue', 'slot_minutes' => 15]);
+        'weekday' => Carbon::parse($clinic['today'])->dayOfWeek, 'start_time' => '23:59', 'end_time' => '23:59', 'mode' => 'queue', 'slot_minutes' => 15]);
 
     expect(ltPage(ltLink($clinic, $ids[2])))->toContain('<b class="num">2</b>')->toContain('الدكتور بيبدأ حوالي')
         ->toContain('نمرتك 3. متنزلش دلوقتي.')->toContain('content="300;url=')->not->toContain('أنا في الطريق');
@@ -188,7 +190,7 @@ test('before the start with every device of the clinic off: the number and the s
     $clinic = ltClinic();
     $ids = ltQueue($clinic, [['booked', null, null], ['booked', null, null], ['booked', null, null]]);
     $this->fx()->table('schedules')->insert(['id' => (string) Str::uuid(), 'practitioner_id' => $clinic['doctor'], 'location_id' => $clinic['locationId'],
-        'weekday' => now('Africa/Cairo')->dayOfWeek, 'start_time' => '23:59', 'end_time' => '23:59', 'mode' => 'queue', 'slot_minutes' => 15]);
+        'weekday' => Carbon::parse($clinic['today'])->dayOfWeek, 'start_time' => '23:59', 'end_time' => '23:59', 'mode' => 'queue', 'slot_minutes' => 15]);
     ltSynced($clinic['credential'], now()->subHours(9));
 
     expect(ltPage(ltLink($clinic, $ids[2])))->toContain('نمرتك 3')->toContain('الدكتور بيبدأ حوالي')->toContain('عايز أأجّل')

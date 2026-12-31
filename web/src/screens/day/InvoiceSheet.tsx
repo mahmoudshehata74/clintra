@@ -8,7 +8,7 @@ import { SheetPanelCloseButton } from "../../components/ui/SheetPanel";
 import { findAuditEntry } from "../../db/auditEntries";
 import { db } from "../../db/database";
 import { formatMoneyAmount } from "../money";
-import { clockTimeInCairo, formatCairoDisplayDate, todayInCairo } from "../../domain/time";
+import { calendarDayInCairo, clinicDay, clockTimeInCairo, formatCairoDisplayDate } from "../../domain/time";
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { voidInvoice } from "../../db/invoiceVoid";
 import { isInvoiceDayClosed } from "../../db/invoiceItems";
@@ -222,7 +222,7 @@ export default function InvoiceSheet({
               <p className="text-[13px] font-semibold text-on-dark">{patient?.full_name ?? ""}</p>
               <p className="-mt-px text-[11px] text-on-dark-dim">
                 {showPractitionerName && practitioner ? `${withDoctorPrefix(practitioner.full_name)} · ` : ""}
-                {formatAppBarDate(todayInCairo(new Date(invoice.issued_at))).dateLine}
+                {formatAppBarDate(clinicDay(new Date(invoice.issued_at))).dateLine}
               </p>
             </div>
             <Button variant="onDark" size="sm" onClick={() => setPrintTarget({ kind: "invoice" })}>
@@ -411,7 +411,7 @@ export default function InvoiceSheet({
               {dayScreenStrings.invoicePractitionerLabel}: {practitioner?.full_name ?? ""}
             </p>
             <p className="text-print-ink">
-              {dayScreenStrings.invoiceDateLabel}: {formatCairoDisplayDate(todayInCairo(new Date(invoice.issued_at)))}
+              {dayScreenStrings.invoiceDateLabel}: {formatCairoDisplayDate(calendarDayInCairo(invoice.issued_at))}
             </p>
             <div className="mt-4">
               <PrintTable>
@@ -465,7 +465,7 @@ export default function InvoiceSheet({
               </p>
               <p className="flex justify-between text-print-ink">
                 <span className="text-print-ink/60">{dayScreenStrings.invoiceDateLabel}</span>
-                <span>{formatCairoDisplayDate(todayInCairo(new Date(activeTarget.payment.created_at)))}</span>
+                <span>{formatCairoDisplayDate(calendarDayInCairo(activeTarget.payment.created_at))}</span>
               </p>
               {activeTarget.payment.note && (
                 <p className="flex justify-between text-print-ink">

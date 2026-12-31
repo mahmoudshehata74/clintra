@@ -2,7 +2,7 @@ import type { Invoice, Patient, Service, Visit } from "../../db/types";
 import type { VisitFormFieldValues } from "../../db/visitForm";
 import { computeMedianConsultMinutes, computeRoundedMedian } from "../../domain/consultStats";
 import type { ArabicCountForms } from "../../domain/arabicText";
-import { cairoYear, clockTimeInCairo, todayInCairo, type ClinicDay, type ClockTime, type Instant } from "../../domain/time";
+import { cairoYear, clockTimeInCairo, clinicDay, type ClinicDay, type ClockTime, type Instant } from "../../domain/time";
 import { canTransitionVisitStatus } from "../../domain/transitions";
 import { occupiesSlot, VisitStatus } from "../../domain/visitStatus";
 import { selectDaySheetVisits } from "../day/daySheetVisits";
@@ -35,7 +35,7 @@ function minutesBetween(fromIso: string, to: Date): number {
  * (a ?seedDay=1 pin shows a past day against the real clock).
  */
 function isLiveDay(today: ClinicDay, now: Date): boolean {
-  return today === todayInCairo(now);
+  return today === clinicDay(now);
 }
 
 // ── Momentum bar (`.momentum`) ───────────────────────────────────────────

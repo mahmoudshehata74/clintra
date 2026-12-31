@@ -1,7 +1,7 @@
 import { arabicCount } from "./arabicText";
 import { formatPiastresForDisplay, type Piastres } from "./money";
 import { formatSlashDate, formatSlashDayMonth } from "./slashDate";
-import { todayInCairo, type ClinicDay, type Instant } from "./time";
+import { clinicDay, type ClinicDay, type Instant } from "./time";
 import type { VisitVitals } from "./vitals";
 
 /**
@@ -139,7 +139,7 @@ export function buildPrevisitSummary(input: PrevisitInput): PrevisitSummary | nu
 
   // Added after the last completed visit ended (or on a later day when it has no end time).
   for (const attachment of input.attachments) {
-    const isNew = last.endedAt !== null ? attachment.createdAt > last.endedAt : todayInCairo(new Date(attachment.createdAt)) > last.day;
+    const isNew = last.endedAt !== null ? attachment.createdAt > last.endedAt : clinicDay(new Date(attachment.createdAt)) > last.day;
     if (isNew) {
       lines.push({
         kind: "attachment",

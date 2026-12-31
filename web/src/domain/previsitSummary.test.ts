@@ -54,13 +54,22 @@ describe("buildPrevisitSummary", () => {
     expect(values(buildPrevisitSummary(input({ current: vitals({ systolic: 140, diastolic: 60 }) })))).toEqual(["الضغط اتغيّر 120/80 ← 140/60"]);
   });
 
-  it("counts an attachment added at 01:00 Cairo the day after a visit with no end time as new (Cairo day, not UTC)", () => {
+  it("counts an attachment added at 06:00 Cairo the day after a visit with no end time as new (clinic day, not UTC)", () => {
     const summary = buildPrevisitSummary(input({
       earlier: [{ day: "2026-12-20", endedAt: null, vitals: vitals({}) }],
-      // 23:00 UTC on the 20th is 01:00 on the 21st in Cairo.
-      attachments: [{ id: "late", title: "تحليل", takenOn: "2026-12-21", createdAt: "2026-12-20T23:00:00.000Z" }],
+      // 04:00 UTC on the 21st is 06:00 on the 21st in Cairo: the next clinic day.
+      attachments: [{ id: "late", title: "تحليل", takenOn: "2026-12-21", createdAt: "2026-12-21T04:00:00.000Z" }],
     }));
     expect(summary?.lines.map((line) => line.kind)).toEqual(["attachment"]);
+  });
+
+  it("does not count one added at 01:00 Cairo after an evening visit with no end time: still the visit's clinic day", () => {
+    const summary = buildPrevisitSummary(input({
+      earlier: [{ day: "2026-12-20", endedAt: null, vitals: vitals({}) }],
+      // 23:00 UTC on the 20th is 01:00 on the 21st in Cairo, before the clinic day ends at 06:00.
+      attachments: [{ id: "late", title: "تحليل", takenOn: "2026-12-21", createdAt: "2026-12-20T23:00:00.000Z" }],
+    }));
+    expect(summary?.lines.map((line) => line.kind) ?? []).not.toContain("attachment");
   });
 
   it("lists attachments added after the last visit ended, by Cairo time", () => {

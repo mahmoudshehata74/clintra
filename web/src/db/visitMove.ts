@@ -1,7 +1,7 @@
 import Dexie from "dexie";
 import { id } from "../domain/id";
 import { generateSlotTimes } from "../domain/schedule";
-import { cairoInstant, type ClinicDay, type ClockTime } from "../domain/time";
+import { clinicInstant, type ClinicDay, type ClockTime } from "../domain/time";
 import { CancelReason, occupiesSlot, VisitStatus } from "../domain/visitStatus";
 import { resolveActingMembership } from "./actingMembership";
 import { moveSessionLinks, sessionLinkTables } from "./carePlans";
@@ -47,7 +47,7 @@ export async function moveVisit(db: ClintraDatabase, input: MoveVisitInput): Pro
     throw new Error("time_not_in_schedule_grid");
   }
 
-  const scheduledAt = cairoInstant(input.toDate, input.toTime);
+  const scheduledAt = clinicInstant(input.toDate, input.toTime);
   const actor = await resolveActingMembership(db);
   const now = new Date().toISOString();
 
