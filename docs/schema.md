@@ -105,6 +105,11 @@ arrived_at?, started_at?, ended_at?,
 cancel_reason? (patient|clinic|no_show|postpone), rescheduled_from?,
 created_by (membership id), created_at, note? (see v15 additions)
 
+`visit_date` is a clinic day (docs/clinic-day.md): the clinic's day ends at
+06:00 Cairo, so a 00:30 slot of an evening session is on the evening's
+`visit_date`, with its real instant (the next calendar date) in
+`scheduled_at`. `day_state.date` and `cash_close.date` are clinic days too.
+
 Moving a visit creates a new row at the target slot (`rescheduled_from`
 pointing back to the original) and marks the original row
 `rescheduled`/`postpone`, rather than updating one row's own date and time in

@@ -1,7 +1,7 @@
 /**
  * A date, formatted "YYYY-MM-DD". Most often a clinic day (clinicDay below:
  * the clinic's day ends at 06:00 Cairo, not at midnight); sometimes a plain
- * Cairo calendar date (calendarDayInCairo), as docs/clinic-day.md lists.
+ * Cairo calendar date (calendarDayInCairo), as docs/clinic-day.md says.
  */
 export type ClinicDay = string;
 
