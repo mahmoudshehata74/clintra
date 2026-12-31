@@ -44,7 +44,12 @@ all-sessions planner, the turn's session start and the worker's window. A
 00:30 slot is on the evening's day and listed after 23:30; its `scheduled_at`
 is the real instant. Two sessions of one doctor on one weekday may not
 overlap, in any branch (the device refuses with `overlaps_other_session`, the
-API with `schedule_overlap`; refused hours are `schedule_invalid`).
+API with `schedule_overlap`; refused hours, weekly or a day's own, are
+`schedule_invalid`). An update that leaves the stored hours as they are is not
+checked again. With two sessions of a doctor on one weekday at a branch, the
+turn's session start is the first of the clinic day. The turn's automatic
+messages keep their quiet hours (01:00 to 08:00), except before 06:00 for a
+visit whose session is still running.
 
 ## Words after midnight
 
