@@ -620,7 +620,6 @@ export default function BookingSheet({
             <div className="flex flex-col gap-1">
               <span className="text-[15px] font-semibold text-text">{step.patient.full_name}</span>
               <span className="text-[12px] text-muted">
-                {/* After midnight, the day and which night (START-5): "الجمعة 12:30 بعد نص الليل (ليلة الجمعة)". */}
                 {afterMidnightText(clinicInstant(visitDate, step.time)) ?? <Ltr>{step.time}</Ltr>}
                 {prefill?.serviceId && ` · ${service.name}`}
               </span>

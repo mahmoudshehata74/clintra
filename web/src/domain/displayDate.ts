@@ -1,4 +1,4 @@
-import { calendarDayInCairo, clockTimeInCairo, isAfterMidnight, type ClinicDay, type Instant } from "./time";
+import { calendarDayInCairo, clinicDay, clockTimeInCairo, isAfterMidnight, type ClinicDay, type Instant } from "./time";
 
 // Long Arabic dates written the way the prototype writes them — no comma
 // after the weekday ("الاثنين 7 سبتمبر", "الثلاثاء 8 سبتمبر 2026"), Latin
@@ -46,10 +46,8 @@ export function formatWeekdayFullDate(day: ClinicDay): string {
 }
 
 /**
- * A day and a time after midnight as a patient must read them, so that
- * nobody comes a day late (START-5): "الجمعة 12:30 بعد نص الليل (ليلة
- * الجمعة)" for 00:30 on Friday — the real date's weekday, and the night
- * before it. Null outside 00:00 to 05:59, where the usual words stand.
+ * For 00:30 on Friday: "الجمعة 12:30 بعد نص الليل (ليلة الخميس على الجمعة)".
+ * The night names both weekdays. Null outside 00:00 to 05:59.
  * App\Support\CairoText::afterMidnight writes the same.
  */
 export function afterMidnightText(instant: Instant): string | null {
@@ -57,13 +55,14 @@ export function afterMidnightText(instant: Instant): string | null {
   return time === null ? null : `${longDateParts(calendarDayInCairo(instant)).weekday} ${time}`;
 }
 
-/** The time part of afterMidnightText: "12:30 بعد نص الليل (ليلة الجمعة)", or null outside 00:00 to 05:59. */
+/** The time part of afterMidnightText, or null outside 00:00 to 05:59. */
 export function afterMidnightTime(instant: Instant): string | null {
   const time = clockTimeInCairo(instant);
   if (!isAfterMidnight(time)) {
     return null;
   }
   const [hour, minute] = time.split(":").map(Number);
-  const weekday = longDateParts(calendarDayInCairo(instant)).weekday;
-  return `${hour === 0 ? 12 : hour}:${String(minute).padStart(2, "0")} بعد نص الليل (ليلة ${weekday})`;
+  const clinicWeekday = longDateParts(clinicDay(instant)).weekday;
+  const calendarWeekday = longDateParts(calendarDayInCairo(instant)).weekday;
+  return `${hour === 0 ? 12 : hour}:${String(minute).padStart(2, "0")} بعد نص الليل (ليلة ${clinicWeekday} على ${calendarWeekday})`;
 }

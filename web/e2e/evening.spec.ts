@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { formatAppBarDate } from "../src/components/appBarDate";
 import { formatWeekdayDayMonth } from "../src/domain/displayDate";
+import { expectNoHorizontalScroll } from "./interaction";
 import {
   gotoRealDay,
   invoiceTotals,
@@ -161,7 +162,25 @@ test("a slot at 00:30 is listed after 23:30 and booked with the real date and wh
   const slots = await dialog.getByRole("button", { name: /^\d{2}:\d{2}$/ }).allTextContents();
   expect(slots.slice(-4)).toEqual(["23:30", "00:00", "00:30", "01:00"]);
   await dialog.getByRole("button", { name: "00:30", exact: true }).click();
-  await expect(dialog).toContainText("الجمعة 12:30 بعد نص الليل (ليلة الجمعة)");
+  const night = dialog.getByText("الجمعة 12:30 بعد نص الليل (ليلة الخميس على الجمعة)", { exact: true });
+  await expect(night).toBeVisible();
+  const viewport = page.viewportSize();
+  if (viewport && viewport.width < 400) {
+    await page.setViewportSize({ ...viewport, width: 320 });
+    await expect(night).toBeVisible();
+    const textBounds = await night.evaluate((line) => {
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const text = range.getBoundingClientRect();
+      return { left: text.left, right: text.right };
+    });
+    const sheetBounds = await dialog.boundingBox();
+    if (sheetBounds === null) throw new Error("The booking sheet is hidden at 320 px");
+    expect(textBounds.left).toBeGreaterThanOrEqual(sheetBounds.x);
+    expect(textBounds.right).toBeLessThanOrEqual(sheetBounds.x + sheetBounds.width);
+    await expectNoHorizontalScroll(page);
+    await page.setViewportSize(viewport);
+  }
   await dialog.getByRole("button", { name: S.bookingConfirmButton, exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(rowFor(page, PATIENTS.karim)).toContainText("00:30");
@@ -174,7 +193,7 @@ test("a slot at 00:30 is listed after 23:30 and booked with the real date and wh
   const walkIn = page.getByRole("dialog");
   await walkIn.getByPlaceholder(S.bookingSearchPlaceholder).fill(PATIENTS.yasmin);
   await pickSearchResult(walkIn, PATIENTS.yasmin);
-  await expect(walkIn).toContainText("الجمعة 1:00 بعد نص الليل (ليلة الجمعة)");
+  await expect(walkIn).toContainText("الجمعة 1:00 بعد نص الليل (ليلة الخميس على الجمعة)");
   await walkIn.getByRole("button", { name: S.bookingConfirmButton, exact: true }).click();
   await expect(walkIn).toBeHidden();
   await expect(rowFor(page, PATIENTS.yasmin)).toContainText("01:00");

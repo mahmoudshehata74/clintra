@@ -53,8 +53,9 @@ visit whose session is still running.
 
 ## Words after midnight
 
-Where a day and a time from 00:00 to 05:59 are shown together to a patient,
-they read "الجمعة 12:30 بعد نص الليل (ليلة الجمعة)": the real date's weekday,
-and the night before it. The booking sheet, the confirmation and the reminder,
-the patient's page and the messages use it (`afterMidnightText` /
+For a visit at 00:30 on Friday, the patient reads "الجمعة 12:30 بعد نص الليل
+(ليلة الخميس على الجمعة)". The phrase in parentheses names the clinic day's
+weekday followed by the real date's weekday. The booking sheet, the confirmation,
+the reminder, the patient's page and the message previews use these words
+for times from 00:00 to 05:59 (`afterMidnightText` /
 `CairoText::afterMidnight`, `CairoText::visitDayAndTime`).

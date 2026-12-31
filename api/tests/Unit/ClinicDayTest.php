@@ -39,7 +39,7 @@ test('the words of each shared time after midnight', function (array $case) {
 })->with($named($clinicDayCases['words']));
 
 test('a visit after midnight is written with its real date and the night before it, never the evening\'s date with ص', function () {
-    expect(CairoText::visitDayAndTime('2026-12-31', '2026-12-31T22:30:00Z'))->toBe(['الجمعة 1 يناير', '12:30 بعد نص الليل (ليلة الجمعة)'])
+    expect(CairoText::visitDayAndTime('2026-12-31', '2026-12-31T22:30:00Z'))->toBe(['الجمعة 1 يناير', '12:30 بعد نص الليل (ليلة الخميس على الجمعة)'])
         ->and(CairoText::visitDayAndTime('2026-12-31', '2026-12-31T18:00:00Z'))->toBe(['الخميس 31 ديسمبر', '8:00 م'])
         ->and(CairoText::visitDayAndTime('2026-12-31', null))->toBe(['الخميس 31 ديسمبر', null]);
 });
