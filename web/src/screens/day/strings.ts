@@ -193,9 +193,9 @@ export const dayScreenStrings = {
   // Doctor delay: the slab's trigger action and its picker.
   // The trigger's own visible/accessible label (prototype's `.sb` text) —
   // static; the amount appends to this same label when a delay is set.
-  delayControlTriggerLabel: "تسجيل تأخير الطبيب",
+  delayControlTriggerLabel: "سجّل تأخير",
   delayMinutesSuffix: "دقيقة",
-  delayPickerTitle: "تأخير الطبيب",
+  delayPickerTitle: "التأخير",
   delayClearOption: "شيل التأخير",
   // The picker's own minutes field, under the presets: whole minutes, 1-240.
   delayCustomLabel: "عدد الدقايق",
@@ -203,7 +203,7 @@ export const dayScreenStrings = {
   delayCustomError: "اكتب عدد دقايق صحيح من 1 لحد 240",
   delayLinePrefix: "فيه تأخير",
   delayLineActualStart: "البدء الفعلي",
-  delayChangedToastMessage: "اتسجل تأخير الطبيب",
+  delayChangedToastMessage: "اتسجل التأخير",
 
   // The remaining two one-tap advances (booked/confirmed -> arrived already
   // reuses attendanceMarked above).
