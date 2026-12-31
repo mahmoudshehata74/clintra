@@ -201,7 +201,7 @@ export const dayScreenStrings = {
   delayCustomLabel: "عدد الدقايق",
   delayCustomApply: "سجّل",
   delayCustomError: "اكتب عدد دقايق صحيح من 1 لحد 240",
-  delayLinePrefix: "الطبيب متأخر",
+  delayLinePrefix: "فيه تأخير",
   delayLineActualStart: "البدء الفعلي",
   delayChangedToastMessage: "اتسجل تأخير الطبيب",
 

@@ -23,7 +23,7 @@ use Throwable;
  * The live turn (TURN.md, part 4): every 15 seconds it also reads the days
  * of the clinics with the turn's messages on (turn_candidates()), computes
  * each turn with the page's own rule and queues "دورك قرّب" for those near
- * and not arrived, "الدكتور اتأخر" from a 15-minute delay (turn_enqueue()).
+ * and not arrived, "فيه تأخير" from a 15-minute delay (turn_enqueue()).
  * Before one goes it computes the turn again from the claim's fresh facts: a
  * patient no longer near is skipped (`not_near`), and so is one whose queue
  * has not moved for a while (`no_movement`: the device that runs it may be
@@ -83,7 +83,7 @@ class MessageWorker
     }
 
     /**
-     * Queues "دورك قرّب" for every patient not arrived whose turn is near (or next), and "الدكتور اتأخر" for every
+     * Queues "دورك قرّب" for every patient not arrived whose turn is near (or next), and "فيه تأخير" for every
      * one not arrived from a 15-minute delay, at the branches whose data is fresh. Each is queued once per visit
      * (turn_enqueue's own rule); what goes is decided again at the claim.
      */
@@ -161,8 +161,8 @@ class MessageWorker
      * the doctor, the clinic's phone and the link. The turn's link: the
      * clinic, the doctor, the time (or "نمرتك 7"), the clinic's phone and the
      * link. "دورك قرّب": the clinic, the doctor, how many are ahead, about when
-     * (or "قريب" without a time), the link and the clinic's phone. "الدكتور
-     * اتأخر": the clinic, the doctor, the delay, about when, and the link.
+     * (or "قريب" without a time), the link and the clinic's phone. "فيه
+     * تأخير": the clinic, the doctor, the delay, about when, and the link.
      *
      * @return list<string>
      */

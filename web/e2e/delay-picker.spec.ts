@@ -40,6 +40,8 @@ test("typing 25 minutes applies them to the trigger and the effective start", as
   await expect(trigger(page)).toHaveText(`${S.delayControlTriggerLabel} · 25 ${S.delayMinutesSuffix}`);
 
   await trigger(page).click();
+  // Worded for every doctor (REPORT-4, question 2).
+  await expect(picker(page)).toContainText(`فيه تأخير 25 ${S.delayMinutesSuffix}`);
   await expect(picker(page)).toContainText(`${S.delayLineActualStart} ${effectiveStartTime(SLOTS_START, 25)}`);
   await expectInsideViewport(picker(page));
   await expectControlsHitTest(picker(page));

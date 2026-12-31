@@ -18,7 +18,7 @@ export const MessageTemplateKey = {
   CarePlanSessionReminder: "care_plan_session_reminder",
   BalanceReminder: "balance_reminder",
   FollowupDue: "followup_due",
-  /** The live turn (TURN.md): "دورك قرّب" and "الدكتور اتأخر", from the day screen. */
+  /** The live turn (TURN.md): "دورك قرّب" and "فيه تأخير", from the day screen. */
   TurnNear: "turn_near",
   DoctorLate: "doctor_late",
   Custom: "custom",
@@ -114,7 +114,7 @@ export const MESSAGE_TEMPLATES: readonly MessageTemplateDefinition[] = [
   },
   {
     key: MessageTemplateKey.DoctorLate,
-    name: "الدكتور اتأخر",
+    name: "فيه تأخير",
     description: "لما الدكتور يتأخر 15 دقيقة أو أكتر",
     kind: MessageTemplateKind.Suggested,
     defaultBody:

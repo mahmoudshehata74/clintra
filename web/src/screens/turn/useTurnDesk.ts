@@ -13,7 +13,7 @@ export interface TurnDeskExtras {
   clinicName: string;
   branchName: string;
   branchPhone: string | null;
-  /** The clinic's "الدكتور اتأخر" body: its override, or the default. */
+  /** The clinic's "فيه تأخير" body: its override, or the default. */
   lateBody: string;
 }
 
