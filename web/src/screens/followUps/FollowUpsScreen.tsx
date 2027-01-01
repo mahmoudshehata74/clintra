@@ -36,7 +36,7 @@ import { followUpsStrings as T } from "./strings";
 
 interface FollowUpsScreenProps {
   membership: Membership;
-  /** The Cairo day, from the app's ticking day: the lists move at midnight when it changes. */
+  /** The app's live clinic day, which refreshes the lists at 06:00 Cairo. */
   today: ClinicDay;
   /** The tab it opens on (the morning summary opens "متأخرة" or "متوقفين عن الخطة"). */
   initialTab?: FollowUpsTab;

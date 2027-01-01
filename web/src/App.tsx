@@ -453,7 +453,7 @@ export default function App() {
             onOpenDoctorDay={() => setSelectedView("doctor")}
           />
         )}
-        {isMessagesViewShown && <MessagesScreen membership={viewingMembership} />}
+        {isMessagesViewShown && <MessagesScreen membership={viewingMembership} today={liveToday} />}
         {isPatientsViewShown && <PatientsScreen />}
         {isFollowUpsViewShown && (
           <Suspense fallback={null}>
