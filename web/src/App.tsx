@@ -457,7 +457,7 @@ export default function App() {
         {isPatientsViewShown && <PatientsScreen />}
         {isFollowUpsViewShown && (
           <Suspense fallback={null}>
-            <FollowUpsScreen membership={viewingMembership} today={dayScreenToday} initialTab={followUpsTab} />
+            <FollowUpsScreen membership={viewingMembership} today={liveToday} initialTab={followUpsTab} />
           </Suspense>
         )}
         {isReportsViewShown && <ReportsScreen membership={viewingMembership} start={reportsStart} />}

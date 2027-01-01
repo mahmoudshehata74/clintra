@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { InvoiceStatus, PaymentMethod, type Invoice, type Payment, type Visit } from "../../db/types";
+import { FollowUpStatus, InvoiceStatus, PaymentMethod, type FollowUp, type Invoice, type Payment, type Visit } from "../../db/types";
 import type { Piastres } from "../../domain/money";
+import { LocationScope, PractitionerScope } from "../../domain/scope";
 import { addDaysToClinicDay, cairoInstant, type ClinicDay } from "../../domain/time";
 import { VisitSource } from "../../domain/visitSource";
 import { VisitStatus } from "../../domain/visitStatus";
-import type { FollowUpRow, StalledRow } from "../followUps/followUpsModel";
+import { buildFollowUpsModel, type FollowUpRow, type StalledRow } from "../followUps/followUpsModel";
 import type { DashboardData } from "../reports/dashboardModel";
 import { buildMorningSummary, morningClosedKey, owedReportRange, type MorningSources } from "./morningSummaryModel";
 
@@ -112,6 +113,32 @@ describe("buildMorningSummary", () => {
       { kind: "overdue_follow_ups", count: 3, title: "مرضى متابعتهم اتأخرت", detail: "أقدمهم من 30 يوم", action: "شوفهم" },
       { kind: "stalled_plans", count: 2, title: "مرضى متوقفين عن الخطة", detail: "30 جلسة لسه ما اتعملتش", action: "شوفهم" },
     ]);
+  });
+
+  it.each([
+    ["2026-12-31", "23:59", false],
+    ["2027-01-01", "00:30", false],
+    ["2027-01-01", "05:59", false],
+    ["2027-01-01", "06:00", true],
+  ] as const)("agrees with the follow-ups page at the clinic day boundary (%s %s Cairo)", (day, time, overdue) => {
+    const now = new Date(cairoInstant(day, time));
+    const origin = visit("2026-12-17", VisitStatus.Completed);
+    const followUp: FollowUp = {
+      id: "fu-1", visit_id: origin.id, org_id: origin.org_id, location_id: origin.location_id,
+      practitioner_id: origin.practitioner_id, patient_id: origin.patient_id, due_date: "2026-12-31",
+      status: FollowUpStatus.Open, closed_reason: null, closed_by: null, closed_at: null,
+      created_by: origin.created_by, created_at: origin.created_at, rev: 1,
+    };
+    const followUps = buildFollowUpsModel({
+      now, followUps: [followUp], visits: [origin], patients: data({}).patients, carePlans: [], carePlanItems: [],
+      practitionerNames: new Map(), serviceNames: new Map(), messages: [],
+      access: {
+        membership: { org_id: origin.org_id, location_scope: LocationScope.All, practitioner_scope: PractitionerScope.All, practitioner_id: null },
+        listedLocationIds: new Set(), listedPractitionerIds: new Set(),
+      },
+    });
+    const lines = buildMorningSummary(sources({ now, followUps })).lines.filter((line) => line.kind === "overdue_follow_ups");
+    expect(lines.map((line) => line.count)).toEqual(overdue ? [1] : []);
   });
 
   it("counts owed invoices as the unpaid report it opens reads them: an owner's for every doctor, another doctor's own", () => {

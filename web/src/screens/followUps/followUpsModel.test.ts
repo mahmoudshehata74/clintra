@@ -12,14 +12,14 @@ import {
 } from "../../db/types";
 import type { Piastres } from "../../domain/money";
 import { LocationScope, PractitionerScope } from "../../domain/scope";
-import { addDaysToClinicDay, cairoInstant, type ClinicDay } from "../../domain/time";
+import { addDaysToClinicDay, cairoInstant, clinicInstant, type ClinicDay } from "../../domain/time";
 import { VisitSource } from "../../domain/visitSource";
 import { VisitStatus } from "../../domain/visitStatus";
 import { buildFollowUpsModel, type FollowUpsAccess, type FollowUpsSources } from "./followUpsModel";
 
-// Sunday 2026-12-27, 00:05 in Cairo: the day has just begun.
+// The Sunday clinic day at 00:05 on Monday in Cairo.
 const TODAY: ClinicDay = "2026-12-27";
-const NOW = new Date(cairoInstant(TODAY, "00:05"));
+const NOW = new Date(clinicInstant(TODAY, "00:05"));
 const ago = (days: number) => addDaysToClinicDay(TODAY, -days);
 
 const ALL: FollowUpsAccess = {
@@ -61,6 +61,21 @@ function sources(overrides: Partial<FollowUpsSources>): FollowUpsSources {
 describe("buildFollowUpsModel: follow-ups", () => {
   const people = [patient("p-a", "أحمد"), patient("p-b", "بسمة", { gender: "female", phone: null }), patient("p-c", "كريم"), patient("p-d", "دينا")];
   const origins = people.map((person) => visit(`v-${person.id}`, person.id, ago(30), VisitStatus.Completed));
+
+  it.each([
+    ["2026-12-31", "23:59", false],
+    ["2027-01-01", "00:30", false],
+    ["2027-01-01", "05:59", false],
+    ["2027-01-01", "06:00", true],
+  ] as const)("moves a follow-up from due today to overdue at 06:00 (%s %s Cairo)", (day, time, overdue) => {
+    const model = buildFollowUpsModel(sources({
+      patients: people, visits: origins,
+      followUps: [followUp("due-this-evening", origins[0], "2026-12-31")],
+      now: new Date(cairoInstant(day, time)),
+    }));
+    expect(model.overdue.map((row) => row.dueDate)).toEqual(overdue ? ["2026-12-31"] : []);
+    expect(model.week.map((row) => row.dueDate)).toEqual(overdue ? [] : ["2026-12-31"]);
+  });
 
   it("puts open ones due before today in overdue, oldest first, and those due today to six days ahead in week", () => {
     const model = buildFollowUpsModel(sources({

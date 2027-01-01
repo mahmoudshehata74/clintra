@@ -40,12 +40,7 @@ const INTL_DATE_FILES = [
 const CALENDAR_DAY_FILES = [
   'src/domain/time.ts',
   'src/domain/displayDate.ts',
-  // Dates a person picks: a follow-up's due date, an attachment's "taken on".
-  'src/domain/followUps.ts',
-  'src/screens/followUps/followUpsModel.ts',
-  'src/screens/followUps/FollowUpsScreen.tsx',
-  'src/screens/patient/profileModel.ts',
-  'src/screens/messages/suggestedMessages.ts',
+  // An attachment's "taken on" date.
   'src/db/attachments.ts',
   'src/screens/patient/AttachmentsPanel.tsx',
   // Printed or shown real dates and times.

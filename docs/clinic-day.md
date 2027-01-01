@@ -31,6 +31,10 @@ an attachment's "taken on"), invoice and prescription numbering years, printed
 dates and times (a receipt at 00:40 prints the real date and time), the
 platform's own billing figures and monthly message caps, the 18:00 reminder.
 
+A follow-up stores the picked date as entered. Its presets add 7, 14, or 30
+days to the visit's clinic day. The follow-up lists, reminders, patient profile
+and morning summary compare the stored date with the current clinic day.
+
 `web/eslint.config.js` (a lint rule, with the calendar uses listed by file) and
 `api/tests/Unit/ClinicDayGuardTest.php` fail when new code takes a day from the
 clock any other way.

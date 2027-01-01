@@ -22,7 +22,7 @@ import { daysSince, followUpProgress, followUpStands, lastFollowUpReminder } fro
 import type { Piastres } from "../../domain/money";
 import { normalizeEgyptianPhone } from "../../domain/phone";
 import { LocationScope, PractitionerScope } from "../../domain/scope";
-import { addDaysToClinicDay, calendarDayInCairo, type ClinicDay, type Instant } from "../../domain/time";
+import { addDaysToClinicDay, clinicDay, type ClinicDay, type Instant } from "../../domain/time";
 import { occupiesSlot, VisitStatus } from "../../domain/visitStatus";
 
 // The follow-ups page (screen 20, docs/design-phase-2-4.md's P1): four lists
@@ -159,7 +159,7 @@ function isArchived(patient: Patient): boolean {
  * judged from the visits it may see.
  */
 export function buildFollowUpsModel(sources: FollowUpsSources): FollowUpsModel {
-  const today = calendarDayInCairo(sources.now);
+  const today = clinicDay(sources.now);
   const weekEnd = addDaysToClinicDay(today, WEEK_DAYS - 1);
   const patientsById = new Map(sources.patients.map((patient) => [patient.id, patient]));
   const visible = sources.visits.filter((visit) => inScope(visit, sources.access));
