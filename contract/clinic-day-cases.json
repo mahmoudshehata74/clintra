@@ -57,12 +57,17 @@
     { "name": "an evening session to 02:00 overlaps one from 23:00 to 00:00", "a": ["20:00", "02:00"], "b": ["23:00", "00:00"], "overlap": true }
   ],
   "words": [
-    { "name": "00:30 on Friday is Thursday night", "instant": "2026-12-31T22:30:00Z", "text": "الجمعة 12:30 بعد نص الليل (ليلة الجمعة)" },
-    { "name": "00:00 is 12:00 after midnight", "instant": "2026-12-31T22:00:00Z", "text": "الجمعة 12:00 بعد نص الليل (ليلة الجمعة)" },
-    { "name": "05:59 is still after midnight", "instant": "2027-01-01T03:59:00Z", "text": "الجمعة 5:59 بعد نص الليل (ليلة الجمعة)" },
-    { "name": "01:15 on Thursday is Wednesday night", "instant": "2026-12-30T23:15:00Z", "text": "الخميس 1:15 بعد نص الليل (ليلة الخميس)" },
+    { "name": "00:30 on Sunday is Saturday night", "instant": "2026-12-26T22:30:00Z", "text": "الأحد 12:30 بعد نص الليل (ليلة السبت على الأحد)" },
+    { "name": "00:30 on Monday is Sunday night", "instant": "2026-12-27T22:30:00Z", "text": "الاثنين 12:30 بعد نص الليل (ليلة الأحد على الاثنين)" },
+    { "name": "00:30 on Tuesday is Monday night", "instant": "2026-12-28T22:30:00Z", "text": "الثلاثاء 12:30 بعد نص الليل (ليلة الاثنين على الثلاثاء)" },
+    { "name": "00:30 on Wednesday is Tuesday night", "instant": "2026-12-29T22:30:00Z", "text": "الأربعاء 12:30 بعد نص الليل (ليلة الثلاثاء على الأربعاء)" },
+    { "name": "01:15 on Thursday is Wednesday night", "instant": "2026-12-30T23:15:00Z", "text": "الخميس 1:15 بعد نص الليل (ليلة الأربعاء على الخميس)" },
+    { "name": "00:30 on Friday is Thursday night", "instant": "2026-12-31T22:30:00Z", "text": "الجمعة 12:30 بعد نص الليل (ليلة الخميس على الجمعة)" },
+    { "name": "00:30 on Saturday is Friday night", "instant": "2027-01-01T22:30:00Z", "text": "السبت 12:30 بعد نص الليل (ليلة الجمعة على السبت)" },
+    { "name": "00:00 is 12:00 after midnight", "instant": "2026-12-31T22:00:00Z", "text": "الجمعة 12:00 بعد نص الليل (ليلة الخميس على الجمعة)" },
+    { "name": "05:59 is still after midnight", "instant": "2027-01-01T03:59:00Z", "text": "الجمعة 5:59 بعد نص الليل (ليلة الخميس على الجمعة)" },
     { "name": "06:00 is a morning time", "instant": "2027-01-01T04:00:00Z", "text": null },
     { "name": "23:59 is an evening time", "instant": "2026-12-31T21:59:00Z", "text": null },
-    { "name": "a time is read on the Cairo clock in summer", "instant": "2026-07-01T21:30:00Z", "text": "الخميس 12:30 بعد نص الليل (ليلة الخميس)" }
+    { "name": "a time is read on the Cairo clock in summer", "instant": "2026-07-01T21:30:00Z", "text": "الخميس 12:30 بعد نص الليل (ليلة الأربعاء على الخميس)" }
   ]
 }

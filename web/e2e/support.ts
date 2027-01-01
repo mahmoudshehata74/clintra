@@ -871,8 +871,13 @@ export async function fillVisitForm(page: Page, patientName: string, complaint: 
 
 export const KARIM_BIRTH_YEAR = 1992;
 export const KARIM_PHONE = "+201001234567";
-// An age is calendar (START-5): the Cairo year, as the app reads it.
-export const KARIM_AGE = cairoYear(new Date().toISOString()) - KARIM_BIRTH_YEAR;
+
+/** The workspace and preview use the Cairo calendar year of the browser's pinned clock. */
+async function expectKarimAge(scope: Locator, unit: string): Promise<void> {
+  const browserTime = await scope.evaluate(() => new Date().toISOString());
+  const age = cairoYear(browserTime) - KARIM_BIRTH_YEAR;
+  await expect(scope).toContainText(`${age} ${unit}`);
+}
 
 /**
  * Fixture data the app has no screen for yet (a patient's birth year and
@@ -1007,7 +1012,7 @@ export async function fillWorkspace(scope: ReturnType<Page["getByRole"]>): Promi
     .getByRole("listitem")
     .evaluateAll((rows) => rows.map((row) => row.querySelector("bdi")?.textContent ?? ""));
   expect(new Set(dates).size).toBe(2);
-  await expect(scope).toContainText(`${KARIM_AGE} ${VISIT.ageUnit}`);
+  await expectKarimAge(scope, VISIT.ageUnit);
   await expect(scope).toContainText(formatEgyptianPhoneForDisplay(KARIM_PHONE));
   await expect(scope.getByText(S.visitFormSavedIndicator)).toHaveCount(0);
 }
@@ -1053,7 +1058,7 @@ export async function karimPrescriptionPreview(page: Page, extraDrugs = 0): Prom
     .filter({ has: page.getByRole("heading", { name: RX.sheetTitle, exact: true }) });
   await expect(sheet.getByText(RX.previewNote, { exact: true })).toBeVisible();
   await expect(sheet.getByRole("listitem")).toHaveCount(3 + extraDrugs);
-  await expect(sheet).toContainText(`${KARIM_AGE} ${RX.ageUnit}`);
+  await expectKarimAge(sheet, RX.ageUnit);
   return sheet;
 }
 

@@ -9,7 +9,7 @@ import {
 } from "../../domain/followUps";
 import type { Piastres } from "../../domain/money";
 import { normalizeEgyptianPhone } from "../../domain/phone";
-import { addDaysToClinicDay, calendarDayInCairo, clinicDay, clockTimeInCairo, type ClinicDay } from "../../domain/time";
+import { addDaysToClinicDay, clinicDay, clockTimeInCairo, type ClinicDay } from "../../domain/time";
 import { VisitStatus } from "../../domain/visitStatus";
 import { formatMoneyAmount } from "../money";
 import { isMessageVisible, type MessageAccess } from "./messagesModel";
@@ -113,8 +113,6 @@ const KIND_ORDER: Record<SuggestedTemplateKey, number> = {
  */
 export function suggestedMessages(sources: SuggestionSources): SuggestedMessage[] {
   const today = clinicDay(sources.now);
-  // A follow-up's due date is picked on a calendar (START-5): its "today" is the calendar's, as the follow-ups screen's.
-  const calendarToday = calendarDayInCairo(sources.now);
   const tomorrow = addDaysToClinicDay(today, 1);
   const followupDay = addDaysToClinicDay(today, -FOLLOWUP_AFTER_DAYS);
   const balanceSince = addDaysToClinicDay(today, -(BALANCE_REMINDER_DAYS - 1));
@@ -202,14 +200,14 @@ export function suggestedMessages(sources: SuggestionSources): SuggestedMessage[
       (patientsById.get(followUp.patient_id)?.archived_at ?? null) !== null ||
       !followUpStands(followUp, origin) ||
       !visible(origin) ||
-      !isInReminderWindow(followUp.due_date, calendarToday) ||
+      !isInReminderWindow(followUp.due_date, today) ||
       isRemindedForDue(sources.messages, followUp.visit_id, followUp.due_date) ||
       followUpProgress(followUp, origin.visit_date, sources.visits).kind !== "waiting"
     ) {
       continue;
     }
-    const phrase = dueDayPhrase(followUp.due_date, calendarToday);
-    const reason = followUp.due_date < calendarToday ? `${T.suggestedFollowUpWas} ${phrase}` : `${T.suggestedFollowUpDue} ${phrase}`;
+    const phrase = dueDayPhrase(followUp.due_date, today);
+    const reason = followUp.due_date < today ? `${T.suggestedFollowUpWas} ${phrase}` : `${T.suggestedFollowUpDue} ${phrase}`;
     pushRow(SuggestedTemplateKey.FollowupDue, followUp.patient_id, followUp.visit_id, reason, followUp.due_date, followUp.due_date);
   }
 

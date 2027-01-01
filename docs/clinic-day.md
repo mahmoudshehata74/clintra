@@ -31,6 +31,10 @@ an attachment's "taken on"), invoice and prescription numbering years, printed
 dates and times (a receipt at 00:40 prints the real date and time), the
 platform's own billing figures and monthly message caps, the 18:00 reminder.
 
+A follow-up stores the picked date as entered. Its presets add 7, 14, or 30
+days to the visit's clinic day. The follow-up lists, reminders, patient profile
+and morning summary compare the stored date with the current clinic day.
+
 `web/eslint.config.js` (a lint rule, with the calendar uses listed by file) and
 `api/tests/Unit/ClinicDayGuardTest.php` fail when new code takes a day from the
 clock any other way.
@@ -51,10 +55,27 @@ turn's session start is the first of the clinic day. The turn's automatic
 messages keep their quiet hours (01:00 to 08:00), except before 06:00 for a
 visit whose session is still running.
 
+## Booking links
+
+The confirmation sends the booking link when it can go out at least three
+hours before the visit. With automatic turn messages enabled for the clinic
+and the branch turn on, a still-booked visit can get a `turn_link` on its
+clinic day if its confirmation cannot go in time. A confirmation marked as
+sent by the front desk counts for that booking. The link follows the turn's
+quiet hours and can go out from two hours before the doctor's start.
+A booking link waits for a fresh sync from the clinic while the visit is still
+booked and the clinic day is open. A device can work across branches, so a sync
+from any of the clinic's devices counts. For a slot, the wait also ends at its
+time. Near-turn and delay messages skipped for stale data can be queued again
+once a fresh sync confirms the patient is still near or the doctor is still
+delayed. An uncertain send, such as a missing provider response, blocks a
+second booking link because the first may have arrived.
+
 ## Words after midnight
 
-Where a day and a time from 00:00 to 05:59 are shown together to a patient,
-they read "الجمعة 12:30 بعد نص الليل (ليلة الجمعة)": the real date's weekday,
-and the night before it. The booking sheet, the confirmation and the reminder,
-the patient's page and the messages use it (`afterMidnightText` /
+For a visit at 00:30 on Friday, the patient reads "الجمعة 12:30 بعد نص الليل
+(ليلة الخميس على الجمعة)". The phrase in parentheses names the clinic day's
+weekday followed by the real date's weekday. The booking sheet, confirmation,
+reminder, booking link message, patient page and message previews use these
+words for times from 00:00 to 05:59 (`afterMidnightText` /
 `CairoText::afterMidnight`, `CairoText::visitDayAndTime`).

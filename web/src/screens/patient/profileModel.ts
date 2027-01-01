@@ -25,7 +25,7 @@ import { carePlanStalledDays, carePlanStalledLabel, deriveCarePlanSessions, isCa
 import { MESSAGE_TEMPLATES } from "../../domain/messageTemplates";
 import type { Piastres } from "../../domain/money";
 import { formatEgyptianPhoneForDisplay } from "../../domain/phone";
-import { calendarDayInCairo, clinicDay, type ClinicDay, type Instant } from "../../domain/time";
+import { clinicDay, type ClinicDay, type Instant } from "../../domain/time";
 import { VisitStatus } from "../../domain/visitStatus";
 import { followUpProgress, followUpStands } from "../../domain/followUps";
 import { formatShortClock } from "../carePlan/carePlanModel";
@@ -572,7 +572,7 @@ export function buildProfileEvents(source: PatientProfileSource, clinical = true
     ...messageEvents(source),
     ...paymentEvents(source),
     ...attachmentEvents(source, clinical),
-    ...followUpEvents(source, calendarDayInCairo()),
+    ...followUpEvents(source, clinicDay()),
   ].sort(
     (a, b) =>
       b.day.localeCompare(a.day) ||

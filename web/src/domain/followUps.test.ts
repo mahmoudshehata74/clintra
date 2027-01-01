@@ -162,10 +162,13 @@ describe("reminders", () => {
     expect(lastFollowUpReminder(messages, "v-3")).toBeNull();
   });
 
-  it("counts a reminder for a due date from the Cairo day its window opens, two days before", () => {
-    // 2026-12-18 00:10 in Cairo is still 2026-12-17 in UTC: the Cairo day decides.
-    expect(isRemindedForDue([message("v-1", "2026-12-18", "00:10")], "v-1", "2026-12-20")).toBe(true);
-    expect(isRemindedForDue([message("v-1", "2026-12-17", "23:50")], "v-1", "2026-12-20")).toBe(false);
+  it.each([
+    ["2026-12-17", "23:59", false],
+    ["2026-12-18", "00:30", false],
+    ["2026-12-18", "05:59", false],
+    ["2026-12-18", "06:00", true],
+  ] as const)("counts reminders after the window opens at 06:00 (%s %s Cairo)", (day, time, reminded) => {
+    expect(isRemindedForDue([message("v-1", day, time)], "v-1", "2026-12-20")).toBe(reminded);
     expect(isRemindedForDue([message("v-2", "2026-12-19")], "v-1", "2026-12-20")).toBe(false);
   });
 

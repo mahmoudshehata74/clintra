@@ -118,7 +118,7 @@ test('a confirmation for 00:30 says the real date and which night, so nobody com
 
     $sent = collect(FakeMessageProvider::$sent)->firstWhere('kind', 'booking_confirmation');
     expect($sent)->not->toBeNull()
-        ->and(array_slice($sent['parameters'], 0, 3))->toBe(['عيادة السهرة التجريبية', 'الجمعة 1 يناير', '12:30 بعد نص الليل (ليلة الجمعة)'])
+        ->and(array_slice($sent['parameters'], 0, 3))->toBe(['عيادة السهرة التجريبية', 'الجمعة 1 يناير', '12:30 بعد نص الليل (ليلة الخميس على الجمعة)'])
         ->and(implode(' ', $sent['parameters']))->not->toContain('الخميس 31 ديسمبر')->not->toContain('مريض');
 });
 

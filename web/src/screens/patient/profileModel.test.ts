@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   CarePlanItemStatus,
   CarePlanStatus,
@@ -576,6 +576,27 @@ describe("buildProfileEvents: attachments, follow-ups and specialty forms (P8)",
     })).filter((event) => event.kind === "fu").map((event) => event.details[0][0].text);
     expect(texts(["v-today"])).toEqual(["محجوزة 21 / 10"]);
     expect(texts(["v-today", "v-next"])).toEqual(["كانت المفروض 23 / 9"]);
+  });
+
+  it.each([
+    ["2026-12-31", "23:59", "ميعادها"],
+    ["2027-01-01", "00:30", "ميعادها"],
+    ["2027-01-01", "05:59", "ميعادها"],
+    ["2027-01-01", "06:00", "كانت المفروض"],
+  ] as const)("reads the follow-up on its clinic day (%s %s Cairo)", (day, time, dueLabel) => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(cairoInstant(day, time)));
+      const events = buildProfileEvents(source({
+        visits: withSources.visits.filter((row) => row.id === "v-session"),
+        followUps: [followUp("f1", { due_date: "2026-12-31" })],
+      }));
+      const event = events.find((row) => row.kind === "fu");
+      expect(event?.day).toBe("2026-12-31");
+      expect(event?.details[0][0].text).toBe(`${dueLabel} 31 / 12`);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says who closed a follow-up, when the name is known", () => {

@@ -13,7 +13,7 @@ import { useLiveQuery } from "../../db/useLiveQuery";
 import { arabicCount } from "../../domain/arabicText";
 import { daysAgoPhrase, dueDayPhrase, FOLLOW_UP_TEMPLATE_KEY } from "../../domain/followUps";
 import { formatEgyptianPhoneForDisplay } from "../../domain/phone";
-import { calendarDayInCairo, type ClinicDay } from "../../domain/time";
+import { clinicDay, type ClinicDay } from "../../domain/time";
 import DayTiles from "../day/DayTiles";
 import { withDoctorPrefix } from "../day/doctorName";
 import CarePlanBookingSheet from "../carePlan/CarePlanBookingSheet";
@@ -36,7 +36,7 @@ import { followUpsStrings as T } from "./strings";
 
 interface FollowUpsScreenProps {
   membership: Membership;
-  /** The Cairo day, from the app's ticking day: the lists move at midnight when it changes. */
+  /** The app's live clinic day, which refreshes the lists at 06:00 Cairo. */
   today: ClinicDay;
   /** The tab it opens on (the morning summary opens "متأخرة" or "متوقفين عن الخطة"). */
   initialTab?: FollowUpsTab;
@@ -69,7 +69,7 @@ function patientsBadge(count: number): string {
  * plan's row books its next session or opens the plan. Everything is read
  * from the device (screens/followUps/followUpsModel.ts) and works offline.
  */
-export default function FollowUpsScreen({ membership, today: currentDay, initialTab = "overdue" }: FollowUpsScreenProps) {
+export default function FollowUpsScreen({ membership, today, initialTab = "overdue" }: FollowUpsScreenProps) {
   const access = useIdentityAccess();
   const [tab, setTab] = useState<FollowUpsTab>(initialTab);
   const [lapsedPages, setLapsedPages] = useState(1);
@@ -109,9 +109,8 @@ export default function FollowUpsScreen({ membership, today: currentDay, initial
       },
       now: new Date(),
     });
-  }, [membership.id, membership.org_id, membership.location_scope, membership.practitioner_scope, membership.practitioner_id, currentDay]);
+  }, [membership.id, membership.org_id, membership.location_scope, membership.practitioner_scope, membership.practitioner_id, today]);
 
-  const today = calendarDayInCairo();
   // No counters until the lists are read: a "0" while loading would be wrong.
   const counts: Record<FollowUpsTab, number | undefined> = model
     ? { overdue: model.overdue.length, week: model.week.length, stalled: model.stalled.length, lapsed: model.lapsed.length }
@@ -270,7 +269,7 @@ function FollowUpRowView({
   if (row.lastReminderAt !== null) {
     parts.push(
       <span key="reminded">
-        {`${row.female ? T.remindedHer : T.remindedHim} ${dueDayPhrase(calendarDayInCairo(row.lastReminderAt), today)}`}
+        {`${row.female ? T.remindedHer : T.remindedHim} ${dueDayPhrase(clinicDay(row.lastReminderAt), today)}`}
       </span>,
     );
   }

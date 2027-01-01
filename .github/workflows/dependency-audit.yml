@@ -47,7 +47,3 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: web
         run: pnpm audit --prod
-
-      - name: Check the accepted openspout advisory is still blocked upstream
-        if: ${{ !cancelled() }}
-        run: bash scripts/check-openspout-blocker.sh

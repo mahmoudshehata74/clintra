@@ -84,7 +84,7 @@ class MessageWorker
 
     /**
      * Queues "دورك قرّب" for every patient not arrived whose turn is near (or next), and "فيه تأخير" for every
-     * one not arrived from a 15-minute delay, at the branches whose data is fresh. Each is queued once per visit
+     * one not arrived from a 15-minute delay, at clinics whose data is fresh. Each is queued once per visit
      * (turn_enqueue's own rule); what goes is decided again at the claim.
      */
     private function queueTurns(\Illuminate\Database\Connection $db, string $now): void
@@ -173,7 +173,9 @@ class MessageWorker
         $time = CairoText::time($claimed['scheduled_at'] ?? null) ?? 'نمرتك '.((int) ($claimed['position'] ?? 0));
         switch ($claimed['template_key']) {
             case 'turn_link':
-                return [(string) ($claimed['clinic_name'] ?? ''), (string) ($claimed['doctor_name'] ?? ''), $time, $phone, $link];
+                $turnLinkTime = CairoText::afterMidnightTime($claimed['scheduled_at'] ?? null) ?? $time;
+
+                return [(string) ($claimed['clinic_name'] ?? ''), (string) ($claimed['doctor_name'] ?? ''), $turnLinkTime, $phone, $link];
             case 'turn_near':
             case 'doctor_late':
                 $mine = (int) array_search($claimed['visit_id'], array_column($claimed['turn']['visits'] ?? [], 'id'), true);

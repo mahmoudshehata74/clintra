@@ -257,7 +257,7 @@ test('the WhatsApp Cloud provider sends the approved template with body paramete
     expect([$partial->available(), $partial->supports('turn_near'), $partial->supports('booking_confirmation')])->toBe([true, true, false])
         ->and($partial->send('+201005550143', 'booking_confirmation', [])->reason)->toBe('unavailable');
 
-    foreach ([429 => 'rate_limited', 503 => 'server', 400 => 'http'] as $code => $reason) {
+    foreach ([429 => 'rate_limited', 503 => 'server', 400 => 'http', 200 => 'unknown'] as $code => $reason) {
         // A client of its own each time: a fake's first catch-all stub would answer every later request.
         $http = new Factory;
         $http->fake(['*' => $http->response(['error' => ['message' => 'no']], $code)]);

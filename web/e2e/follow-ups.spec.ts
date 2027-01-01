@@ -231,3 +231,21 @@ test("مقترح النهارده suggests a follow-up due today, once", async (
   await sendSheet(page).getByRole("button", { name: MSG.openWhatsApp, exact: true }).click();
   await expect(suggestion).toHaveCount(0);
 });
+
+test("an open messages page updates a due follow-up at 06:00 Cairo", async ({ page }) => {
+  const clinicDate = "2026-12-31";
+  await page.clock.install({ time: new Date("2027-01-01T03:59:00Z") });
+  await gotoRealDay(page);
+  await syncSettled(page);
+  const followUps = await readStore<StoredFollowUp>(page, "follow_ups");
+  const week = followUps.find((followUp) => followUp.due_date > clinicDate)!;
+  await putRows(page, [{ store: "follow_ups", value: { ...week, due_date: clinicDate } }]);
+  await reloadAs(page, DESK);
+  await openMessagesPage(page);
+  const suggestion = suggestedSection(page).getByRole("listitem").filter({ hasText: DEMO.week });
+  await expect(suggestion).toContainText("متابعة النهارده");
+
+  await page.context().setOffline(true);
+  await page.clock.fastForward("01:05");
+  await expect(suggestion).toContainText("متابعة كانت امبارح");
+});

@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 
 /**
  * A queue day at 19:00 Cairo on 29 December 2026: two done (10 minutes each), one in the room for 4 minutes, then
- * `$waiting` more booked the day before (positions from 4), each with a phone; the turn's messages on; a device
+ * `$waiting` more booked and confirmed by the front desk the day before (positions from 4); the turn's messages on; a device
  * synced a minute ago. Returns the waiting visits' ids.
  */
 function tmClinic(int $waiting = 3, array $settings = []): array
@@ -58,7 +58,15 @@ function tmClinic(int $waiting = 3, array $settings = []): array
     $visit(3, 'in_room', 4);
     $ids = [];
     for ($i = 0; $i < $waiting; $i++) {
-        $ids[] = $visit(4 + $i, 'booked');
+        $visitId = $visit(4 + $i, 'booked');
+        $ids[] = $visitId;
+        $patient = $test->fx()->table('visits')->where('id', $visitId)->value('patient_id');
+        $confirmedAt = $now->copy()->subDay()->addMinutes(5)->toIso8601String();
+        $test->fx()->table('messages')->insert(['id' => (string) Str::uuid(), 'org_id' => $orgId,
+            'location_id' => $credential['locationId'], 'patient_id' => $patient, 'visit_id' => $visitId,
+            'template_key' => 'booking_confirmation', 'channel' => 'whatsapp',
+            'phone' => '+2010055501'.str_pad((string) (4 + $i), 2, '0', STR_PAD_LEFT), 'body' => 'تأكيد حجز تجريبي',
+            'created_by' => $credential['membershipId'], 'attempted_at' => $confirmedAt, 'marked_sent_at' => $confirmedAt, 'created_at' => $confirmedAt]);
     }
 
     return compact('credential', 'orgId', 'doctor', 'ids', 'now', 'visit');
@@ -164,6 +172,37 @@ test('a queue that has not moved for 40 minutes queues no "دورك قرّب", a
     tmRun($clinic);
     expect(collect(tmRows($clinic))->where('template_key', 'turn_near')->pluck('status')->all())->toBe(['sent']);
     expect(collect(FakeMessageProvider::$sent)->pluck('kind')->all())->toContain('turn_near');
+});
+
+test('near and delay messages skipped as stale can go once after the clinic device syncs from its registered branch', function () {
+    $clinic = tmClinic(1);
+    $branch = $this->makeLocation($clinic['orgId'], 'Another branch');
+    $this->fx()->table('visits')->where('org_id', $clinic['orgId'])->update(['location_id' => $branch]);
+    $this->makeDayState($clinic['doctor'], $branch, '2026-12-29', ['delay_minutes' => 40]);
+    foreach (['turn_near', 'doctor_late'] as $kind) {
+        expect((bool) Illuminate\Support\Facades\DB::connection('pgsql_worker')->selectOne(
+            'SELECT turn_enqueue(?::timestamptz, ?::uuid, ?) AS ok', [$clinic['now']->toIso8601String(), $clinic['ids'][0], $kind])->ok)->toBeTrue();
+    }
+
+    expect(tmRun($clinic, 3))->toBeFalse();
+    $stale = collect(tmRows($clinic))->keyBy('template_key');
+    expect($stale['turn_near'])->toMatchArray(['status' => 'skipped', 'reason' => 'stale']);
+    expect($stale['doctor_late'])->toMatchArray(['status' => 'skipped', 'reason' => 'stale']);
+    expect(tmRun($clinic, 4))->toBeFalse();
+    expect(collect(tmRows($clinic))->keyBy('template_key')->all())->toBe($stale->all());
+    expect(FakeMessageProvider::$sent)->toBe([]);
+
+    $this->fx()->table('device_syncs')->where('org_id', $clinic['orgId'])
+        ->update(['synced_at' => $clinic['now']->copy()->addMinutes(5)->toIso8601String()]);
+    tmRun($clinic, 5);
+    tmRun($clinic, 6);
+    expect(tmRun($clinic, 7))->toBeFalse();
+
+    $sent = collect(tmRows($clinic))->keyBy('template_key');
+    expect($sent)->toHaveCount(2);
+    expect($sent['turn_near'])->toMatchArray(['id' => $stale['turn_near']['id'], 'status' => 'sent', 'reason' => null]);
+    expect($sent['doctor_late'])->toMatchArray(['id' => $stale['doctor_late']['id'], 'status' => 'sent', 'reason' => null]);
+    expect(array_column(FakeMessageProvider::$sent, 'kind'))->toBe(['turn_near', 'doctor_late']);
 });
 
 test('"فيه تأخير" from a 15-minute delay, skipped when the delay is taken back before it goes', function () {

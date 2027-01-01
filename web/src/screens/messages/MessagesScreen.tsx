@@ -16,6 +16,7 @@ import { MessageChannel, type Membership, type Message, type MessageTemplate } f
 import { useLiveQuery } from "../../db/useLiveQuery";
 import { effectiveBody, MESSAGE_TEMPLATES, type MessageTemplateDefinition } from "../../domain/messageTemplates";
 import { Role } from "../../domain/role";
+import type { ClinicDay } from "../../domain/time";
 import {
   messageRecipientLine,
   messageSnippet,
@@ -35,6 +36,7 @@ import { suggestedMessages, type SuggestedMessage } from "./suggestedMessages";
 interface MessagesScreenProps {
   /** The membership whose page this is: its role decides who edits, its organization and locations which messages show. */
   membership: Membership;
+  today: ClinicDay;
 }
 
 interface RecentRow {
@@ -65,7 +67,7 @@ interface MessagesData {
  * has no body to edit. Below 768px `.msg-side` becomes a horizontal row of
  * template chips above `.msg-main`.
  */
-export default function MessagesScreen({ membership }: MessagesScreenProps) {
+export default function MessagesScreen({ membership, today }: MessagesScreenProps) {
   const [selectedKey, setSelectedKey] = useState<string>(MESSAGE_TEMPLATES[0].key);
   const [sending, setSending] = useState<SuggestedMessage | null>(null);
   const isOwner = useIdentityAccess().allows("messages.send", membership.role === Role.Owner);
@@ -104,7 +106,7 @@ export default function MessagesScreen({ membership }: MessagesScreenProps) {
         now: new Date(),
       }),
     };
-  }, [membership.id, membership.org_id, membership.location_scope]);
+  }, [membership.id, membership.org_id, membership.location_scope, today]);
 
   const selected = MESSAGE_TEMPLATES.find((template) => template.key === selectedKey) ?? MESSAGE_TEMPLATES[0];
 
