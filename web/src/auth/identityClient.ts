@@ -29,14 +29,17 @@ export async function identityClock(baseUrl: string): Promise<number> {
   }
 
   try {
+    const requestStartedAt = performance.now();
     const response = await fetch(`${baseUrl}/health`, { cache: "no-store" });
     if (response.ok) {
       const { time } = await response.json() as { time: string };
       const received = Date.now();
-      const offset = Date.parse(time) - Math.round((start + received) / 2);
+      // The device's wall clock can change while this request is in flight.
+      const serverAtReceipt = Date.parse(time) + Math.round((performance.now() - requestStartedAt) / 2);
+      const offset = serverAtReceipt - received;
       if (Number.isFinite(offset)) {
         clocks.set(baseUrl, { offset, sampledAt: received });
-        return received + offset;
+        return serverAtReceipt;
       }
     }
   } catch {
