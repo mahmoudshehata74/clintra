@@ -84,7 +84,7 @@ class MessageWorker
 
     /**
      * Queues "دورك قرّب" for every patient not arrived whose turn is near (or next), and "فيه تأخير" for every
-     * one not arrived from a 15-minute delay, at the branches whose data is fresh. Each is queued once per visit
+     * one not arrived from a 15-minute delay, at clinics whose data is fresh. Each is queued once per visit
      * (turn_enqueue's own rule); what goes is decided again at the claim.
      */
     private function queueTurns(\Illuminate\Database\Connection $db, string $now): void

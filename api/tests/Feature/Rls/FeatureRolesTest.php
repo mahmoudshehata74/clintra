@@ -132,7 +132,6 @@ function featureRoleExpectations(string $role): array
             'public.schedules.end_time:SELECT',
             // A manual confirmation counts only for the current booking and when it was marked sent (000107).
             ...$columns('messages', 'SELECT', ['marked_sent_at', 'patient_id']),
-            'public.device_syncs.location_id:SELECT',
             // The live turn's automatic messages (000105): the day's facts, the front desk's messages, the switch, and
             // a skip's reason (one skipped for no movement is queued again).
             'public.auto_messages.reason:SELECT',

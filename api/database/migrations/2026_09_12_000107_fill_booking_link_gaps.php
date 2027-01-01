@@ -32,16 +32,11 @@ return new class extends Migration
                     v.created_at, p_now, 'turn_link', s.confirmation) IS NULL
                 SQL,
             ],
-            'public.turn_day_facts(uuid, uuid, date)' => [
-                'FROM device_syncs d WHERE d.org_id = (SELECT org_id FROM visits'
-                    => 'FROM device_syncs d WHERE d.location_id = p_location AND d.org_id = (SELECT org_id FROM visits',
-            ],
             'public.turn_enqueue(timestamptz, uuid, text)' => [
                 "WHERE auto_messages.status = 'skipped' AND auto_messages.reason = 'no_movement'" => <<<'SQL'
                 WHERE auto_messages.status = 'skipped' AND (auto_messages.reason = 'no_movement'
                     OR (auto_messages.reason = 'stale' AND EXISTS (SELECT 1 FROM device_syncs d
-                        WHERE d.org_id = v_visit.org_id AND d.location_id = v_visit.location_id
-                            AND d.synced_at >= p_now - interval '3 minutes')))
+                        WHERE d.org_id = v_visit.org_id AND d.synced_at >= p_now - interval '3 minutes')))
                 SQL,
             ],
             'public.messages_claim(timestamptz, text)' => [
@@ -58,8 +53,6 @@ return new class extends Migration
                         OR (template_key = 'turn_link' AND EXISTS (SELECT 1 FROM visits v WHERE v.id = auto_messages.visit_id
                             AND (v.status NOT IN ('booked', 'confirmed') OR v.visit_date <> clinic_day(p_now) OR v.scheduled_at <= p_now))))
                     SQL,
-                'SELECT max(synced_at) INTO v_synced FROM device_syncs WHERE org_id = v_msg.org_id;'
-                    => 'SELECT max(synced_at) INTO v_synced FROM device_syncs WHERE org_id = v_msg.org_id AND location_id = v_visit.location_id;',
                 "AND p_now < (v_facts->>'session_start')::timestamptz - interval '2 hours' THEN" => <<<'SQL'
                 AND p_now < (v_facts->>'session_start')::timestamptz - interval '2 hours'
                 AND (v_msg.template_key <> 'turn_link' OR (v_visit.visit_date = clinic_day(p_now)
@@ -115,7 +108,6 @@ return new class extends Migration
     {
         DB::unprepared(<<<'SQL'
             GRANT SELECT (patient_id, marked_sent_at) ON messages TO clintra_jobs;
-            GRANT SELECT (location_id) ON device_syncs TO clintra_jobs;
             GRANT CREATE ON SCHEMA public TO clintra_jobs;
             SET ROLE clintra_jobs;
 
@@ -169,6 +161,5 @@ return new class extends Migration
         DB::unprepared('DROP FUNCTION '.self::BLOCKER.';');
         DB::unprepared('RESET ROLE; REVOKE CREATE ON SCHEMA public FROM clintra_jobs;');
         DB::unprepared('REVOKE SELECT (patient_id, marked_sent_at) ON messages FROM clintra_jobs;');
-        DB::unprepared('REVOKE SELECT (location_id) ON device_syncs FROM clintra_jobs;');
     }
 };

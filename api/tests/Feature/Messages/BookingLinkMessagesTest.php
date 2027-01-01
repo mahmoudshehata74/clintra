@@ -215,17 +215,16 @@ test('an offline turn link waits for a fresh sync and is sent once before the vi
     expect(array_column(FakeMessageProvider::$sent, 'kind'))->toBe(['turn_link']);
 });
 
-test('a turn link waits for its own branch to sync', function () {
+test('a device registered to one branch can send a turn link for its clinic\'s other branch', function () {
     $clinic = blClinic('2026-12-28 22:00', 'queue');
-    tmSyncSiblingBranch($clinic['credential'], Carbon::parse('2026-12-29 09:00', 'Africa/Cairo'));
-    blRun($clinic, '2026-12-29 09:00', fresh: false);
-    expect(amRows($clinic)[0])->toMatchArray(['status' => 'queued', 'claimed_at' => null]);
-    expect(FakeMessageProvider::$sent)->toBe([]);
+    $branch = $this->makeLocation($clinic['orgId'], 'Another branch');
+    $this->fx()->table('visits')->where('id', $clinic['visit'])->update(['location_id' => $branch]);
+    $this->fx()->table('schedules')->where('practitioner_id', $clinic['practitioner'])->update(['location_id' => $branch]);
 
+    blRun($clinic, '2026-12-29 09:00');
     blRun($clinic, '2026-12-29 09:01');
-    blRun($clinic, '2026-12-29 09:02');
     expect(amRows($clinic))->toHaveCount(1);
-    expect(amRows($clinic)[0])->toMatchArray(['status' => 'sent']);
+    expect(amRows($clinic)[0])->toMatchArray(['status' => 'sent', 'location_id' => $branch]);
     expect(array_column(FakeMessageProvider::$sent, 'kind'))->toBe(['turn_link']);
 });
 

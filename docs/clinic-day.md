@@ -63,12 +63,13 @@ and the branch turn on, a still-booked visit can get a `turn_link` on its
 clinic day if its confirmation cannot go in time. A confirmation marked as
 sent by the front desk counts for that booking. The link follows the turn's
 quiet hours and can go out from two hours before the doctor's start.
-A booking link waits for a fresh sync from the visit's branch while the visit
-is still booked and the clinic day is open. For a slot, the wait also ends at
-its time. Near-turn and delay messages skipped for stale data can be queued
-again once a fresh sync confirms the patient is still near or the doctor is
-still delayed. An uncertain send, such as a missing provider response, blocks
-a second booking link because the first may have arrived.
+A booking link waits for a fresh sync from the clinic while the visit is still
+booked and the clinic day is open. A device can work across branches, so a sync
+from any of the clinic's devices counts. For a slot, the wait also ends at its
+time. Near-turn and delay messages skipped for stale data can be queued again
+once a fresh sync confirms the patient is still near or the doctor is still
+delayed. An uncertain send, such as a missing provider response, blocks a
+second booking link because the first may have arrived.
 
 ## Words after midnight
 
